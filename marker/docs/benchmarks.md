@@ -1,18 +1,80 @@
 # Benchmarking BETA Marker
 
-The headline suite below is dated 20 October 2026 and pins an older engine.
-It is not a rerun of the unreleased 0.8 branch. The later
-[targeted defect study](NESTING-EFFICIENCY-2026-10-24.md),
-[mixed engine pilot](NESTING-THREE-IMPROVEMENTS-2026-10-24.md) and
-[adaptive pilot](WORKFLOW-IMPROVEMENTS-2026-10-25.md) cover selected cases with
-both gains and regressions; they do not replace the public Lectra suite.
+## Where BETA stands (1.0.0)
 
-We compare fabric use on the same pieces and width. Every scored BETA layout must pass independent validation. The comparisons cover published sparrow instances and Lectra's open client-task dataset. We have no matched public runs from Tukatech, Gerber or Optitex.
+**BETA is behind Lectra on average.** The newest full public comparison ran on
+**0.8.0** (28 October 2026): 300 tasks from Lectra's public client dataset,
+60 seconds per task, one seed, a shared server. BETA was **1.39 points below**
+Lectra's recorded efficiency on average (median −1.57 points), with **77 wins,
+12 ties and 211 losses**. Dense markers with 150+ pieces are the weakest.
 
-## Paired 0.8 candidate versus 0.7.0: 28 October
+**1.0 has no new full Lectra run.** The 0.9 and 1.0 changes were measured only
+against BETA's own earlier versions (sections below):
+
+| Change | Test set | Mean gain | Cases better / same / worse |
+|---|---|---:|---:|
+| 0.9, four cores vs the 0.8 engine | 100 public Lectra tasks, 60 s | +0.52 points | 65 / 28 / 7 |
+| 1.0, eight cores vs one core | 28 frozen cases, 60 s, two seeds | +0.70 points | 22 / 6 / 0 |
+| 1.0 vs the 0.9 eight-core setting | same 28 cases | +0.98 points | 12 / 12 / 4 |
+
+Do not add these gains to the 0.8 result: they use other task sets, time
+limits and core counts. They do not show how 1.0 compares with Lectra. BETA
+does not claim parity with Lectra, Gerber, Tukatech, Optitex or any other
+commercial CAD. Matched public comparisons with Tukatech, Gerber and Optitex
+have not been run.
+
+We compare fabric use on the same pieces and width. Every scored BETA layout
+must pass independent validation. Here "independent" means the validator
+(`beta-marker-core/src/validate.rs`) uses no jagua-rs or sparrow code; it
+shares BETA's own rule definitions (`rules.rs`: copies, turns, flips) with
+BETA's search code. The comparisons cover published sparrow
+instances and Lectra's open client-task dataset. Older development
+pilots (a targeted defect study, a mixed engine pilot and an adaptive pilot,
+October 2026) covered selected cases with both gains and regressions; they do
+not replace the public Lectra suite and are not part of the published results.
+
+## 1.0 worker allocation: 6 November
+
+In 0.9, eight workers sometimes made dense markers worse than one worker. Version 1.0 found two causes and fixed both. First, every search checked each small improvement in full two or three times; on dense jobs the coordinator alone spent 4.6 to 15.1 seconds of every 60 seconds on these checks. Checking is now limited to 5% of search time, and the final and newest layouts are always checked. Second, eight searches slowed each other down. On jobs with more than 150 pieces, the weaker half of the helper searches now stops at 20% and 40% of the time, so the strongest searches finish on free cores.
+
+Frozen eval set: 19 public Lectra tasks (8 with 151+ pieces) and 9 garments (dense BETA blocks, FreeSewing, folds, defects and locks), two seeds each, 60 seconds, eight CPUs of a shared server. Every layout passed independent validation and kept its locked pieces.
+
+| Condition (same 60 s) | Mean vs one core (pp) | Median | Case wins / ties / losses | Worst case (pp) |
+|---|---:|---:|---:|---:|
+| 0.9, eight cores | -0.29 | +0.10 | 16 / 3 / 9 | -9.67 |
+| 1.0, eight cores | +0.70 | +0.31 | 22 / 6 / 0 | -0.01 |
+| 1.0, four cores | +0.62 | +0.16 | 21 / 6 / 1 | -0.65 |
+
+"One core" is the 1.0 one-core search. It is itself 1.03 points better on average than the 0.9 one-core search on the same cases (12 case wins, 2 small losses), mostly on dense jobs with detailed outlines. Against the 0.9 eight-core pool, the 1.0 default gained 0.98 points on average (median +0.04; 12 / 12 / 4 cases, worst -0.46). On 151+ pieces, the 0.9 pool lost 8 of 16 trials against one core; the 1.0 default lost none.
+
+In the browser (one seed, 11 cases; a pilot, not a full study), seven workers gained 0.67 points over one worker; pruning gave no extra gain there, so browser workers all run to the end.
+
+More cores still use more CPU and memory (eight cores: about 375 CPU-seconds per minute and up to 711 MB on a 668-piece job). The server was shared with other services, so absolute speed varies; comparisons are paired by case and seed and conditions were interleaved. Full tables, diagnosis, rejected options and limits: [1.0 worker study](../bench/results/2026-11-06-nest10-workers.md).
+
+## 0.9 native portfolio: 30 October
+
+A fresh paired server study used 100 stratified tasks from the same 300 public Lectra task IDs, with 25 tasks per piece-count group. Production used a fixed nested 60-task subset. Three FreeSewing styles and all seven BETA blocks were also measured in open/folded, clean/defect variants. All 520 planned trials finished and all 520 layouts passed independent validation.
+
+| Candidate condition | Matched tasks | Mean gain over 0.8 (pp) | Median gain (pp) | Win / tie / loss |
+|---|---:|---:|---:|---:|
+| 4 workers, 60 s | 100 | +0.5169 | +0.3194 | 65 / 28 / 7 |
+| 8 workers, 60 s | 100 | +0.3214 | +0.1996 | 58 / 22 / 20 |
+| Production: 8 workers, 120 s | 60 | +1.2589 | +1.0162 | 49 / 11 / 0 |
+
+The fresh one-worker 0.8 baseline was 1.6145 points below recorded Lectra efficiency on the 100-task sample. Four workers at 60 seconds were 1.0976 points below; eight were 1.2931 points below. On the identical 60-task Production subset, the baseline gap was 2.4431 points and the Production gap was 1.1842 points. These are subsets of the 300 tasks: do not compare them with the 300-task result, and do not subtract means from the different cohorts.
+
+Four workers performed better than eight at 60 seconds on this machine and sample. The 151+ piece group averaged +0.2528 points with four workers but -0.1010 with eight at 60 seconds. Production improved that group's mean by 1.2138 points on its matched 15 tasks. At the same eight-worker count and on the same 60 tasks, raising the allowance from 60 to 120 seconds gained 0.9702 points on average (median +0.4523; 44 wins, 16 ties, no losses).
+
+More workers use more CPU, and Production also doubles the time allowance. Trials ran sequentially, on the same eight-physical-core affinity at nice 10, using release binaries built from committed archives. One portfolio repeat was measured per condition. Recorded Lectra hardware and time differ, so this is not a general commercial-parity claim. No trial reached the outer ceiling or exceeded its configured allowance by more than five seconds.
+
+The [full report](../bench/results/2026-10-30-public-0.9.md) includes mean, median and win/tie/loss tables by piece-count group; occupied efficiency and useful yield for garment variants; timing; input/binary hashes; and validation. The [earlier browser-only pilot](../bench/results/2026-10-30-browser-portfolio.md) is separate from these native figures.
+
+## 0.8.0 versus 0.7.0 and Lectra: 28 October (newest full Lectra run)
 
 The [full paired report](../bench/results/2026-10-28-public-0.8.md) compares
-`345f42e` with `9a852d2` on the exact frozen 300-task public Lectra sample.
+the 0.8.0 engine with the 0.7.0 engine on the exact frozen 300-task public
+Lectra sample. To repeat it, use the source of the public releases v0.8.0 and
+v0.7.0 (their nesting code is the code that ran).
 Both use seed 1, 60 seconds requested, the selected 80/20 search profile,
 four concurrent tasks and three search workers per task. All **636 layouts**
 (600 Lectra and 36 garment layouts) passed saved independent validation.
@@ -43,13 +105,18 @@ The website keeps historical data and adds `lectra-60s-08`,
 `lectra-08-vs-07` and `freesewing-08-vs-07`. Engine comparisons use the additive
 `engine-baseline` reference type in schema version 1.
 
-## Historical completed public suite: 20 October
+## Historical public suite: 20 October (older engine; not the current result)
 
 **All 387 layouts passed independent validation:** 300 Lectra tasks at 60 seconds,
 60 at their recorded Lectra durations, 21 academic trials and six FreeSewing
 trials. The [full public report](../bench/results/2026-10-20-public.md) gives
 strata, length savings, runtime, load, correlation, assumptions and exact commands.
-The engine is pinned to `a2d5de2`; the public runner is pinned to `0ecfd71`.
+The engine and the public runner are the ones in the public release v0.4.0
+(the nesting, matching and validation code is the code that ran on 19 and 20
+October). Runs on different days are not comparable: only paired runs on one
+machine compare engines (see the 28 October paired report). The current engine
+can be run on the same task IDs with the commands in
+[bench/public/README.md](../bench/public/README.md).
 
 | Lectra sample | Valid / attempted | Mean difference, pp | Median difference, pp | Win / tie / loss | Mean length saving % |
 |---|---:|---:|---:|---|---:|
@@ -107,13 +174,13 @@ Source: Lallier, Vezard, Pinaud and Blin (2022), [*Nesting Tasks Dataset for 2D-
 - **Tier A, exact:** BETA has exactly the task's allowed orientations and supported constraints. Exactness is conditional on the sheet-type assumption and the flip-axis interpretation below.
 - **Tier B, conservative:** each part's allowed rotation and mirror set is a subset of Lectra's set. Tier B includes Tier A. A valid BETA layout is feasible for the source problem under the stated assumptions. The headline uses Tier B and states this handicap.
 
-The version 0.3 converter chooses a regular one-, two- or four-angle subset, or continuous free rotation. It can bake a base rotation or reflection into the outline. It interprets flip_x=1 as reflection of the x coordinate before rotation. This is an explicit assumption. Optional reflection uses per-piece `flip`, with a shared permitted angular subset for both handed states. Each sampled task records the original and retained orientations per part. Round 2 fixed handedness and sometimes dropped an optional reflection; its results retain that handicap.
+The version 0.3 converter chooses a regular one-, two- or four-angle subset, or continuous free rotation. It can bake a base rotation or reflection into the outline. It interprets flip_x=1 as reflection of the x coordinate before rotation. This is an explicit assumption. Optional reflection uses per-piece `flip`, with a shared permitted angular subset for both handed states. Each sampled task records the original and retained orientations per part. The 18 October laptop run fixed handedness and sometimes dropped an optional reflection; its results retain that handicap.
 
-Tilt is symmetric around each base angle. Version 0.3 maps it separately for each piece, so a point-angle restriction on one part does not remove tilt from another. The engine samples bounded offsets; it does not search every angle in the contract's interval. Round 2 used a shared task tilt.
+Tilt is symmetric around each base angle. Version 0.3 maps it separately for each piece, so a point-angle restriction on one part does not remove tilt from another. The engine samples bounded offsets; it does not search every angle in the contract's interval. The 18 October laptop run used a shared task tilt.
 
 Only s1 rotation records with no extra populated parameters are eligible. All other constraint classes, including c*, g* and t*, remain excluded. Missing or repeated part constraints, y ranges, motif rules, groups and frozen placements are not silently removed. A positive sheet_length becomes max_length. A too_long failure counts as a loss with its reason; it is not invalid source data.
 
-Several sub-shapes require verified topology before headline inclusion. Unverified rings are excluded. If verified holes are filled for packing, comparisons must use true net area and report the outer-outline efficiency separately. The runner supports reference_area_ratio for this correction. The round-2 audit found no referenced multi-ring tasks, so the hole stratum is empty.
+Several sub-shapes require verified topology before headline inclusion. Unverified rings are excluded. If verified holes are filled for packing, comparisons must use true net area and report the outer-outline efficiency separately. The runner supports reference_area_ratio for this correction. The 18 October audit found no referenced multi-ring tasks, so the hole stratum is empty.
 
 ## Sampling and scores
 
@@ -131,9 +198,9 @@ Pearson correlation measures the linear relationship between BETA and Lectra eff
 
 The converter reads the MIT-licensed sparrow v0.3.0 instance files. It preserves coordinates and quantities and maps supported rotations exactly. Strip height becomes fabric width. There is no added gap or grain rule. Source units are retained numerically, so academic lengths are source units despite the Job mm convention. Uniform scaling leaves efficiency unchanged. Shapes with holes and unsupported reflections are refused.
 
-## Original round-2 commands
+## Original commands of the 18 October laptop run
 
-Use the archived round-2 source and input manifest for its numbers. The current
+Those numbers came from the source and inputs of that day, which are not public. The current
 converter follows v0.3 policy. For new runs use the v0.3 protocol below.
 
 Run cargo from marker/. Set BETA_DATA_DIR and CARGO_TARGET_DIR to external data and build directories first. Create the converter venv on the data drive. Run Python with -I from the checkout, never from the dataset directory. No geometry belongs in git.
@@ -155,28 +222,28 @@ cargo run --release -p beta-marker-cli -- bench lectra --input "$env:BETA_DATA_D
 # --diagnostic --time 60 --threads-per-task 3 --jobs 5, in separate output directories.
 ```
 
-Five tasks with three search workers each use the requested ceiling of 15 workers. Reduce jobs on smaller or shared machines. The CLI rejects oversubscription against the logical CPU count. Choose a fresh output directory for every run.
+Five tasks with three search workers each use the requested ceiling of 15 workers. Reduce jobs on smaller computers or when other work runs. The CLI rejects oversubscription against the logical CPU count. Choose a fresh output directory for every run.
 
 Each run writes run.json, results.csv and summary.md. Completed CSV rows are flushed immediately. Search time excludes import, initial construction and final repair overhead. The recorded runtime measures the whole nesting call, including its internal validation. A separate validation time is also reported. Seeds fix random streams, but wall-clock cutoffs and scheduling can change outcomes.
 
-The converter verifies four pinned MD5 checksums before restricted unpickling. It resolves pickle globals with an opcode scan and uses an explicit reconstruction allow-list. It never calls pandas' pickle reader. See the [historical round-1 audit](../bench/lectra/README.md) for source schemas and the original stricter policy; round-2 policy and results below supersede its eligibility counts.
+The converter verifies four pinned MD5 checksums before restricted unpickling. It resolves pickle globals with an opcode scan and uses an explicit reconstruction allow-list. It never calls pandas' pickle reader. See the [historical first audit](../bench/lectra/README.md) for source schemas and the original stricter policy; the 18 October policy and results below supersede its eligibility counts.
 
 ## Dependencies
 
-No new Rust crates or Python packages were added for round 2. The converter uses pinned pandas 2.2.3 and numpy 2.2.6 (BSD-3-Clause), python-dateutil 2.9.0.post0 (Apache-2.0/BSD-3-Clause), pytz 2026.5 (MIT), tzdata 2026.5 (Apache-2.0) and six 1.17.0 (MIT). The dataset is CC BY 4.0. Downloaded geometry, generated jobs, full CSV files and build output stay outside git.
+No new Rust crates or Python packages were added for the 18 October run. The converter uses pinned pandas 2.2.3 and numpy 2.2.6 (BSD-3-Clause), python-dateutil 2.9.0.post0 (Apache-2.0/BSD-3-Clause), pytz 2026.5 (MIT), tzdata 2026.5 (Apache-2.0) and six 1.17.0 (MIT). The dataset is CC BY 4.0. Downloaded geometry, generated jobs, full CSV files and build output stay outside git.
 
 ## Version 0.3 development results
 
-These notes describe the earlier development handoff. The public server suite
+These notes describe an earlier development round. The public server suite
 above later completed the Lectra, academic and open-fabric FreeSewing runs.
 The deferred folded/shade experiments remain outside that public suite.
 
-Five paired development comparisons and their load/sampling audits completed. The lead
+Five paired development comparisons and their load/sampling audits completed. The maintainer
 deferred shuffle, adaptive compression and faster-shrink measurements, and the
 full confirmation suite, to finish the code sooner. Corrected development
 selection kept the 80/20 default: none of the measured variants improved it.
 All three FreeSewing jobs at 60 seconds passed. No commercial parity claim follows
-from this reduced set. [Full handoff and exact quiet-machine commands](../bench/results/2026-10-19-v03-handoff.md).
+from this reduced set.
 The [conversion report](../bench/results/2026-10-19-v03-conversion.md)
 finds 95,661 Tier A tasks, 96,747 Tier B tasks including A, and 3,253 exclusions.
 The exact tier gains 1,422 tasks. No eligible task now drops an optional mirror
@@ -212,14 +279,14 @@ and 62.71 seconds. CPU was shared and saturated; the historical 120-second rows
 use a different budget. Folded and shade efficiency improvements are not claimed
 without new measurements. [FreeSewing report](../bench/results/2026-10-19-v03-freesewing.md).
 
-Measurements use a shared machine with unrelated background programs left
+Measurements run on a computer with unrelated background programs left
 running. Two tasks run concurrently with three search workers each. Startup
-checks only that this worktree's builds and benchmarks are idle. CPU samples are
+checks only that builds and benchmarks of this source tree are idle. CPU samples are
 saved in `conditions.json`; a fixed load-only audit chooses reruns. The first
 acceptable-load retry is retained, never the highest score. Raw evidence and
 replacement provenance remain available. [Validation and exact skipped tests](../bench/results/2026-10-19-v03-validation.md).
 
-When the lead has a quiet machine, the confirmation script can run the original 300 IDs
+When the maintainer has a quiet machine, the confirmation script can run the original 300 IDs
 at 60 seconds, the original 60 IDs at their full recorded duration, seven
 academic instances at three seeds, and garment/layout/shade checks. It uses the
 same two-task, three-worker load-recording protocol. Run the scripts from
@@ -233,11 +300,11 @@ $evidence = Join-Path $env:BETA_DATA_DIR 'marker-bench/quality-v03'
 ./bench/tools/quality_confirmation.ps1 -Executable $exe -EvidenceRoot $evidence -Jobs 2 -Workers 3 -MaxStartCpu 20
 ```
 
-## Earlier confirmation: round-2 laptop
+## Earlier confirmation: 18 October laptop run
 
 **Assumption: code 0 is an ordinary rectangular strip.** Tier B includes Tier A and keeps a subset of allowed orientations. flip_x is interpreted as x-coordinate reflection before rotation. All figures below are conditional on those assumptions.
 
-Population: 94,239 Tier A tasks; 96,747 Tier B tasks including A; 3,253 excluded. The [round-2 policy audit](../bench/results/2026-10-18-lectra-round2-policy.md) gives overlapping and primary exclusion counts. The hole stratum is empty.
+Population: 94,239 Tier A tasks; 96,747 Tier B tasks including A; 3,253 excluded. The [18 October policy audit](../bench/results/2026-10-18-lectra-round2-policy.md) gives overlapping and primary exclusion counts. The hole stratum is empty.
 
 The [60-second report](../bench/results/2026-10-18-lectra-60s.md) uses 300 tasks, with 25 in each stratum. It includes 293 Tier A tasks and seven with an orientation handicap. All 300 layouts are valid. All 25 finite-length tasks respect max_length; there are no too_long failures.
 
@@ -326,7 +393,7 @@ Code 0 has no width-fit contradiction. Task 63488 has a small reference anomaly:
 
 Runs use five simultaneous tasks and three workers per task on a 16-logical-CPU Intel laptop. Import, construction, repair and validation add time outside the search budget. Workspace checks overlapped early 60-second trials. Runner wall time excludes compilation, input parsing, setup and final summary writing. Background CPU load was not controlled. Hardware is shared and not equivalent to Lectra’s unknown machine.
 
-The [round-2 academic rerun](../bench/results/2026-10-18-academic-round2-60s.md) has **21 of 21 valid trials**. Shirts seed 1 now passes. The mean difference from the published means is -2.3730 points; the median is -2.3398. Win/tie/loss is 0/0/21. The round-1 run had 20 valid trials; it remains available as historical evidence.
+The [18 October academic rerun](../bench/results/2026-10-18-academic-round2-60s.md) has **21 of 21 valid trials**. Shirts seed 1 now passes. The mean difference from the published means is -2.3730 points; the median is -2.3398. Win/tie/loss is 0/0/21. The first run had 20 valid trials; it remains available as historical evidence.
 
 | Group | Attempts / valid | Mean difference, pp | Median difference, pp | Win / tie / loss | Mean length saving % | Median length saving % | Other failures |
 |---|---:|---:|---:|---|---:|---:|---:|
@@ -338,6 +405,6 @@ The [round-2 academic rerun](../bench/results/2026-10-18-academic-round2-60s.md)
 | swim | 3 / 3 | -3.5178 | -3.6224 | 0 / 0 / 3 | -4.7075 | -4.8534 | 0 |
 | trousers | 3 / 3 | -1.6258 | -1.5825 | 0 / 0 / 3 | -1.8045 | -1.7555 | 0 |
 
-Workspace verification: 70 tests passed, two intentionally ignored; Clippy passed without warnings. Converter safety and orientation-inclusion checks passed. The [evidence manifest](../bench/results/2026-10-18-round2-manifest.md) identifies the input and tooling files. Only summaries and this documentation are committed; tooling edits remain in the worktree, as requested.
+Workspace verification: 70 tests passed, two intentionally ignored; Clippy passed without warnings. Converter safety and orientation-inclusion checks passed. The evidence manifest of that run (input and tooling file hashes) is kept with the raw evidence, outside the repository. Only summaries and this documentation are committed.
 
 Dataset attribution: Lallier, Vézard, Pinaud and Blin (2022), *Nesting Tasks Dataset for 2D-Nesting Efficiency Estimation*, [Zenodo 7030786](https://doi.org/10.5281/zenodo.7030786), version 1.1, CC BY 4.0. Converted coordinates are in mm; orientation sets may be restricted. No raw geometry is included.

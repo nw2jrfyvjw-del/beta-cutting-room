@@ -11,7 +11,7 @@ matches `Cargo.lock`; the Sparrow checkout has no tracked modifications.
 The chosen browser path needs no upstream patch: it first publishes a checked
 BETA marker, then runs Sparrow inside a disposable Worker and keeps the best checked result.
 
-Integration base: `marker/mvp` at `4c90060`, including Quick Marker and the
+Base: the 0.5 development source, including Quick Marker and the
 layer-aware fold update in `91c32f5`. The additional clock import in
 `v02/layers.rs` keeps that new path usable in WASM too.
 
@@ -104,7 +104,7 @@ initialization and native input-file reading are excluded.
 
 Hardware: Intel Core i9-11900H laptop, 32 GB RAM, Windows. Toolchain:
 Rust/Cargo 1.98.1, wasm-bindgen 0.2.129, headless Chrome 155.0.8059.85.
-This is a single-pass development comparison on a shared laptop. Other users'
+This is a single-pass development comparison on a laptop with other work running. Other users'
 background load is not controlled; no other build or benchmark from this task
 runs alongside the measurements.
 The native cases were collected in two sessions after an interruption, using
@@ -204,7 +204,7 @@ Local evidence (ignored build output, paths relative to `marker/`):
 - `out/wasm-bench/browser-final/wasm-results.jsonl`
 - `out/wasm-bench/wasm-validated.jsonl`
 
-## Upstream timeout proposal for the lead
+## Upstream timeout proposal for the maintainer
 
 No patch was applied to Sparrow or Jagua. The bare-WASM diagnostic on task
 14851 is retained in the ignored `out/wasm-bench/browser/` output. Source
@@ -219,11 +219,11 @@ inspection found this unchecked inner loop in the pinned Sparrow
 This would check the deadline between worker batches. It does not interrupt a
 single `move_items_multi()` call or initial construction. The exact hot loop
 in the observed stall was not profiled, so this is an **unapplied proposal**,
-not a verified upstream fix. The lead decides whether to pursue it. The
+not a verified upstream fix. The maintainer decides whether to pursue it. The
 BETA seed and host watchdog make the shipped browser path independent of that
 decision. No upstream source was vendored, forked, pushed or published.
 
-## Static app handoff
+## Static app build
 
 From the repository root, with `CARGO_TARGET_DIR`, `CARGO_BUILD_JOBS=3`,
 `WASM_BINDGEN` and the npm cache configured:
@@ -241,7 +241,7 @@ COEP header is required. Serve over HTTPS for the offline service worker.
 The script does not upload or publish anything.
 
 `BETA_WEB_BASE=/beta-cutting-room/app/` is also supported and was tested with
-Vite 6.4.4. The portable `./` build is the handoff artifact. Set
+Vite 6.4.4. The portable `./` build is the result to publish. Set
 `BETA_SKIP_WASM_BUILD=1` only for UI-only rebuilds with current generated WASM;
 missing modules are rejected. The normal `build` script keeps desktop/server
 behaviour and writes the existing `dist` output.

@@ -1,11 +1,15 @@
 // Isolate each throttled renderer trial. A stuck upstream call cannot block the
 // matrix or discard the last Rust-validated checkpoint.
-// node wasm-benchmark.mjs <cases.json> <output-dir> [round-seconds=2]
+// node wasm-benchmark.mjs <cases.json> <output-dir> [round-seconds=2] [cores=0] [budget-seconds]
+// cores=0 preserves the throttled renderer study; 1..8 measures real Workers.
 import { fork, spawnSync } from 'node:child_process';
 import { mkdirSync, readFileSync, writeFileSync, appendFileSync, existsSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
-const [casesPath, outputPath, roundArg = '2'] = process.argv.slice(2);
+const [casesPath, outputPath, roundArg = '2', coresArg = '0', budgetArg] = process.argv.slice(2);
+if (!Number.isInteger(Number(coresArg)) || Number(coresArg) < 0 || Number(coresArg) > 8) throw new Error('cores must be 0..8.');
+if (budgetArg && (!Number.isFinite(Number(budgetArg)) || Number(budgetArg) < 0.001 || Number(budgetArg) > 3600)) throw new Error('Invalid budget.');
+const execution = Number(coresArg) ? 'workers' : 'renderer';
 if (!casesPath || !outputPath) throw new Error('Pass cases.json and an output directory.');
 const cases = JSON.parse(readFileSync(resolve(casesPath), 'utf8'));
 const out = resolve(outputPath); mkdirSync(out, { recursive: true });
@@ -13,7 +17,7 @@ const results = join(out, 'wasm-results.jsonl');
 // Resume only this explicitly selected output directory. Different round
 // settings require a different directory; never mix measurements silently.
 const recorded = existsSync(results) ? readFileSync(results, 'utf8').trim().split(/\r?\n/).filter(Boolean).map(JSON.parse) : [];
-if (recorded.some(row => row.round_time_s !== Number(roundArg))) throw new Error('Round setting differs from saved results.');
+if (recorded.some(row => (row.execution ?? 'renderer') !== execution || row.round_time_s !== Number(roundArg) || (row.requested_cores ?? 1) !== (Number(coresArg) || 1))) throw new Error('Round setting differs from saved results.');
 const done = new Set(recorded.map(row => `${row.id}:${row.budget_s}`));
 function terminateTree(child) {
   if (child.exitCode !== null) return;
@@ -28,7 +32,7 @@ async function trial(item, seconds) {
   mkdirSync(folder, { recursive: true });
   const input = join(folder, 'case.json'); writeFileSync(input, JSON.stringify([item]));
   const script = fileURLToPath(new URL('./browser-test.mjs', import.meta.url));
-  const child = fork(script, [folder, input, roundArg, String(seconds)], {
+  const child = fork(script, [folder, input, roundArg, String(seconds), coresArg], {
     windowsHide: true, detached: process.platform !== 'win32', stdio: ['ignore', 'pipe', 'pipe', 'ipc'],
   });
   let log = '', started, latest, row, metadata;
@@ -46,7 +50,7 @@ async function trial(item, seconds) {
       started = performance.now(); clearTimeout(timer);
       timer = setTimeout(() => {
         const wall_s = (performance.now() - started) / 1000;
-        row = { id: item.id, budget_s: seconds, round_time_s: Number(roundArg), cpu_throttle_rate: 4,
+        row = { execution, id: item.id, budget_s: seconds, round_time_s: Number(roundArg), cpu_throttle_rate: Number(coresArg) ? 1 : 4, requested_cores: Number(coresArg) || 1,
           wall_s, watchdog: true, rounds };
         if (latest) {
           row.result = { ...latest.result, runtime_s: wall_s,
@@ -85,7 +89,7 @@ async function trial(item, seconds) {
   });
 }
 for (const item of cases) {
-  for (const seconds of [30, 60]) {
+  for (const seconds of budgetArg ? [Number(budgetArg)] : [30, 60]) {
     if (!done.has(`${item.id}:${seconds}`)) await trial(item, seconds);
   }
 }

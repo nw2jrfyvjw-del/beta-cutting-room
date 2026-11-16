@@ -1,6 +1,6 @@
 # Browser cutting room
 
-Round 0.7 (plan7). The browser edition now runs the whole cutting-room journey on
+Since 0.7. The browser edition runs the whole cutting-room journey on
 the device: cut plan, roll register and inspection, roll allocation (spreading
 plan), bundles, tickets and stickers, cutting reports, marker reports (TXT, XLSX,
 mini PDF, labels), floor tracking and PLT import for Compare. Nothing leaves the
@@ -44,7 +44,7 @@ In the static build, `apiFetch` sends these routes to `apps/web/src/browser-cutr
 `stopBrowserPlan()`), `/api/nest` (Compare re-nest, browser nester),
 `/api/roll/*`, `/api/cutroom/*`, `/api/validate`, `/api/import?format=plt` and
 `/api/export?format=report|xlsx|mini|labels`. Factory exports and DXF import stay on
-export7's routes in the marker module. Only `/api/digitize` (board photo) still
+the 0.7 export routes in the marker module. Only `/api/digitize` (board photo) still
 needs the desktop app or a server.
 
 ## Storage and backup
@@ -75,7 +75,7 @@ native run records the first marker measured for each ratio, then native and WAS
 plan again with those markers. Each later step uses the previous step's output.
 XLSX files are compared entry by entry except `docProps/core.xml` (creation time).
 
-## Round 0.7 verification (22 October 2026)
+## 0.7 verification (22 October 2026)
 
 | Result | Identical / compared |
 | --- | ---: |
@@ -88,7 +88,7 @@ XLSX files are compared entry by entry except `docProps/core.xml` (creation time
 | PLT export and PLT import (Compare) | 4 / 4 |
 | **Total** | **33 / 33** |
 
-export7's factory-file parity still passes 46/46 files and 6/6 import reports.
+The 0.7 factory-file parity check still passes 46/46 files and 6/6 import reports.
 
 WASM sizes (bytes, gzip level 9). The cutting-room module loads only when a
 cutting-room route is first used; the service worker still precaches it for offline use.

@@ -36,8 +36,8 @@ h1, h2, h3, .display { font-family: 'Bricolage', 'Segoe UI', sans-serif; font-we
 `;
 
 /** A full HTML page for one card. */
-export function page({ w = 1920, h = 1080, css = '', body = '', lang = 'en' }) {
-  return `<!doctype html><html lang="${lang}"><head><meta charset="utf-8"><title>card</title>
+export function page({ w = 1920, h = 1080, css = '', body = '' }) {
+  return `<!doctype html><html lang="en"><head><meta charset="utf-8"><title>card</title>
 <style>${baseCss} body { width: ${w}px; height: ${h}px; } ${css}</style></head><body data-beat="0">${body}
 <script>
 window.beat = (n) => { document.body.dataset.beat = String(n); for (let i = 1; i <= n; i++) document.body.classList.add('b' + i); };
@@ -369,28 +369,17 @@ export function verticalPhoneBackground() {
 
 // ---------- One-page explainer image (1080 x 1350) ----------
 const EXPLAINER = {
-  en: {
-    lang: 'en', title: 'What is BETA?', lead: 'Free software for the cutting room. It plans markers so you use less fabric.',
-    steps: [['Pattern', 'The flat shapes of a garment: front, back, sleeve.'], ['Marker', 'All pieces laid on the fabric width. Shorter = less fabric.'], ['Cut', 'Lays, plies and metres for your order. Print or plot.'], ['Bundles', 'Number the plies. QR ticket for each bundle.']],
-    example: '10 cm shorter × 50 layers = 5 m less fabric. At ₹150 a metre = ₹750 saved on one lay.',
-    facts: ['Free and open source', 'Works offline', 'Your data stays in your factory'],
-    howTitle: 'How to try', how: ['Open the website on a PC or phone', 'Load the demo shirt and press Nest', 'Press Feedback to tell us what to fix'],
-    young: 'A young project, built for fun with modern AI tools. We need your help.', note: '',
-  },
-  hi: {
-    lang: 'hi', title: 'BETA क्या है?', lead: 'कटिंग रूम के लिए मुफ़्त सॉफ़्टवेयर। यह मार्कर प्लान करता है ताकि कपड़ा कम लगे।',
-    steps: [['पैटर्न', 'कपड़े के सपाट आकार: आगे, पीछे, बाँह।'], ['मार्कर', 'सारे पीस कपड़े की चौड़ाई पर। छोटा मार्कर = कम कपड़ा।'], ['कटिंग', 'ऑर्डर के लिए ले, प्लाई और मीटर। प्रिंट या प्लॉट।'], ['बंडल', 'प्लाई पर नंबर। हर बंडल का QR टिकट।']],
-    example: '10 सेमी छोटा × 50 परतें = 5 मीटर कम कपड़ा। ₹150 प्रति मीटर पर = एक ले पर ₹750 की बचत।',
-    facts: ['मुफ़्त और ओपन-सोर्स', 'बिना इंटरनेट चलता है', 'आपका डेटा आपकी फ़ैक्टरी में'],
-    howTitle: 'कैसे आज़माएँ', how: ['PC या फ़ोन पर वेबसाइट खोलिए', 'डेमो शर्ट खोलिए और Nest दबाइए', 'Feedback दबाकर बताइए क्या ठीक करना है'],
-    young: 'यह एक नया प्रोजेक्ट है, आधुनिक AI टूल्स की मदद से मज़े के लिए बना। हमें आपकी मदद चाहिए।', note: 'हिंदी ड्राफ़्ट · मूल भाषी से जाँच ज़रूरी (Hindi draft, needs native review)',
-  },
+  title: 'What is BETA?', lead: 'Free software for the cutting room. It plans markers so you use less fabric.',
+  steps: [['Pattern', 'The flat shapes of a garment: front, back, sleeve.'], ['Marker', 'All pieces laid on the fabric width. Shorter = less fabric.'], ['Cut', 'Lays, plies and metres for your order. Print or plot.'], ['Bundles', 'Number the plies. QR ticket for each bundle.']],
+  example: '10 cm shorter × 50 layers = 5 m less fabric. At ₹150 a metre = ₹750 saved on one lay.',
+  facts: ['Free and open source', 'Works offline', 'Your data stays in your factory'],
+  howTitle: 'How to try', how: ['Open the website on a PC or phone', 'Load the demo shirt and press Nest', 'Press Feedback to tell us what to fix'],
+  young: 'A young project, built for fun with modern AI tools. We need your help.', note: '',
 };
-export function explainerImage(lang = 'en') {
-  const t = EXPLAINER[lang];
+export function explainerImage() {
+  const t = EXPLAINER;
   const css = `
-body { padding: 54px 64px 0; font-family: ${lang === 'hi' ? "'Nirmala UI', 'Segoe UI'" : "'Segoe UI'"}, sans-serif; }
-${lang === 'hi' ? 'h1, h2, .display { font-family: "Nirmala UI", "Segoe UI", sans-serif; font-weight: 800; letter-spacing: 0; line-height: 1.25; }' : ''}
+body { padding: 54px 64px 0; font-family: 'Segoe UI', sans-serif; }
 header { display: flex; align-items: center; gap: 26px; }
 header .logo { width: 116px; height: 116px; flex: none; }
 h1 { font-size: 84px; }
@@ -422,12 +411,12 @@ h1 { font-size: 84px; }
   const body = `<header><div class="logo">${LOGO}</div><h1>${t.title}</h1></header>
 <p class="lead">${t.lead}</p>
 <div class="flow">${t.steps.map(([h, p], i) => `<div class="st"><div class="n">${icons[i]}</div><h3>${h}</h3><p>${p}</p></div>`).join('')}</div>
-<div class="ex"><span class="badge">${lang === 'hi' ? 'उदाहरण' : 'Example'}</span><span>${t.example}</span></div>
+<div class="ex"><span class="badge">Example</span><span>${t.example}</span></div>
 <div class="facts">${t.facts.map((f, i) => `<span class="pill${i === 0 ? ' solid' : ''}">${f}</span>`).join('')}</div>
 <div class="how"><h2>${t.howTitle}</h2><ol>${t.how.map((h) => `<li>${h}</li>`).join('')}</ol><span class="url">${SITE_SHORT}</span></div>
 <p class="young">${t.young}</p>
 ${t.note ? `<p class="note">${t.note}</p>` : ''}`;
-  return page({ w: 1080, h: 1350, css, body, lang: t.lang });
+  return page({ w: 1080, h: 1350, css, body });
 }
 
 export const CARDS = { hook: hookCard, basics: basicsCard, problem: problemCard, proof: proofCard, close: closeCard };

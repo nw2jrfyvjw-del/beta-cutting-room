@@ -1,4 +1,9 @@
-# Windows dependency licence audit: 0.7.0
+# Windows dependency licence audit (1.0.0)
+
+Generated for 1.0.0 on 11 November 2026 from `cargo metadata --filter-platform
+x86_64-pc-windows-gnu` of `src-tauri/Cargo.toml` (the same graph that
+`scripts/check-licenses.mjs` checks: 382 Rust packages, gate passed). Re-run it
+for each release.
 
 Generated from the release target graph. The complete target-scoped inventory
 is [THIRD-PARTY-LICENSES.md](../../THIRD-PARTY-LICENSES.md). Full upstream texts
@@ -28,26 +33,27 @@ The separate WebView2 SDK loader licence is in the complete inventory.
 | autocfg | 1.5.1 | Apache-2.0 OR MIT |
 | base64 | 0.22.1 | MIT OR Apache-2.0 |
 | base64 | 0.23.1 | MIT OR Apache-2.0 |
-| beta-cutting-room | 0.7.0 | Apache-2.0 |
-| beta-marker-api | 0.7.0 | Apache-2.0 |
-| beta-marker-cli | 0.7.0 | Apache-2.0 |
-| beta-marker-cluster | 0.7.0 | Apache-2.0 |
-| beta-marker-core | 0.7.0 | Apache-2.0 |
-| beta-marker-cutroom | 0.7.0 | Apache-2.0 |
-| beta-marker-cutroom-wasm | 0.7.0 | Apache-2.0 |
-| beta-marker-dxf | 0.7.0 | Apache-2.0 |
-| beta-marker-edit | 0.7.0 | Apache-2.0 |
-| beta-marker-export | 0.7.0 | Apache-2.0 |
-| beta-marker-floor | 0.7.0 | Apache-2.0 |
-| beta-marker-learn | 0.7.0 | Apache-2.0 |
-| beta-marker-match | 0.7.0 | Apache-2.0 |
-| beta-marker-nest | 0.7.0 | Apache-2.0 |
-| beta-marker-plan | 0.7.0 | Apache-2.0 |
-| beta-marker-queue | 0.7.0 | Apache-2.0 |
-| beta-marker-roll | 0.7.0 | Apache-2.0 |
-| beta-marker-wasm | 0.7.0 | Apache-2.0 |
-| beta-pattern-core | 0.7.0 | Apache-2.0 |
-| beta-pattern-digitize | 0.7.0 | Apache-2.0 |
+| beta-cutting-room | 1.0.0 | Apache-2.0 |
+| beta-marker-api | 1.0.0 | Apache-2.0 |
+| beta-marker-cli | 1.0.0 | Apache-2.0 |
+| beta-marker-cluster | 1.0.0 | Apache-2.0 |
+| beta-marker-core | 1.0.0 | Apache-2.0 |
+| beta-marker-cutroom | 1.0.0 | Apache-2.0 |
+| beta-marker-cutroom-wasm | 1.0.0 | Apache-2.0 |
+| beta-marker-dxf | 1.0.0 | Apache-2.0 |
+| beta-marker-edit | 1.0.0 | Apache-2.0 |
+| beta-marker-export | 1.0.0 | Apache-2.0 |
+| beta-marker-floor | 1.0.0 | Apache-2.0 |
+| beta-marker-jobdb | 1.0.0 | Apache-2.0 |
+| beta-marker-learn | 1.0.0 | Apache-2.0 |
+| beta-marker-match | 1.0.0 | Apache-2.0 |
+| beta-marker-nest | 1.0.0 | Apache-2.0 |
+| beta-marker-plan | 1.0.0 | Apache-2.0 |
+| beta-marker-queue | 1.0.0 | Apache-2.0 |
+| beta-marker-roll | 1.0.0 | Apache-2.0 |
+| beta-marker-wasm | 1.0.0 | Apache-2.0 |
+| beta-pattern-core | 1.0.0 | Apache-2.0 |
+| beta-pattern-digitize | 1.0.0 | Apache-2.0 |
 | bitflags | 1.3.2 | MIT/Apache-2.0 |
 | bitflags | 2.13.2 | MIT OR Apache-2.0 |
 | block-buffer | 0.10.4 | MIT OR Apache-2.0 |
@@ -77,7 +83,6 @@ The separate WebView2 SDK loader licence is in the complete inventory.
 | colorchoice | 1.0.5 | MIT OR Apache-2.0 |
 | cookie | 0.18.2 | MIT OR Apache-2.0 |
 | core_detect | 1.0.0 | MIT/Apache-2.0 |
-| core_maths | 0.1.1 | MIT |
 | cpufeatures | 0.2.17 | MIT OR Apache-2.0 |
 | cpufeatures | 0.3.1 | MIT OR Apache-2.0 |
 | crc32fast | 1.5.2 | MIT OR Apache-2.0 |
@@ -143,6 +148,7 @@ The separate WebView2 SDK loader licence is in the complete inventory.
 | heapless | 0.8.0 | MIT OR Apache-2.0 |
 | heck | 0.5.0 | MIT OR Apache-2.0 |
 | hex | 0.4.3 | MIT OR Apache-2.0 |
+| hmac | 0.12.1 | MIT OR Apache-2.0 |
 | html5ever | 0.39.0 | MIT OR Apache-2.0 |
 | http | 1.5.0 | MIT OR Apache-2.0 |
 | http-body | 1.1.0 | MIT |
@@ -256,7 +262,6 @@ The separate WebView2 SDK loader licence is in the complete inventory.
 | rust_xlsxwriter | 0.95.0 | MIT OR Apache-2.0 |
 | rustc_version | 0.4.1 | MIT OR Apache-2.0 |
 | rustversion | 1.0.23 | MIT OR Apache-2.0 |
-| rustybuzz | 0.20.1 | MIT |
 | ryu | 1.0.23 | Apache-2.0 OR BSL-1.0 |
 | same-file | 1.0.6 | Unlicense/MIT |
 | schemars | 0.8.22 | MIT |
@@ -294,6 +299,7 @@ The separate WebView2 SDK loader licence is in the complete inventory.
 | string_cache | 0.9.0 | MIT OR Apache-2.0 |
 | string_cache_codegen | 0.6.1 | MIT OR Apache-2.0 |
 | strsim | 0.11.1 | MIT |
+| subtle | 2.6.1 | BSD-3-Clause |
 | svg | 0.18.0 | Apache-2.0 OR MIT |
 | syn | 2.0.119 | MIT OR Apache-2.0 |
 | syn | 3.0.9 | MIT OR Apache-2.0 |
@@ -335,15 +341,10 @@ The separate WebView2 SDK loader licence is in the complete inventory.
 | tracing-core | 0.1.36 | MIT |
 | tray-icon | 0.25.1 | MIT OR Apache-2.0 |
 | try-lock | 0.2.5 | MIT |
-| ttf-parser | 0.25.1 | MIT OR Apache-2.0 |
 | typed-path | 0.12.3 | MIT OR Apache-2.0 |
 | typeid | 1.0.3 | MIT OR Apache-2.0 |
 | typenum | 1.20.1 | MIT OR Apache-2.0 |
-| unicode-bidi-mirroring | 0.4.0 | MIT/Apache-2.0 |
-| unicode-ccc | 0.4.0 | MIT/Apache-2.0 |
 | unicode-ident | 1.0.27 | (MIT OR Apache-2.0) AND Unicode-3.0 |
-| unicode-properties | 0.1.4 | MIT/Apache-2.0 |
-| unicode-script | 0.5.8 | MIT OR Apache-2.0 |
 | unicode-segmentation | 1.13.3 | MIT OR Apache-2.0 |
 | url | 2.5.8 | MIT OR Apache-2.0 |
 | urlpattern | 0.6.0 | MIT |

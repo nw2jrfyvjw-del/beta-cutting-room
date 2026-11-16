@@ -1,14 +1,14 @@
 {
   "schema": "beta-site-benchmark/1",
   "id": "lectra-matched-laptop-r2",
-  "title": "Lectra dataset, Lectra's own time per task (round-2 laptop)",
+  "title": "Lectra dataset, Lectra's own time per task (laptop run)",
   "kind": "lectra",
   "status": "final",
   "order": 40,
   "date": "2026-10-18",
-  "summary_text": "Completed round-2 laptop measurement. This uses the earlier converter and engine; compare hardware, budgets and assumptions before attributing the change.",
+  "summary_text": "Completed laptop measurement of 18 October 2026. This uses the earlier converter and engine; compare hardware, budgets and assumptions before attributing the change.",
   "software": {
-    "beta_version": "0.1.0 (round-2 workspace)",
+    "beta_version": "0.1.0 (development source of 18 October 2026)",
     "engine_revision": "3022b1285ff7",
     "engine": "sparrow 0.3.0 on jagua-rs 1.0 (unmodified), BETA garment rules, independent validator"
   },
@@ -244,14 +244,12 @@
     "spearman": 0.9285
   },
   "reproduce": {
-    "commands": [
-      "Use the archived round-2 source and inputs identified in marker/bench/results/2026-10-18-round2-manifest.md. Current public-suite commands use the corrected v0.3 converter."
-    ],
-    "doc": "marker/bench/results/2026-10-18-round2-manifest.md"
+    "commands": [],
+    "doc": "marker/docs/benchmarks.md"
   },
   "sources": [
     {
-      "label": "Round-2 matched-duration report",
+      "label": "Matched-duration report, 18 October 2026",
       "url": "marker/bench/results/2026-10-18-lectra-match.md"
     }
   ],
@@ -318,7 +316,7 @@
     "96058"
   ],
   "x_provenance": {
-    "origin": "Completed archived round-2 evidence; aggregate values cross-checked against the published report.",
+    "origin": "Completed archived evidence of 18 October 2026; aggregate values cross-checked against the published report.",
     "source_dirty": true,
     "results_csv_sha256": "6216fe7763705dba59c07a07f486087bcea04e1e90d20a5c81789edddc1c0953",
     "run_json_sha256": "1a90e7d0b104a08f88afa304e372279fe1c883ab54454002a93094b7115a12d2",

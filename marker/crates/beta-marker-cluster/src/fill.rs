@@ -234,6 +234,7 @@ pub(crate) fn insert(
     checked(
         job,
         MarkerResult {
+            search: None,
             format: RESULT_FORMAT.into(),
             job_name: job.name.clone(),
             width: job.fabric.width,

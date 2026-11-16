@@ -51,19 +51,24 @@ async function click(selector) {
   await evaluate(`(()=>{const e=document.querySelector(${JSON.stringify(selector)});if(!e)throw Error('missing control');e.click()})()`);
 }
 async function reviewSyntheticTape() {
-  // Synthetic workflow check only: use the scanned edge as a simulated tape value.
-  // This tests the required review gate, not real-camera dimensional accuracy.
+  // Synthetic workflow check only: the photo distance is used as a simulated tape value.
+  // This tests the required two-axis review gate, not real-camera dimensional accuracy.
+  await click('#q-accept-all');
   await click('.q-piece');
-  const farPoint = await evaluate("(()=>{const a=document.querySelector('#q-tape-svg .q-piece-shape').getAttribute('d').match(/-?[0-9]+(?:[.][0-9]+)?(?:e[-+]?[0-9]+)?/gi).map(Number);let best=1,dist=0;for(let i=2;i<a.length;i+=2){const d=Math.hypot(a[i]-a[0],a[i+1]-a[1]);if(d>dist){dist=d;best=i/2+1}}return String(best)})()");
-  for (const [id, value] of [['q-tape-a', '1'], ['q-tape-b', farPoint]]) {
-    await evaluate(`(()=>{const e=document.getElementById(${JSON.stringify(id)});e.value=${JSON.stringify(value)};e.dispatchEvent(new Event('change',{bubbles:true}))})()`);
+  await wait("!!document.querySelector('#q-ed-svg')");
+  // Length (largest y span) and width (largest x span) between outline points, tapped through the editor.
+  const pairs = await evaluate(`(()=>{const pts=[...document.querySelectorAll('#q-ed-svg .q-ed-pt')].map(c=>[Number(c.getAttribute('cx')),-Number(c.getAttribute('cy'))]);
+    const far=a=>{let b=[0,0,-1];for(let i=0;i<pts.length;i++)for(let j=i+1;j<pts.length;j++){const d=Math.abs(pts[i][a]-pts[j][a])-0.3*Math.abs(pts[i][1-a]-pts[j][1-a]);if(d>b[2])b=[i,j,d]}return [pts[b[0]],pts[b[1]]]};return [far(1),far(0)]})()`);
+  for (const [a, b] of pairs) {
+    await click('[data-ed="tool"][data-tool="measure"]');
+    for (const p of [a, b]) await evaluate(`(()=>{const svg=document.querySelector('#q-ed-svg');const m=svg.getScreenCTM();const pt=svg.createSVGPoint();pt.x=${p[0]};pt.y=${-p[1]};const q=pt.matrixTransform(m);svg.dispatchEvent(new PointerEvent('pointerup',{clientX:q.x,clientY:q.y,bubbles:true}))})()`);
+    await evaluate(`(()=>{const e=document.querySelector('#q-ed-tape');e.value=${Math.hypot(a[0] - b[0], a[1] - b[1]).toFixed(2)};e.dispatchEvent(new Event('input',{bubbles:true}))})()`);
+    await click('[data-ed="measure"]');
+    await sleep(600);
   }
-  const tapeMm = await evaluate("(()=>{const p=[...document.querySelectorAll('#q-tape-svg circle')];return Math.hypot(Number(p[1].getAttribute('cx'))-Number(p[0].getAttribute('cx')),Number(p[1].getAttribute('cy'))-Number(p[0].getAttribute('cy')))})()");
-  await evaluate(`(()=>{const e=document.querySelector('#q-tape-mm');e.value=${tapeMm};e.dispatchEvent(new Event('input',{bubbles:true}))})()`);
-  await click('[data-q="check-tape"]');
-  await wait("!!document.querySelector('.q-tape-result.ok')");
-  check(true, 'synthetic paper review passes before marker creation (not a physical accuracy trial)');
   await evaluate("document.querySelector('#q-sheet').close()");
+  await wait("!!document.querySelector('.q-gate.ok')");
+  check(true, 'synthetic two-axis paper review passes before marker creation (not a physical accuracy trial)');
 }
 async function shot(name) {
   const result = await send('Page.captureScreenshot', { format: 'png' });
@@ -127,7 +132,7 @@ try {
   await wait("document.querySelectorAll('.q-piece').length > 0");
   report.scanned_pieces = await evaluate("document.querySelectorAll('.q-piece').length");
   await reviewSyntheticTape();
-  await click('#q-accept-all'); await click('#q-to-order');
+  await click('#q-to-order');
   await wait("!!document.querySelector('#q-width')");
   await evaluate("(()=>{const e=document.querySelector('#q-width');e.value='150';e.dispatchEvent(new Event('input',{bubbles:true}))})()");
   // Use the explicit centimetre control to avoid guessing the persisted unit.
@@ -157,7 +162,7 @@ try {
     await evaluate("window.confirm = () => true");
     await click('#q-restart'); await click('#q-sample');
     await wait("document.querySelectorAll('.q-photo-card').length === 1 && !document.querySelector('.q-status.q-reading')");
-    await click('#q-to-review'); await reviewSyntheticTape(); await click('#q-accept-all'); await click('#q-to-order');
+    await click('#q-to-review'); await reviewSyntheticTape(); await click('#q-to-order');
     await click('#q-unit-cm');
     await evaluate("(()=>{const e=document.querySelector('#q-width');e.value='150';e.dispatchEvent(new Event('input',{bubbles:true}))})()");
     await click('#q-budget-20'); await click('#q-make');

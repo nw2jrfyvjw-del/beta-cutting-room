@@ -1,7 +1,8 @@
 import { html, type Raw } from '../html.ts';
 import { ext, pageHead, section } from '../layout.ts';
 
-// Facts from marker/docs/V04-RESEARCH.md (checked 19 October 2026) and marker/docs/PLAN.md.
+// Vendor facts from the public sources listed at the end of the page (checked 19 October 2026). A vendor fact
+// without a kept public link is "not verified". The BETA column describes version 1.0 (updated 11 November 2026).
 // "doc" = the vendor's public material documents it. "nv" = our research did not verify it
 // (this does not mean the feature is missing). Keep wording short; sources are listed below.
 
@@ -15,7 +16,7 @@ const info = (t: string, ...src: string[]): Cell => ({ k: 'info', t, src });
 const no = (t: string): Cell => ({ k: 'no', t });
 
 const columns = [
-  { key: 'beta', name: 'BETA Cutting Room', products: 'version 0.4' },
+  { key: 'beta', name: 'BETA Cutting Room', products: 'version 1.0' },
   { key: 'tuka', name: 'Tukatech', products: 'TUKAcad, TUKAmark, SMARTmark' },
   { key: 'gerber', name: 'Gerber', products: 'AccuMark, AccuNest, AccuPlan' },
   { key: 'lectra', name: 'Lectra', products: 'Diamino, Quick Nest, Flex Offer, Valia' },
@@ -34,18 +35,23 @@ const rows: Row[] = [
     beta: yes('bump in four directions, group compact, swap, sections'), tuka: doc('size sections, bump lines', 'T4'), gerber: doc('sliding, bump lines, compact marker, split piece', 'W1', 'W2', 'W4'),
     lectra: nv(), optitex: doc('batch bump lines, compaction (O/26)', 'O2'), audaces: nv(), rp: doc('Richpeace manual rescue, overlap fine-adjust; BOKE not verified', 'R4') } },
   { group: 'Marker making', feature: 'Grain, one-way nap, pairs, size ratio, gaps', cells: {
-    beta: yes(), tuka: doc(undefined, 'PLAN'), gerber: doc(undefined, 'PLAN'), lectra: doc(undefined, 'PLAN'), optitex: doc(undefined, 'PLAN'), audaces: doc('grain and rotation restrictions', 'A2'), rp: nv() } },
+    beta: yes(), tuka: nv(), gerber: nv(), lectra: nv(), optitex: nv(), audaces: doc('grain and rotation restrictions', 'A2'), rp: nv() } },
   { group: 'Marker making', feature: 'Stripe and check matching', cells: {
     beta: partial('matching rules; no fabric-photo overlay yet'), tuka: doc('matching and grouping', 'T1'), gerber: doc('matching (2026.1 fixes)', 'G2'),
     lectra: doc('motif and panel management (Valia)', 'L4'), optitex: doc('Match++ module', 'O4'), audaces: nv(), rp: nv() } },
   { group: 'Marker making', feature: 'Fabric defects and shade zones', cells: {
-    beta: yes('defects, shade bands'), tuka: doc(undefined, 'PLAN'), gerber: doc(undefined, 'PLAN'), lectra: doc('sectional and shade-zone nesting', 'L1'),
+    beta: yes('defects, shade bands'), tuka: nv(), gerber: nv(), lectra: doc('sectional and shade-zone nesting', 'L1'),
     optitex: doc('damaged zones, shading controls', 'O2'), audaces: nv(), rp: doc('Richpeace defect avoidance, shade sections', 'R1') } },
   { group: 'Marker making', feature: 'Folded or tubular fabric', cells: {
-    beta: partial('supported with useful yield and unused-copy counts; waste much lower in 0.7, still behind open fabric'), tuka: nv(), gerber: doc(undefined, 'PLAN'), lectra: nv(), optitex: doc('fold work', 'O3'), audaces: nv(), rp: nv() } },
+    beta: partial('supported with useful yield and unused-copy counts; still behind open fabric'), tuka: nv(), gerber: nv(), lectra: nv(), optitex: doc('fold work', 'O3'), audaces: nv(), rp: nv() } },
   { group: 'Planning and floor', feature: 'Cut order planning', cells: {
-    beta: yes('ratios, plies, lay lengths'), tuka: doc('TUKAcutplan', 'PLAN'), gerber: doc('AccuPlan', 'G5'), lectra: doc('Valia planning', 'L6'),
-    optitex: doc('CutPlan', 'PLAN'), audaces: nv(), rp: doc('BOKE cut-plan interface', 'B1') } },
+    beta: yes('ratios, plies, lay lengths'), tuka: nv('TUKAcutplan (vendor link not kept)'), gerber: doc('AccuPlan', 'G5'), lectra: doc('Valia planning', 'L6'),
+    optitex: nv('CutPlan (vendor link not kept)'), audaces: nv(), rp: doc('BOKE cut-plan interface', 'B1') } },
+  { group: 'Planning and floor', feature: 'Order and job database (style, order, markers, lays, rolls and bundles linked)', cells: {
+    beta: yes('one job database with status and history, saved in a project file'), tuka: nv(), gerber: doc('AccuPlan cut orders', 'G5'), lectra: doc('ERP order intake and planning (Valia)', 'L6'),
+    optitex: nv(), audaces: nv(), rp: nv() } },
+  { group: 'Planning and floor', feature: 'Roll stock and remnants', cells: {
+    beta: yes('roll register, issue to the table, measured ends back to stock as remnants'), tuka: nv(), gerber: nv(), lectra: nv(), optitex: nv(), audaces: nv(), rp: nv() } },
   { group: 'Planning and floor', feature: 'Rolls, spreading, bundles and tickets', cells: {
     beta: yes('roll inspection, allocation, spreading sheets, QR bundle tickets'), tuka: nv(), gerber: doc('batch cut tickets', 'G1'), lectra: doc('actual-versus-plan KPIs, equipment hand-off (Valia)', 'L6'),
     optitex: nv(), audaces: doc('consumption monitoring in the wider ICF suite', 'A2'), rp: nv() } },
@@ -59,10 +65,12 @@ const rows: Row[] = [
     beta: partial('PLT/HPGL, 1:1 PDF, SVG, DXF, generic ISO; no certified cutter profiles yet'), tuka: doc('PDF plot', 'T1'), gerber: doc('marker plot PDF', 'G1'), lectra: doc('equipment connections (Valia)', 'L6'),
     optitex: doc('PDF/DXF batch output', 'O2'), audaces: nv('plotting workflow; export list not published'), rp: doc('plot and cut output; PLT, cutting files (BOKE)', 'R2', 'B1') } },
   { group: 'Deployment and cost', feature: 'Where it runs', cells: {
-    beta: yes('your Windows PC, or your own server'), tuka: doc('Windows workstation; Net-Q server queue', 'T3'), gerber: doc('Windows CAD and nesting server; optional cloud', 'G1'), lectra: doc('local Diamino; Quick/Flex/Valia in the cloud', 'L2', 'L6'),
+    beta: yes('a web browser on a PC or phone, your Windows PC, or your own server'), tuka: doc('Windows workstation; Net-Q server queue', 'T3'), gerber: doc('Windows CAD and nesting server; optional cloud', 'G1'), lectra: doc('local Diamino; Quick/Flex/Valia in the cloud', 'L2', 'L6'),
     optitex: doc('installed desktop', 'O3'), audaces: doc('desktop plus processing server', 'A1'), rp: doc('installed Windows software', 'R1') } },
   { group: 'Deployment and cost', feature: 'Works with no internet connection', cells: {
-    beta: yes(), tuka: nv(), gerber: nv(), lectra: nv(), optitex: nv(), audaces: nv(), rp: nv() } },
+    beta: yes('desktop app and browser app; no account'), tuka: info('Installed Windows program; offline licence use not stated', 'T2'), gerber: info('Installed Windows CAD; the optional cloud parts need internet', 'G1'),
+    lectra: info('Diamino is installed; Quick Nest, Flex Offer and Valia run in the cloud', 'L2', 'L6'), optitex: info('Installed desktop program; offline licence use not stated', 'O3'),
+    audaces: info('Desktop program; Supera runs on a processing server', 'A1'), rp: info('Installed Windows program; offline licence use not stated', 'R1') } },
   { group: 'Deployment and cost', feature: 'Open source', cells: {
     beta: yes('Apache-2.0'), tuka: no('No (proprietary)'), gerber: no('No (proprietary)'), lectra: no('No (proprietary)'), optitex: no('No (proprietary)'), audaces: no('No (proprietary)'), rp: no('No (proprietary)') } },
   { group: 'Deployment and cost', feature: 'Published price', cells: {
@@ -82,7 +90,6 @@ function cellHtml(c: Cell): Raw {
 }
 
 const sources: [string, string, string][] = [
-  ['PLAN', 'BETA plan comparison table (vendor documents, checked 18 October 2026)', ''],
   ['T1', 'Tukatech SMARTmark product page', 'https://tukatech.com/products/smartmark'],
   ['T2', 'Tukatech TUKAcad packages and prices', 'https://tukatech.com/products/tukacad'],
   ['T3', 'Tukatech SMARTmark queue guidance, 25 March 2025', 'https://tukatech.com/news/best-roi-smartmark-queue-and-netq'],
@@ -125,7 +132,7 @@ ${pageHead('Compare', 'How BETA Cutting Room relates to the commercial systems m
       <li><span class="cell-mark mark-doc" aria-hidden="true"></span><strong>Vendor documents</strong> (ring): the vendor’s public material describes it. We have not tested it. The cell text says what the vendor documents.</li>
       <li><span class="cell-mark mark-nv" aria-hidden="true"></span><strong>Not verified</strong>: the public material we checked did not confirm it. The feature may still exist.</li>
     </ul>
-    <p class="small">Research date: 19 October 2026. Products and prices change. This table compares features, not marker quality. No fair, public test between these systems exists. See the <a href="benchmark.html">benchmark</a> for what we have measured.</p>
+    <p class="small">Vendor facts: research date 19 October 2026, links checked on that day. BETA column: version 1.0, updated 11 November 2026. Products and prices change. This table compares features, not marker quality. No fair, public test between these systems exists. See the <a href="benchmark.html">benchmark</a> for what we have measured.</p>
   </div>
 </div>
 
@@ -146,15 +153,15 @@ ${section('notes', 'Notes', html`
     <li><strong>Vendor claims are not benchmarks.</strong> Tukatech testimonials claim 1% to 3% savings, Audaces “up to 3%”, BOKE “1–3%” and Lectra “up to 30% waste reduction” for motif-heavy lines. These are the vendors’ own tests on their own data.</li>
     <li><strong>“AI” is the vendors’ word.</strong> Their public pages do not describe the method, so we cannot compare it.</li>
     <li><strong>Price.</strong> Most vendors quote per factory. Quotes usually exclude tax, hardware, training and support. BETA is free; support and hardware still cost money.</li>
-    <li><strong>Other systems.</strong> Gemini, Style3D/ASSYST, CLO and ETSYSTEM are covered in our research notes but not in this table.</li>
+    <li><strong>Other systems.</strong> Gemini, Style3D/ASSYST, CLO and ETSYSTEM are not in this table.</li>
     <li>Found an error? Tell us and we will correct it. Vendors are welcome to send documentation.</li>
   </ul>
 </div>`, { cls: 'section-alt' })}
 
 ${section('sources', 'Sources', html`
 <ol class="source-list">
-  ${sources.map(([id, label, url]) => html`<li id="${`src-${id}`}"><span class="src-id">[${id}]</span> ${url ? ext(url, label) : html`${label} (<code>marker/docs/PLAN.md</code>)`}</li>`)}
+  ${sources.map(([id, label, url]) => html`<li id="${`src-${id}`}"><span class="src-id">[${id}]</span> ${url ? ext(url, label) : label}</li>`)}
 </ol>
-<p class="small muted">Full research notes with every source: <code>marker/docs/V04-RESEARCH.md</code>. Links were checked on 19 October 2026.</p>`)}
+<p class="small muted">Links were checked on 19 October 2026.</p>`)}
 `;
 }

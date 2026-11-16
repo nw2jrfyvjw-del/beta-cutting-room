@@ -1,4 +1,4 @@
-﻿# Ten real photos for a first factory check
+# Ten real photos for a first factory check
 
 Use scrap paper. Do not cut production cloth from these scans yet. Keep photos
 and patterns local. Share only synthetic or explicitly approved public patterns.
@@ -56,3 +56,28 @@ Repeat photographs 1 and 5 on another phone before any production trial. A usefu
 first acceptance goal is mean contour error below 1 mm and maximum below 2 mm,
 with no missed or joined pieces, on these physical tests. This is a proposed
 factory gate, **not an accuracy claim that this engine has already met**.
+
+## Additions in 1.0 (digitizing checks)
+
+The synthetic set in `ACCURACY.md` is not evidence of real-photo accuracy. These
+photos are. Repeat photos 1, 5 and 6 with an A3 sheet, a Letter sheet (if you
+have one) and the printed BETA calibration sheet (check both 100 mm bars first).
+
+For every photo record, without editing first:
+- the reference verdict and its reasons (tilt angle, curl, blur, shadow, shape);
+- whether **Fix sheet corners** was needed, and the verdict after it;
+- the length and width tape checks the app asks for, each as tape mm, photo mm
+  and difference. Use the longest straight distances you can measure (more than
+  50 mm, one along the grain, one across it);
+- the same distances measured on six landmarks (corners, notches, drill
+  holes) in both directions, against your squared-paper reference.
+
+Then repair the outline where the paper edge was not followed (move, add,
+smooth, straighten, snap) and record how many points you changed and the new
+check differences. Save the set, close the app, reopen the set, re-attach the
+photo and confirm that grain, notches, drill holes, fold line, size, checks and
+the approved status are unchanged.
+
+Agree a factory tolerance before the trial (the app default is ±2 mm per check)
+and report every failure. A passing gate means two distances agree; it does not
+prove every curve, notch or seam allowance.

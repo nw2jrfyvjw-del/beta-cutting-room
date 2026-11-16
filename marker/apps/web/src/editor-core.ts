@@ -1,3 +1,4 @@
+import { engineUrl } from '@beta/marker-wasm/assets';
 import type { Job, MarkerResult, Placement, Pt, ValidationReport } from '@beta/marker-wasm';
 import type { DocumentState } from './state';
 /** Local editor bindings. Geometry stays in Rust; the existing public package is unchanged. */
@@ -20,7 +21,7 @@ export interface EditorCore {
   reuse(current: Job, saved: DocumentState): MarkerResult;
 }
 export async function loadEditorCore(): Promise<EditorCore> {
-  const url = new URL('wasm/beta_marker_wasm.js', document.baseURI).href;
+  const url = engineUrl('wasm/beta_marker_wasm.js', document.baseURI).href;
   const raw = await import(/* @vite-ignore */ url) as {
     default(input: {module_or_path: URL}): Promise<unknown>;
     edit(job: string, result: string, command: string): string;
@@ -29,7 +30,7 @@ export async function loadEditorCore(): Promise<EditorCore> {
     drawing(job: string, placements: string): string;
     edit_choose_search(job: string, incumbent: string, candidate: string, fixed: string): string;
   };
-  await raw.default({ module_or_path: new URL('./beta_marker_wasm_bg.wasm',url) });
+  await raw.default({ module_or_path: engineUrl('./beta_marker_wasm_bg.wasm',url) });
   if (typeof raw.edit !== 'function') throw new Error('Rebuild marker WASM to load the editing tools.');
   return {
     chooseSearch: (state,candidate,fixed) => JSON.parse(raw.edit_choose_search(JSON.stringify(state.job),JSON.stringify(state.result),JSON.stringify(candidate),JSON.stringify(fixed))),

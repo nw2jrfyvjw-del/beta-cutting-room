@@ -78,4 +78,4 @@ reverse/fold-back corner types, fold-in darts, dedicated tucks and associative
 style tools were not implemented in this round.
 
 See [the operator guide](PRODUCTION-TOOLS.md) for limits and exact workflows,
-and [the implementation report](PATTERN2-REPORT.md) for executed checks.
+and the crate tests for executed checks.

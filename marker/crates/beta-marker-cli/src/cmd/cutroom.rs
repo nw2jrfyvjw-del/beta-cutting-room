@@ -42,12 +42,13 @@ struct BundleArgs {
 #[derive(Clone, Copy, clap::ValueEnum)]
 enum Paper {
     A4,
+    Letter,
     Label,
 }
 #[derive(clap::Args)]
 struct PrintArgs {
     bundles: PathBuf,
-    /// A4 has ten 100 x 50 mm labels; label uses one 100 x 50 mm page.
+    /// A4 and US Letter have ten 100 x 50 mm labels; label uses one 100 x 50 mm page.
     #[arg(long, value_enum, default_value = "a4")]
     paper: Paper,
     #[arg(short, long)]
@@ -109,6 +110,7 @@ pub fn run(args: Args) -> Result<()> {
             let bundles: Vec<Bundle> = read(&a.bundles)?;
             let paper = match a.paper {
                 Paper::A4 => TicketPaper::A4,
+                Paper::Letter => TicketPaper::Letter,
                 Paper::Label => TicketPaper::Label100x50,
             };
             // The two commands share validated input and paper controls.
@@ -117,6 +119,15 @@ pub fn run(args: Args) -> Result<()> {
             } else {
                 sticker_pdf(&bundles, paper)?
             };
+            // C14-29: the command line has no screen fonts for names in other scripts.
+            let missing = beta_marker_core::pdf_text::end();
+            if !missing.is_empty() {
+                eprintln!(
+                    "Note: {} name(s) are not in Latin letters ({}). They print as Unicode code points. Print from the app to draw them in their own script.",
+                    missing.len(),
+                    missing.join(", ")
+                );
+            }
             write(Some(&a.output), &bytes)
         }
         Command::Recut(a) => {

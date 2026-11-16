@@ -404,6 +404,10 @@ pub fn overlay(
         outlines,
         graded,
         previous,
-        spread_length_mm: length + 2. * lay.end_allowance_mm,
+        spread_length_mm: crate::rules::pass_length_mm(
+            crate::rules::stripe_repeat_mm(job),
+            length,
+            lay.end_allowance_mm,
+        ),
     })
 }

@@ -10,11 +10,10 @@ Only local CPU inference runs during rendering. Downloads happen in the separate
 
 ## Models and frontend data
 
-- Kokoro weights and voice styles: Apache-2.0, as declared by the [official Hexgrad model card](https://huggingface.co/hexgrad/Kokoro-82M). The ONNX files come from the kokoro-onnx maintainer's model release. The exporter project is MIT. English uses `af_heart`; review alternatives are `bf_emma`, Hindi `hm_omega` and `hf_alpha`.
+- Kokoro weights and voice styles: Apache-2.0, as declared by the [official Hexgrad model card](https://huggingface.co/hexgrad/Kokoro-82M). The ONNX files come from the kokoro-onnx maintainer's model release. The exporter project is MIT. English uses `af_heart`; the review alternative is `bf_emma`.
 - Piper LJ Speech: MIT in the official piper-voices repository metadata; this specific model card names public-domain LJ Speech training data and no restrictive override. This does **not** clear other Piper voices.
 - The original rhasspy/Piper engine is MIT. This pipeline does not install it or the newer GPL engine. It runs the ONNX graph directly with original inference glue. It does not install or call eSpeak NG, piper-phonemize, Misaki Python code, num2words, phonemizer, torch, or a cloud API.
 - English phonemes use the Apache-2.0 Misaki dictionaries as data, with explicit project pronunciations and hard failures for unknown words. This limited frontend has no statistical part-of-speech model; review homographs when editing the script.
-- Hindi uses original, hand-written IPA in `hindi-phonemes.json`, bound to the exact caption draft. **Hindi script needs native review**, including these phonemes and numbers. This is a demo-specific frontend, not a general Hindi TTS service.
 
 | Download (official publisher or exporter) | Licence | SHA-256 |
 |---|---|---|

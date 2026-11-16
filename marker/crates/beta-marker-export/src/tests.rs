@@ -56,9 +56,13 @@ fn fixture() -> (Job, MarkerResult) {
         order: Some(Order {
             sizes: BTreeMap::from([("M".into(), 2)]),
         }),
-        meta: BTreeMap::new(),
+        meta: BTreeMap::from([(
+            "beta_style_lay".into(),
+            serde_json::json!({"face":"up","plies":2,"end_allowance_mm":0.0}),
+        )]),
     };
     let r = MarkerResult {
+        search: None,
         format: RESULT_FORMAT.into(),
         job_name: j.name.clone(),
         width: 999.,
@@ -199,7 +203,18 @@ fn hpgl_calibration_closed_outlines_and_marks() {
             .any(|p| p == &vec![(2000, 0), (2000, 120)])
     );
     assert!(plot.labels.iter().any(|s| s.contains("Fold; do not cut")));
-    assert!(plot.labels.iter().any(|s| s.contains("copy 0")));
+    // Operator labels count from 1 (C11-16); no zero-based developer numbers.
+    assert!(
+        plot.labels
+            .iter()
+            .any(|s| s.contains("copy 1") || s.contains("bundle 1"))
+    );
+    assert!(
+        !plot
+            .labels
+            .iter()
+            .any(|s| s.contains("copy 0") || s.contains("bundle 0"))
+    );
 }
 #[test]
 fn hpgl_rotation_and_mirrored_geometry() {
@@ -233,9 +248,16 @@ fn hpgl_rotation_and_mirrored_geometry() {
 fn svg_units_flip_marks_labels_and_escape() {
     let (j, r) = fixture();
     let out = to_svg(&j, &r, &ExportOptions::default()).expect("SVG");
-    assert!(out.contains("width=\"100mm\"") && out.contains("scale(1 -1)"));
+    // The fabric is 100 mm long; the title block stands after the marker end (C12-17).
+    assert!(out.contains("<rect width=\"100\" height=\"100\"") && out.contains("scale(1 -1)"));
     assert!(out.contains("<rect") && out.contains("<polygon") && out.contains("<circle"));
-    assert!(out.contains("Front &lt;&amp;&gt;") && out.contains("Efficiency 100.00%"));
+    let text = out
+        .split('<')
+        .filter_map(|s| s.split_once('>').map(|(_, text)| text))
+        .collect::<Vec<_>>()
+        .join(" ");
+    let text = text.split_whitespace().collect::<Vec<_>>().join(" ");
+    assert!(out.contains("Front &lt;&amp;&gt;") && text.contains("Efficiency 100.00%"));
     let opts = ExportOptions {
         marks: false,
         labels: false,
@@ -319,8 +341,18 @@ fn pdf_structure_calibration_and_tiles() {
         ..opts
     };
     let pdf = to_pdf(&j, &r, &opts).expect("tiled PDF");
-    check_pdf(&pdf, 4);
-    assert!(String::from_utf8_lossy(&pdf).contains("Page 4/4 - column 2, row 2"));
+    // Tiles cover the marker and the title block after it (C12-17).
+    let sc = scene::build(&j, &r, &opts).unwrap();
+    // Each tile prints its size less two 5 mm margins.
+    let (nx, ny) = (
+        (sc.canvas_length / 60.).ceil() as usize,
+        (sc.height / 60.).ceil() as usize,
+    );
+    check_pdf(&pdf, nx * ny);
+    assert!(
+        String::from_utf8_lossy(&pdf)
+            .contains(&format!("Page {0}/{0} - column {nx}, row {ny}", nx * ny))
+    );
 }
 #[test]
 fn pdf_auto_tiles_both_axes_and_rejects_bad_sizes() {
@@ -349,10 +381,8 @@ fn pdf_auto_tiles_both_axes_and_rejects_bad_sizes() {
 fn report_recomputes_metrics_and_consumption() {
     let (j, r) = fixture();
     let out = to_report(&j, &r);
-    assert!(out.contains("Length: 100.000 mm") && out.contains("Efficiency: 100.00%"));
-    assert!(
-        out.contains("Size M: 1 pieces") && out.contains("Consumption per garment: 0.050000 m")
-    );
+    assert!(out.contains("Length: 0.100 m") && out.contains("Efficiency: 100.0%"));
+    assert!(out.contains("Size M: 1 pieces") && out.contains("Fabric per garment: 0.050 m"));
 }
 #[test]
 fn unknown_and_non_finite_geometry_are_errors() {
@@ -467,7 +497,8 @@ fn marker_dxf_round_trips_as_generic_pieces_in_mm() {
     pl.bundle = Some(2);
     r.placements.push(pl);
     let out = to_dxf(&j, &r, &ExportOptions::default()).expect("DXF");
-    assert!(out.contains("AC1009") && out.contains("bundle 2"));
+    // Bundle index 2 is the third bundle (C11-16).
+    assert!(out.contains("AC1009") && out.contains("bundle 3"));
     for layer in [1, 4, 13, 8] {
         assert!(out.contains(&format!("8\n{layer}\n")));
     }
@@ -485,6 +516,23 @@ fn marker_dxf_round_trips_as_generic_pieces_in_mm() {
         .map(|b| b[2])
         .fold(0., f64::max);
     assert_eq!(max, 220.); // boundary rectangle is not an extra piece
+    // C14-60: the report says that a marker DXF keeps outlines only and that labels were left out.
+    assert!(
+        imported
+            .warnings
+            .iter()
+            .any(|w| w.contains("BETA marker DXF")),
+        "{:?}",
+        imported.warnings
+    );
+    assert!(
+        imported
+            .unsupported
+            .iter()
+            .any(|u| u.item == "Text labels" && u.count > 0),
+        "{:?}",
+        imported.unsupported
+    );
 }
 fn unzip(bytes: &[u8], name: &str) -> String {
     use std::io::Read;
@@ -526,7 +574,8 @@ fn xlsx_assigns_layer_copies_to_each_garment_and_excludes_surplus() {
     ];
     r.placements.push(last);
     let sheet = unzip(&to_xlsx(&j, &r, None).unwrap(), "xl/worksheets/sheet2.xml");
-    for (row, bundle) in [(2, 0), (3, 1), (4, 2)] {
+    // fix15a (C15-17): bundles count from 1, as in the marker report and on tickets.
+    for (row, bundle) in [(2, 1), (3, 2), (4, 3)] {
         for (column, expected) in [("B", bundle), ("E", 1), ("F", 1), ("G", 0)] {
             let cell = sheet
                 .split(&format!("r=\"{column}{row}\""))
@@ -566,7 +615,8 @@ fn xlsx_has_recomputed_summary_literal_text_and_optional_plan() {
     assert!(summary.contains("<v>100</v>") && !summary.contains("<v>999</v>"));
     assert!(summary.contains("<v>0.05</v>"));
     let pieces = unzip(&bytes, "xl/worksheets/sheet2.xml");
-    assert!(pieces.contains("<v>7</v>") && !pieces.contains("<f>"));
+    // fix15a (C15-17): internal bundle 7 is bundle 8 for people.
+    assert!(pieces.contains("<v>8</v>") && !pieces.contains("<f>"));
     assert!(
         !unzip(
             &to_xlsx(&j, &r, None).expect("two sheets"),
@@ -600,7 +650,11 @@ fn a4_labels_paginate_and_mini_marker_is_one_page() {
     let bytes = to_labels_pdf(&j, &r, &LabelOptions::default()).expect("labels");
     check_pdf(&bytes, 2);
     let text = String::from_utf8_lossy(&bytes);
-    assert!(text.contains("Bundle: 3") && text.contains("Copy: 24"));
+    // Bundle and copy numbers count from 1 for the cutting room (C11-16).
+    assert!(
+        text.contains("Bundle: 4") && text.contains("Copy: 25"),
+        "{text}"
+    );
     let page = format!(
         "/MediaBox [0 0 {} {}]",
         210. * (72. / 25.4),
@@ -610,7 +664,14 @@ fn a4_labels_paginate_and_mini_marker_is_one_page() {
     let mini = to_mini_marker_pdf(&j, &r).expect("mini");
     check_pdf(&mini, 1);
     let text = String::from_utf8_lossy(&mini);
-    assert!(text.contains("overview only") && text.contains("Consumption per garment"));
+    assert!(text.contains("Marker report") && text.contains("Fabric per garment"));
+    // C14-78: rounded values, no internal piece ids.
+    assert!(
+        !text.contains("Width (mm)")
+            && !text.contains("Allow flip")
+            && text.contains("(Fabric width) Tj"),
+        "{text}"
+    );
     assert!(
         to_labels_pdf(
             &j,
@@ -784,4 +845,408 @@ fn unified_export_dispatches_every_format_and_rejects_unknown() {
         assert_eq!(ext, extension);
     }
     assert!(export("bad", &job, &result, &ExportOptions::default()).is_err());
+}
+
+#[test]
+fn production_title_preview_and_shaped_marks() {
+    let (mut j, r) = fixture();
+    j.meta.insert("beta_title".into(),serde_json::json!({"style":"Polo","order":"PO42","fabric":"Cotton","sizes":"M:2 L:1","plies":20,"date":"2026-10-30","units":"mm","version":"0.9"}));
+    j.meta.get_mut("beta_title").unwrap()["units"] = serde_json::json!("in");
+    let title = scene::build(&j, &r, &Default::default())
+        .unwrap()
+        .texts
+        .into_iter()
+        .filter(|t| t.footer)
+        .map(|t| t.value)
+        .collect::<Vec<_>>()
+        .join(" ");
+    assert!(title.contains("sizes M:2") && !title.contains("L:1"));
+    assert!(
+        title.contains("units mm")
+            && title.contains(&format!("version BETA {}", env!("CARGO_PKG_VERSION")))
+    );
+    j.pieces[0].marks.clear();
+    for (i, kind) in ["slit", "v", "t", "castle", "u"].iter().enumerate() {
+        j.pieces[0]
+            .marks
+            .push(production::notch(kind, [10. + i as f64 * 15., 0.], [0., 1.], 4., 3.).unwrap());
+    }
+    j.pieces[0]
+        .marks
+        .push(production::drill([50., 50.], [2., 3.], 2.).unwrap());
+    for f in ["svg", "plt", "dxf", "pdf", "iso"] {
+        let bytes = export(f, &j, &r, &Default::default()).unwrap().0;
+        assert!(!bytes.is_empty());
+        if f != "iso" {
+            assert!(String::from_utf8_lossy(&bytes).contains("PO42"));
+        }
+    }
+    let opts = ExportOptions {
+        pdf_tile_mm: Some(80.),
+        ..Default::default()
+    };
+    let preview = production::plot_preview(&j, &r, &opts).unwrap();
+    let bytes = to_pdf(&j, &r, &opts).unwrap();
+    let pdf = String::from_utf8_lossy(&bytes);
+    assert_eq!(
+        preview.pages.len(),
+        pdf.matches("/Type /Page /Parent").count()
+    );
+    let iso = to_iso(&j, &r, &Default::default()).unwrap();
+    assert!(
+        iso.split("(OUTLINES)")
+            .next()
+            .unwrap()
+            .matches("G01 X")
+            .count()
+            > 60
+    );
+}
+#[test]
+fn calibrated_plot_and_cutter_contract() {
+    let (mut j, mut r) = fixture();
+    j.order = None;
+    let m = beta_marker_core::compute_metrics(&j, &r.placements);
+    r.width = j.fabric.width;
+    r.length = m.length;
+    r.efficiency = m.efficiency;
+    r.piece_area = m.piece_area;
+    r.useful_piece_area = m.useful_piece_area;
+    r.useful_yield = m.useful_yield;
+    r.surplus_copies = m.surplus_copies;
+    let profile = plotter::PlotterProfile {
+        paper_width_mm: 1000.,
+        rotate: false,
+        origin_mm: [10., 20.],
+        scale_xy: [2., 1.],
+        pens: [5, 6, 7],
+        ..Default::default()
+    };
+    let plot = plotter::plotter_hpgl(&j, &r, &Default::default(), &profile).unwrap();
+    assert!(plot.contains("SP5;") && plot.contains("SP6;"));
+    assert!(plot.contains("PU400,800;"));
+    let (cut, report) = cutter::hpgl_cutter(&j, &r).unwrap();
+    assert!(!cut.contains("LB"));
+    assert!(report.after_mm <= report.before_mm + 1e-9);
+}
+#[test]
+fn cutter_travel_on_four_piece_marker() {
+    let (mut j, mut r) = fixture();
+    j.order = None;
+    j.pieces[0].quantity = 4;
+    j.pieces[0].marks.clear();
+    j.pieces[0].outline = vec![[0., 0.], [5., 0.], [5., 5.], [0., 5.]];
+    r.placements = [0., 100., 10., 90.]
+        .iter()
+        .enumerate()
+        .map(|(copy, x)| Placement {
+            piece_id: j.pieces[0].id.clone(),
+            copy: copy as u32,
+            translate: [*x, 0.],
+            ..Default::default()
+        })
+        .collect();
+    let m = compute_metrics(&j, &r.placements);
+    r.width = j.fabric.width;
+    r.length = m.length;
+    r.efficiency = m.efficiency;
+    r.piece_area = m.piece_area;
+    r.useful_piece_area = m.useful_piece_area;
+    r.useful_yield = m.useful_yield;
+    r.surplus_copies = m.surplus_copies;
+    let (_, travel) = cutter::hpgl_cutter(&j, &r).unwrap();
+    assert_eq!(travel.before_mm, 270.);
+    assert_eq!(travel.after_mm, 100.);
+}
+
+#[test]
+fn cutter_report_includes_actual_transition_from_inner_to_outer_paths() {
+    let (mut j, mut r) = fixture();
+    j.order = None;
+    j.pieces[0].marks = vec![
+        Mark {
+            kind: MarkKind::Line,
+            points: vec![[90., 90.], [91., 90.]],
+            text: None,
+        },
+        Mark {
+            kind: MarkKind::Line,
+            points: vec![[10., 10.], [11., 10.]],
+            text: None,
+        },
+    ];
+    let m = compute_metrics(&j, &r.placements);
+    r.width = j.fabric.width;
+    r.length = m.length;
+    r.efficiency = m.efficiency;
+    r.piece_area = m.piece_area;
+    r.useful_piece_area = m.useful_piece_area;
+    r.useful_yield = m.useful_yield;
+    r.surplus_copies = m.surplus_copies;
+    let (_, travel) = cutter::hpgl_cutter(&j, &r).unwrap();
+    let input = 90f64.hypot(90.) + 81f64.hypot(80.) + 11f64.hypot(10.);
+    assert!((travel.before_mm - input).abs() < 0.000001);
+    assert!(travel.after_mm <= travel.before_mm);
+}
+
+#[test]
+fn title_block_stays_inside_the_fabric_width_at_the_marker_end() {
+    // C12-17: the title was drawn 9 mm outside a 1,524 mm marker. Now every title line is inside
+    // the fabric width and after the marker end, in every file.
+    let (mut j, r) = fixture();
+    j.meta.insert(
+        "beta_title".into(),
+        serde_json::json!({"style":"Fresh tee","order":"PO-2401","fabric":"Single jersey","plies":40}),
+    );
+    let scene = scene::build(&j, &r, &Default::default()).unwrap();
+    let titles: Vec<_> = scene.texts.iter().filter(|t| t.footer).collect();
+    assert!(titles.len() >= 2);
+    for t in &titles {
+        assert!(
+            t.point[1] > 0.0 && t.point[1] < j.fabric.width,
+            "{:?}",
+            t.point
+        );
+        assert!(t.point[0] >= scene.length, "{:?}", t.point);
+    }
+    let all: String = titles
+        .iter()
+        .map(|t| t.value.as_str())
+        .collect::<Vec<_>>()
+        .join(" ");
+    assert!(
+        all.contains("order PO-2401") && all.contains("plies 40"),
+        "{all}"
+    );
+    assert!(scene.canvas_length > scene.length && scene.canvas_length < scene.length + 130.0);
+}
+
+#[test]
+fn title_block_lists_sizes_in_garment_order() {
+    // C13-21: the plot title said "sizes L:1 M:1 S:1 XL:1 XXL:1" (alphabetical).
+    let sizes: std::collections::BTreeMap<String, u32> = ["XXL", "S", "3XL", "L", "XL", "M"]
+        .iter()
+        .map(|s| ((*s).to_string(), 1))
+        .collect();
+    assert_eq!(scene::sizes_text(&sizes), "S:1 M:1 L:1 XL:1 XXL:1 3XL:1");
+    let (mut j, r) = fixture();
+    j.meta
+        .insert("beta_title".into(), serde_json::json!({"style": "Polo"}));
+    j.order = Some(beta_marker_core::Order { sizes });
+    let title = scene::build(&j, &r, &Default::default())
+        .unwrap()
+        .texts
+        .into_iter()
+        .filter(|t| t.footer)
+        .map(|t| t.value)
+        .collect::<Vec<_>>()
+        .join(" ");
+    assert!(
+        title.contains("sizes S:1 M:1 L:1 XL:1 XXL:1 3XL:1"),
+        "{title}"
+    );
+}
+#[test]
+fn c14_29_marker_pdfs_draw_names_in_other_scripts_and_never_print_question_marks() {
+    use beta_marker_core::pdf_text::{self, TextImage};
+    let (mut j, r) = fixture();
+    j.name = "कुर्ता".into();
+    j.pieces[0].name = "आगे".into();
+    j.pieces[0].style = Some("कुर्ता".into());
+    let make = |j: &Job| -> Vec<Vec<u8>> {
+        vec![
+            to_pdf(j, &r, &ExportOptions::default()).expect("pdf"),
+            to_labels_pdf(j, &r, &LabelOptions::default()).expect("labels"),
+            to_mini_marker_pdf(j, &r).expect("mini"),
+        ]
+    };
+    pdf_text::begin(&[]).unwrap();
+    let plain = make(&j);
+    let needed = pdf_text::end();
+    assert!(needed.contains(&"आगे".to_string()), "{needed:?}");
+    assert!(needed.contains(&"कुर्ता".to_string()), "{needed:?}");
+    for pdf in &plain {
+        let text = String::from_utf8_lossy(pdf);
+        assert!(
+            !text.contains("(?") && !text.contains("?)"),
+            "a ? in the PDF"
+        );
+    }
+    let pictures: Vec<TextImage> = needed
+        .iter()
+        .map(|t| TextImage {
+            text: t.clone(),
+            width: 8,
+            height: 2,
+            ascent: 1.5,
+            left: 0.0,
+            em: 2.0,
+            advance: 8.0,
+            bits: "/wA=".into(),
+        })
+        .collect();
+    pdf_text::begin(&pictures).unwrap();
+    let drawn = make(&j);
+    assert!(pdf_text::end().is_empty());
+    for pdf in &drawn {
+        let text = String::from_utf8_lossy(pdf);
+        assert!(text.contains("/ImageMask true"), "no picture");
+        assert!(text.contains("/BTx0 Do"));
+        assert!(!text.contains("U+0906"), "code points left");
+    }
+}
+
+/// fix15a (C15-10): the Excel report has a costing sheet: consumption always, weight and cost
+/// when the fabric's GSM and price are given (per kg and per metre), and the text says so when not.
+#[test]
+fn c15_10_excel_report_costing_sheet() {
+    let (j, r) = fixture();
+    // 100 mm long marker, 2 garments, 100 mm wide, open: 0.05 m and 0.005 m² per garment.
+    let num =
+        |rows: &[(String, CostCell, String)], label: &str| match rows.iter().find(|x| x.0 == label)
+        {
+            Some((_, CostCell::Number(v), _)) => *v,
+            other => panic!("{label}: {other:?}"),
+        };
+    let none = costing_rows(&j, &r, None).unwrap();
+    assert!((num(&none, "Consumption per garment") - 0.05).abs() < 1e-9);
+    assert!((num(&none, "Consumption per dozen") - 0.6).abs() < 1e-9);
+    assert!(none.iter().any(|x| x.0 == "Fabric weight and cost"));
+    let kg = MarkerCosting {
+        fabric: "Jersey".into(),
+        gsm: 200.0,
+        price: 300.0,
+        price_unit: "per_kg".into(),
+        currency: "INR".into(),
+    };
+    let rows = costing_rows(&j, &r, Some(&kg)).unwrap();
+    assert!((num(&rows, "Fabric area per garment") - 0.005).abs() < 1e-12);
+    assert!((num(&rows, "Weight per garment") - 0.001).abs() < 1e-12);
+    assert!((num(&rows, "Fabric cost per garment") - 0.3).abs() < 1e-9);
+    assert!((num(&rows, "Fabric cost per dozen") - 3.6).abs() < 1e-9);
+    let m = MarkerCosting {
+        price: 50.0,
+        price_unit: "per_m".into(),
+        ..kg.clone()
+    };
+    let rows = costing_rows(&j, &r, Some(&m)).unwrap();
+    assert!((num(&rows, "Fabric cost per garment") - 2.5).abs() < 1e-9);
+    // Folded lays weigh two layers of cloth per metre of marker.
+    let mut folded = j.clone();
+    folded.fabric.layout = Layout::Folded;
+    folded.pieces[0].fold_line = Some([[0., 50.], [100., 50.]]);
+    let rows = costing_rows(&folded, &r, Some(&kg)).unwrap();
+    assert!((num(&rows, "Fabric layers per pass") - 2.0).abs() < 1e-12);
+    // fix16a: a GSM of 0 means "not set" (C16-16); a negative one is refused.
+    assert!(
+        costing_rows(
+            &j,
+            &r,
+            Some(&MarkerCosting {
+                gsm: -1.0,
+                ..kg.clone()
+            })
+        )
+        .is_err()
+    );
+    // The workbook has the sheet, with numbers (not text) and the export route passes it on.
+    let options = ExportOptions {
+        costing: Some(kg),
+        ..Default::default()
+    };
+    let (bytes, _, _) = export("xlsx", &j, &r, &options).unwrap();
+    assert!(unzip(&bytes, "xl/workbook.xml").contains("Costing"));
+    let strings = unzip(&bytes, "xl/sharedStrings.xml");
+    assert!(strings.contains("Fabric cost per garment") && strings.contains("INR per kg"));
+    let sheet = unzip(&bytes, "xl/worksheets/sheet3.xml");
+    assert!(
+        sheet.contains("<v>0.3</v>")
+            || sheet.contains("<v>0.29999999999999999</v>")
+            || sheet.contains("<v>0.30000000000000004</v>"),
+        "{sheet}"
+    );
+}
+
+/// fix16a (C16-07, C16-16): a price or GSM nobody typed (0) prints "not set", never a cost of 0.
+#[test]
+fn c16_07_price_and_gsm_not_set_print_as_not_set() {
+    let (j, r) = fixture();
+    let text =
+        |rows: &[(String, CostCell, String)], label: &str| match rows.iter().find(|x| x.0 == label)
+        {
+            Some((_, CostCell::Text(v), _)) => v.clone(),
+            other => panic!("{label}: {other:?}"),
+        };
+    let no_price = MarkerCosting {
+        fabric: "Single jersey".into(),
+        gsm: 160.0,
+        price: 0.0,
+        price_unit: "per_m".into(),
+        currency: "₹".into(),
+    };
+    let rows = costing_rows(&j, &r, Some(&no_price)).unwrap();
+    assert!(text(&rows, "Fabric price").starts_with("Not set"));
+    assert_eq!(text(&rows, "Fabric cost per garment"), "Price not set");
+    assert_eq!(text(&rows, "Fabric cost per dozen"), "Price not set");
+    assert!(
+        rows.iter()
+            .all(|x| !(x.0.contains("cost") && x.1 == CostCell::Number(0.0))),
+        "{rows:?}"
+    );
+    // GSM not set: no weight; a price per kg cannot give a cost, a price per metre can.
+    let no_gsm = MarkerCosting {
+        gsm: 0.0,
+        price: 300.0,
+        price_unit: "per_kg".into(),
+        ..no_price.clone()
+    };
+    let rows = costing_rows(&j, &r, Some(&no_gsm)).unwrap();
+    assert!(text(&rows, "GSM").starts_with("Not set"));
+    assert_eq!(text(&rows, "Weight per garment"), "GSM not set");
+    assert!(text(&rows, "Fabric cost per garment").starts_with("GSM not set"));
+    let rows = costing_rows(
+        &j,
+        &r,
+        Some(&MarkerCosting {
+            price_unit: "per_m".into(),
+            price: 50.0,
+            ..no_gsm
+        }),
+    )
+    .unwrap();
+    assert!(matches!(
+        rows.iter().find(|x| x.0 == "Fabric cost per garment"),
+        Some((_, CostCell::Number(v), _)) if (v - 2.5).abs() < 1e-9
+    ));
+}
+
+#[test]
+fn c18_costing_includes_ends_and_whole_repeats() {
+    let (mut j, r) = fixture();
+    j.meta.insert(
+        "beta_style_lay".into(),
+        serde_json::json!({"face":"up","plies":2,"end_allowance_mm":20.0}),
+    );
+    let mut fabric = serde_json::to_value(&j.fabric).unwrap();
+    fabric["repeat"] = serde_json::json!({"period_x":37.0});
+    j.fabric = serde_json::from_value(fabric).unwrap();
+    let c = MarkerCosting {
+        fabric: "Stripe".into(),
+        gsm: 173.0,
+        price: 50.0,
+        price_unit: "per_m".into(),
+        currency: "INR".into(),
+    };
+    let rows = costing_rows(&j, &r, Some(&c)).unwrap();
+    let number = |name: &str| {
+        rows.iter()
+            .find_map(|(k, v, _)| match v {
+                CostCell::Number(n) if k == name => Some(*n),
+                _ => None,
+            })
+            .unwrap()
+    };
+    assert_eq!(number("Length per pass"), 0.148);
+    assert_eq!(number("Consumption per garment"), 0.074);
+    assert!((number("Fabric cost per garment") - 3.7).abs() < 1e-9);
 }

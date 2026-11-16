@@ -1,3 +1,7 @@
+import { approvedPlanMarkers, colourChoiceProblem, lastSavedLays, planSourceProblem, saveProductionPlan } from './production';
+import { currentOrderId } from './library/context';
+import { jobDb } from './library/jobdb';
+import { markerLink } from './library/markers';
 import { installCuttingRoom } from './cutting-room';
 import { installFloor } from './floor-ui';
 import { installCostComparison } from './cost-comparison';
@@ -6,7 +10,8 @@ import { bbox } from '@beta/marker-wasm/geometry';
 import type { DocumentState } from './state';
 import { readDocument } from './state';
 import { icon } from './icons';
-import { isDesktop } from './transport';
+import { downloadFile, isDesktop } from './transport';
+import { installHelpManual } from './manual';
 import { staticMode } from './static-mode';
 import { localStore } from './browser-store';
 import { PLAN_PROGRESS_EVENT, stopBrowserPlan } from './browser-cutroom';
@@ -16,6 +21,7 @@ import { bySize } from './sizes';
 import { PASS_TIP } from './plies';
 import { splitNotes, technicalDetailsHtml } from './engine-notes';
 import { FOLD_EDGE_PREFIX, FOLD_EDGE_TEXT, FOOTPRINT_TIP, foldEdgeWarning, markerYield, YIELD_TIP } from './yield';
+import { END_ALLOWANCE_MM, LAY_COST_M, MARKER_SAVING_M, MARKER_SAVING_PCT, MIN_PASSES_PER_LAY } from './plan-defaults';
 
 export interface Editor {
   get(): DocumentState; core(): MarkerCore | undefined; busy(): boolean;
@@ -26,13 +32,17 @@ export interface Editor {
 const esc = (v: unknown): string => String(v ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]!));
 const number = (id: string, label: string, value: number | null | undefined, min = 0, step = 'any'): string => `<label>${label}<input id="${id}" type="number" value="${value ?? ''}" min="${min}" step="${step}"></label>`;
 const errorText = (e: unknown): string => e instanceof Error ? e.message : String(e);
+const SEARCH_NOTE = 'Other size mixes might use a little less fabric: this is the best plan the search found in its time.';
 /** Explain search limits without exposing engine calibration diagnostics. */
 function planMessage(value: string): string {
   if (value.startsWith(FOLD_EDGE_PREFIX)) return `${FOLD_EDGE_TEXT} (${value})`;
   if (value.startsWith('Budget calibration')) return 'The planner compared short and longer searches. It kept the best validated fabric total.';
-  if (value.startsWith('Final comparison covers')) return 'The final search checked selected plans. Other size ratios may use less fabric.';
+  // fix14a (C14-43): one plain line about search limits (Rust says it in the same words), shown once.
+  if (value.startsWith('Final comparison covers')) return SEARCH_NOTE;
   const evaluated = /^Evaluated (\d+) real markers/.exec(value);
-  return evaluated ? `Checked ${evaluated[1]} marker layouts. Other size ratios may use less fabric.` : value;
+  // fix16a (C16-18): nothing was searched (the approved marker is the plan): say nothing.
+  if (evaluated && evaluated[1] === '0') return '';
+  return evaluated ? `Checked ${evaluated[1]} marker layouts.` : value;
 }
 
 const check = (id: string, label: string, enabled: boolean): string => `<label class="check"><input id="${id}" type="checkbox" ${enabled ? 'checked' : ''}>${label}</label>`;
@@ -45,10 +55,19 @@ export function installFeatures(editor: Editor) {
   const checked = (id: string): boolean => $<HTMLInputElement>(`#${id}`).checked;
   let pieceIndex = 0, mode: 'none' | 'rectangle' | 'polygon' = 'none', corners: Pt[] = [];
   let comparison: Comparison | undefined, plan: CutPlan | undefined, planJob: Job | undefined;
+  /** fix16a (C16-14): factory lay numbers of the saved plan, in plan order. */
+  let planLays: string[] = [];
   let planEnd = 0, planCost = 0, operation = false, planJobKey = '';
+  // fix14a (C14-30, C14-07): the order and colour a plan was made for ("" = no order). Another order or colour on the
+  // strip clears the result, so a plan is never shown or printed under another order's header.
+  let planFor = '';
+  const planKey = (): string => { const o = currentOrderId(); return o ? `${o}|${find<HTMLSelectElement>('#plan-order-colour')?.value ?? ''}` : ''; };
+  /** Cut plan lays offered as loose sources (floor, bundles): only a plan made without an order. An order's saved lays
+   * are job lays; a refused plan's lays are not offered (C14-07). */
+  const loosePlan = (): CutPlan | undefined => planFor ? undefined : plan;
   let colourByBundle = false;
   let cursor: Pt = [0, 0];
-  $('.filebar').insertAdjacentHTML('afterend', `<nav class="screen-tabs" aria-label="Workspace screens">${[['Pattern',4],['Digitize',5],['Editor',0],['Cut plan',1],['Rolls',6],['Bundles',7],['Compare',2],['Help',3]].map(([s,i]) => `<button data-screen="${i}" aria-pressed="${i === 0}" aria-controls="${i === 0 ? 'editor-screen' : `screen-${i}`}">${s}</button>`).join('')}</nav>`);
+  $('.filebar').insertAdjacentHTML('afterend', `<nav class="screen-tabs" aria-label="Workspace screens">${[['Pattern',4],['Digitize',5],['Editor',0],['Cut plan',1],['Rolls',6],['Bundles',7],['Compare',2],['Help',3]].map(([s,i]) => `<button data-screen="${i}" aria-pressed="${i === 0}" aria-controls="content">${s}</button>`).join('')}</nav>`);
   $('#setup-panel').insertAdjacentHTML('beforeend', '<section id="fabric-v2" class="v2-panel"></section><section id="piece-v2" class="v2-panel"></section>');
   $('.panel-heading').insertAdjacentHTML('afterend', '<nav class="settings-tabs" aria-label="Editor settings"><button type="button" data-settings="job" aria-pressed="true">Basics</button><button type="button" data-settings="fabric" aria-pressed="false">Fabric rules</button><button type="button" data-settings="piece" aria-pressed="false">Piece rules</button></nav>');
   $('#fabric-v2').hidden = true; $('#piece-v2').hidden = true;
@@ -64,13 +83,13 @@ export function installFeatures(editor: Editor) {
     <section id="screen-1" class="screen" hidden><div class="screen-head"><div><h1>Cut plan</h1><p>Enter garments to cut. One lay is one marker spread in several fabric layers (plies).</p></div></div>
       <form id="plan-form" class="card plan-card"><h2 class="section-title"><span class="step-badge" aria-hidden="true">1</span>Garments to cut</h2><div id="plan-quantities" class="fields size-grid"></div>
       <h2 class="section-title"><span class="step-badge" aria-hidden="true">2</span>Lay limits</h2><div class="fields plan-fields">${number('max-plies','Max plies per lay',50,1,'1')}${number('max-garments','Max garments per marker',4,1,'1')}</div><p class="hint">Plies are fabric layers on the table. ${PASS_TIP} So 40 plies of folded fabric = 20 passes.</p>
-      <details class="advanced"><summary>More options: over-cut, search time, end allowance, cost</summary><div class="fields plan-fields">${number('overcut','Allowed over-cut (%)',0)}${number('plan-time','Time per marker (seconds)',5,0.1)}${number('plan-final-time','Final search per ratio (seconds)',0)}${number('end-allowance','Allowance at each end (mm)',0)}${number('lay-cost','Cost per lay (INR)',0)}</div><p class="hint">Final search 0 skips the longer search. End allowance is added at both ends of every pass. Lay cost is an estimate for comparing plans.</p></details>
+      <details class="advanced"><summary>More options: over-cut, search time, end allowance, cost</summary><div class="fields plan-fields">${number('overcut','Allowed over-cut (%)',0)}${number('plan-time','Time per marker (seconds)',5,0.1)}${number('plan-final-time','Final search per ratio (seconds)',0)}${number('end-allowance','Allowance at each end (mm)',END_ALLOWANCE_MM)}${number('lay-cost','Cost of one lay (metres of fabric)',LAY_COST_M)}${number('min-passes','Fewest passes in a lay',MIN_PASSES_PER_LAY,1,'1')}${number('marker-saving','A new marker must save at least (m)',MARKER_SAVING_M)}</div><p class="hint">Final search 0 skips the longer search. End allowance is added at both ends of every pass. The planner adds a lay only when it saves more cloth than one lay costs, and a new marker only when it saves at least the amount above (and ${MARKER_SAVING_PCT}% of the plan). The command line uses the same defaults.</p></details>
       <div class="form-actions"><button id="make-plan" class="primary large" type="submit">${icon('plan')}Make cut plan</button><button id="stop-plan" type="button" hidden>${icon('stop')}Stop and keep the best plan</button><p id="plan-error" role="status"></p><progress id="plan-progress" class="plan-progress" hidden aria-label="Cut plan search running"></progress></div></form><div id="plan-result" aria-live="polite" data-empty="No cut plan yet. Enter the garments to cut for each size, then choose Make cut plan."></div></section>
     <section id="screen-2" class="screen" hidden><div class="screen-head"><div><h1>Compare fabric use</h1><p>Open a PLT marker from your current CAD. We check it with the same rules and re-nest the same pieces on the same fabric width.</p></div></div>
       <div class="card compare-card"><h2 class="section-title"><span class="step-badge" aria-hidden="true">1</span>Fabric and search time</h2><div class="fields">${number('compare-width','Fabric width (mm)',editor.get().job.fabric.width,1)}${number('compare-time','Re-nest time (seconds)',10,0.1)}</div>
       <h2 class="section-title"><span class="step-badge" aria-hidden="true">2</span>Your CAD marker</h2><label class="upload-label">Current CAD marker (.plt)<input id="compare-file" type="file" accept=".plt,.hpgl"></label>
       <div class="form-actions"><button id="compare-run" class="primary large" disabled>${icon('compare')}Re-nest and compare</button><p id="compare-status" role="status"></p></div></div><div id="compare-result" aria-live="polite" data-empty="No comparison yet. Choose a PLT marker file from your current CAD system."></div></section>
-    <section id="screen-3" class="screen help-page" hidden><h1>What a marker planner does</h1><p>A marker planner arranges garment pattern pieces across the fabric width. A shorter marker uses less fabric for the same garments.</p>
+    <section id="screen-3" class="screen help-page" hidden><div class="help-manual-head"><div><h2>User manual</h2><p>The common jobs step by step, from a cloth calculation or an order to sewing. The same manual is on the website; here it also works offline.</p></div><div class="toolgroup"><button type="button" id="help-manual-print">${icon('print')}Print manual</button><button type="button" id="help-manual-save">${icon('download')}Download manual (HTML)</button></div></div><iframe id="help-manual-frame" class="help-manual-frame" title="BETA Cutting Room user manual"></iframe><h2>Words used in the cutting room</h2><p>A marker planner arranges garment pattern pieces across the fabric width. A shorter marker uses less fabric for the same garments.</p>
       <div class="process" role="img" aria-label="Pattern pieces, then size ratio, then marker on fabric width, then efficiency, then plotter or cutter, then cut plan">${['Pattern pieces','Size ratio','Marker on fabric width','Efficiency','Plotter / cutter','Cut plan'].map((s,i) => `<div><b>${i+1}</b>${s}</div>${i<5 ? '<span aria-hidden="true">→</span>':''}`).join('')}</div>
       <dl><dt>Grain</dt><dd>The grain line follows the length of the fabric. Keep each pattern's grain line in the allowed direction so the garment hangs correctly.</dd>
       <dt>Nap</dt><dd>Pile or a one-way print must face one direction. “One way per garment” keeps all pieces of a garment facing the same way, while other garments may face the opposite way.</dd>
@@ -82,9 +101,9 @@ export function installFeatures(editor: Editor) {
       <dt>Defects</dt><dd>Draw holes or flaws on the fabric. The marker must keep cut pieces clear of these areas.</dd>
       <dt>Shrinkage</dt><dd>Fabric can shrink after washing or fusing. Enter tested percentages so the planner enlarges the patterns before cutting.</dd>
       <dt>Marker garments and floor bundles</dt><dd>A marker garment id links parts of one garment. A sewing-floor bundle holds one part, size, shade and handedness across a range of plies. Its ticket number is a separate identity.</dd>
-      <dt>Plies and lays</dt><dd>A ply is one layer of fabric. A lay is a stack of plies cut using one marker: a ratio of M:2 and L:1 on 20 plies makes 40 M and 20 L garments.</dd>
+      <dt>Plies, passes and lays</dt><dd>A ply is one layer of fabric. A pass is one length spread from the roll: one ply on open fabric, two plies on folded or tube fabric. A lay is a stack of plies cut using one marker: on open fabric, a ratio of M:2 and L:1 on 20 plies makes 40 M and 20 L garments; on folded or tube fabric the same 20 plies are 10 passes and make 20 M and 10 L.</dd>
       <dt>Efficiency</dt><dd>Efficiency is the area of the cut pieces divided by fabric width × marker length. Check the rules and required counts as well as the percentage.</dd></dl></section>`);
-  function screen(index: number): void {
+  async function screen(index: number): Promise<void> {
     // Only the active screen stays in the page; the others are parked with their state (screens.ts).
     for (const panel of findAll<HTMLElement>('.screen')) if (panel.id === `screen-${index}`) unpark(panel); else park(panel);
     for (const part of [$('.workspace'), $('#editor-filebar')]) if (index === 0) unpark(part); else park(part);
@@ -92,7 +111,7 @@ export function installFeatures(editor: Editor) {
     $('.workspace').setAttribute('hidden', '');
     findAll<HTMLElement>('.screen').forEach(panel => panel.hidden = panel.id !== `screen-${index}`);
     cuttingRoom?.activate(index);
-    if (index === 8) floor?.activate();
+    if (index === 8) await floor?.activate();
     if (index === 0) $('.workspace').removeAttribute('hidden');
     findAll<HTMLButtonElement>('[data-screen]').forEach(b => b.setAttribute('aria-pressed',String(Number(b.dataset.screen) === index)));
     if (index === 1) updatePlanSizes();
@@ -100,12 +119,13 @@ export function installFeatures(editor: Editor) {
     window.dispatchEvent(new CustomEvent('beta-screen', { detail: index }));
   }
   $('.workspace').id = 'editor-screen';
-  const cuttingRoom = installCuttingRoom(editor, screen, () => ({plan,job:planJob,endAllowance:planEnd}));
+  const cuttingRoom = installCuttingRoom(editor, screen, () => ({plan:loosePlan(),job:planJob,endAllowance:planEnd}));
   const floor = installFloor(editor, {
-    planning: () => ({plan,job:planJob,endAllowance:planEnd}), screen,
+    planning: () => ({plan:loosePlan(),job:planJob,endAllowance:planEnd}), screen,
     getRegister: () => cuttingRoom.floorRegister(), receiveRegister: register => cuttingRoom.floorReceive(register),
     loadOrder: quantities => { updatePlanSizes(); sizeNames(editor.get().job).forEach((size,i) => { $<HTMLInputElement>(`#quantity-${i}`).value = String(quantities[size] ?? 0); }); },
   });
+  installHelpManual(downloadFile, (text, error) => editor.message(text, error));
   findAll<HTMLButtonElement>('[data-screen]').forEach(b => b.onclick = () => screen(Number(b.dataset.screen)));
   $('.screen-tabs').addEventListener('keydown', event => {
     const e = event as KeyboardEvent;
@@ -226,21 +246,34 @@ export function installFeatures(editor: Editor) {
     const d=delta[e.key];if(d){e.preventDefault();cursor=[n('point-x')+d[0]*(e.shiftKey?10:1),n('point-y')+d[1]*(e.shiftKey?10:1)];$<HTMLInputElement>('#point-x').value=String(cursor[0]);$<HTMLInputElement>('#point-y').value=String(cursor[1]);}
     if(e.key==='Enter'){e.preventDefault();try{addPoint();}catch(e){editor.message(errorText(e),true);}}
   });
-  function formValues():PlanForm{return {quantities:Object.fromEntries(sizeNames(editor.get().job).map((s,i)=>[s,n(`quantity-${i}`)])),maxPlies:n('max-plies'),maxGarments:n('max-garments'),overcut:n('overcut'),time:n('plan-time'),finalTime:n('plan-final-time'),endAllowance:n('end-allowance'),layCost:n('lay-cost')};}
+  function formValues():PlanForm{return {quantities:Object.fromEntries(sizeNames(editor.get().job).map((s,i)=>[s,n(`quantity-${i}`)])),maxPlies:n('max-plies'),maxGarments:n('max-garments'),overcut:n('overcut'),time:n('plan-time'),finalTime:n('plan-final-time'),endAllowance:n('end-allowance'),layCost:0,layCostM:n('lay-cost'),minPasses:n('min-passes'),markerSavingM:n('marker-saving')};}
   installCostComparison({
     input: () => planPayload(editor.get().job, formValues()), width: () => editor.get().job.fabric.width, busy: () => operation || editor.busy(),
     setBusy: value => { operation = value; }, register: () => cuttingRoom.floorRegister(),
-    use: (chosen, job, allowance) => { plan = chosen; planJob = job; planEnd = allowance; planCost = 0; renderPlan(); savePlan(); $('#plan-error').textContent = 'Using a final checked plan from the cost comparison.'; },
+    use: async (chosen, job, allowance) => { const savedTo = await saveProductionPlan(chosen,job); plan = chosen; planFor = planKey(); planJob = job; planEnd = allowance; planCost = 0; planLays = lastSavedLays(); renderPlan(); savePlan(); $('#plan-error').textContent = `Using a final checked plan from the cost comparison. ${savedTo}`; },
     quantities: () => formValues().quantities,
     sampleOrder: () => { const q = formValues().quantities; if (!Object.values(q).some(n => n > 0)) sizeNames(editor.get().job).forEach((_, i) => { const input = find<HTMLInputElement>(`#quantity-${i}`); if (input) input.value = '20'; }); $('#plan-form').dispatchEvent(new Event('input')); },
   });
   $('#plan-form').addEventListener('input',()=>{$('#plan-error').textContent=planErrors(formValues()).join(' ');});
   $('#plan-form').addEventListener('submit',async event=>{
     event.preventDefault();if(operation||editor.busy())return;
+    const colourStop=colourChoiceProblem();if(colourStop){$('#plan-error').textContent=colourStop;find<HTMLButtonElement>('#plan-order-all')?.focus();return;}
+    // C14-28: never plan (or show under this order) the garment of another style that happens to be in the editor.
+    const sourceStop=planSourceProblem(editor.get().job);if(sourceStop){$('#plan-error').textContent=sourceStop;find<HTMLSelectElement>('#plan-order-marker')?.focus();return;}
+    // C11-05: an order with nothing left to plan says so, instead of asking for quantities.
+    const nothingLeft=find<HTMLElement>('#plan-order-note')?.dataset.filled??'';if(/Nothing is left to plan/.test(nothingLeft)&&!Object.values(formValues().quantities).some(v=>v>0)){$('#plan-error').textContent=nothingLeft;return;}
     try{
-      const form=formValues(),payload=planPayload(editor.get().job,form);operation=true;$<HTMLButtonElement>('#make-plan').disabled=true;$('#plan-error').textContent='Rust is evaluating the cut plan…';
+      const form=formValues(),payload:ReturnType<typeof planPayload>&{markers?:Awaited<ReturnType<typeof approvedPlanMarkers>>}=planPayload(editor.get().job,form);operation=true;
+      payload.markers=await approvedPlanMarkers(payload.order.job);$<HTMLButtonElement>('#make-plan').disabled=true;$('#plan-error').textContent='Making the cut plan…';
       $('#stop-plan').hidden=!staticMode();$('#plan-progress').hidden=false;
-      plan=await(await editor.api('plan',JSON.stringify(payload))).json() as CutPlan;planJob=payload.order.job;planEnd=form.endAllowance;planCost=form.layCost;renderPlan();$('#plan-error').textContent=planStatus(plan);
+      const made=await(await editor.api('plan',JSON.stringify(payload))).json() as CutPlan;
+      plan=made;planFor=planKey();planJob=payload.order.job;planEnd=form.endAllowance;planCost=form.layCost;planLays=[];renderPlan();
+      // Rust refuses to save a plan that needs more fabric than an approved marker alone (C11-65): show the plan,
+      // say why, and let the planner keep it with a reason (audited).
+      let savedTo='';
+      try{savedTo=await saveProductionPlan(made,payload.order.job);planLays=lastSavedLays();renderPlan();}
+      catch(saveError){const why=errorText(saveError);if(!/alone needs/.test(why))throw saveError;offerKeep(why,made,payload.order.job);savePlan();return;}
+      $('#plan-error').textContent=`${planStatus(plan)} ${savedTo}`;
       savePlan();
     }catch(e){$('#plan-error').textContent=errorText(e);}
     finally{operation=false;$<HTMLButtonElement>('#make-plan').disabled=false;$('#stop-plan').hidden=true;$('#plan-progress').hidden=true;}
@@ -250,8 +283,8 @@ export function installFeatures(editor: Editor) {
   $('#stop-plan').addEventListener('click',()=>{if(stopBrowserPlan())$('#plan-error').textContent='Stopping. Keeping the best checked plan.';});
   /** In the browser the plan is kept on this device (IndexedDB), like rolls and floor records. */
   const PLAN_KEY='plan';
-  function savePlan():void{if(isDesktop()||!plan)return;void localStore().set(PLAN_KEY,{plan,planJob,planEnd,planCost}).catch(()=>editor.message('Browser storage is full or blocked. Save a backup file.',true));}
-  if(!isDesktop())void localStore().get<{plan?:CutPlan;planJob?:Job;planEnd?:number;planCost?:number}>(PLAN_KEY).then(saved=>{if(!saved?.plan||plan)return;plan=saved.plan;planJob=saved.planJob;planEnd=saved.planEnd??0;planCost=saved.planCost??0;renderPlan();$('#plan-error').textContent=planStatus(plan);}).catch(()=>{});
+  function savePlan():void{if(isDesktop()||!plan)return;void localStore().set(PLAN_KEY,{plan,planJob,planEnd,planCost,planFor}).catch(()=>editor.message('Browser storage is full or blocked. Save a backup file.',true));}
+  if(!isDesktop())void localStore().get<{plan?:CutPlan;planJob?:Job;planEnd?:number;planCost?:number;planFor?:string}>(PLAN_KEY).then(saved=>{if(!saved?.plan||plan)return;plan=saved.plan;planFor=saved.planFor??'';planJob=saved.planJob;planEnd=saved.planEnd??0;planCost=saved.planCost??0;renderPlan();$('#plan-error').textContent=planStatus(plan);}).catch(()=>{});
   /** Folded/tube lays: useful yield first, footprint second (fold7); open lays: efficiency. A lay's own fold-edge note follows. */
   function efficiencyCell(l:CutPlan['lays'][number]):string{
     const y=markerYield(planJob?.fabric.layout,{efficiency:l.efficiency,...(l.result??{})},null);
@@ -260,11 +293,42 @@ export function installFeatures(editor: Editor) {
     const fold=foldEdgeWarning(l.result?.warnings)?`<br><small class="warn-text" title="${esc(foldEdgeWarning(l.result?.warnings))}">Limited by the fold length</small>`:'';
     return main+surplus+fold;
   }
+  /** "Keep this plan" with a reason, when Rust refused to save it next to a shorter approved marker. */
+  function offerKeep(why:string,made:CutPlan,job:Job):void{
+    $('#plan-error').textContent=why;
+    const box=document.createElement('form');box.className='plan-keep';box.id='plan-keep';
+    box.innerHTML=`<label>Keep this plan anyway: why?<input id="plan-keep-reason" required maxlength="200" placeholder="For example: the approved marker does not fit the 150 cm rolls in stock"></label><button type="submit" class="small">Keep this plan</button>`;
+    byId('plan-keep')?.remove();$('#plan-result').prepend(box);
+    box.addEventListener('submit',async event=>{event.preventDefault();const reason=(box.querySelector<HTMLInputElement>('#plan-keep-reason')!.value||'').trim();if(!reason)return;
+      try{const savedTo=await saveProductionPlan(made,job,reason);box.remove();planLays=lastSavedLays();renderPlan();$('#plan-error').textContent=`${planStatus(made)} ${savedTo}`;}catch(error){$('#plan-error').textContent=errorText(error);}});
+  }
+  /** C14-30: the order or colour changed since the plan was made: clear the result and say why. */
+  function dropStalePlan():void{
+    if(!plan||planFor===planKey())return;
+    const old=planFor;plan=undefined;planFor='';byId('plan-keep')?.remove();
+    $('#plan-result').innerHTML='';if(!isDesktop())void localStore().set(PLAN_KEY,{}).catch(()=>{});
+    if(old)$('#plan-error').textContent='The cut plan on screen was for another order or colour, so it was cleared. Check the quantities, then choose Make cut plan.';
+  }
+  window.addEventListener('beta-order',()=>requestAnimationFrame(dropStalePlan));
+  document.addEventListener('change',event=>{if((event.target as Element).id==='plan-order-colour')dropStalePlan();});
+  window.addEventListener('beta-screen',event=>{if((event as CustomEvent<number>).detail===1)dropStalePlan();});
   function renderPlan():void{
     if(!plan)return;
+    if(planFor!==planKey()){dropStalePlan();return;}
     const tile=(label:string,value:string)=>`<div><span>${label}</span><strong>${value}</strong></div>`;
     const notes=splitNotes(plan.warnings);
-    $('#plan-result').innerHTML=`<div class="plan-totals result-totals">${tile('Total fabric',`${plan.total_fabric_m.toFixed(3)} m`)}${tile('Lays',String(plan.lays.length))}${tile('Planned garments',Object.entries(plan.planned).map(([s,n])=>`${esc(s)} ${n}`).join(' · '))}${planCost>0?tile('Lay cost (estimate)',`INR ${(planCost*plan.lays.length).toFixed(2)}`):''}<button type="button" data-print>${icon('print')}Print cut plan</button></div><div class="table-scroll"><table><caption>${esc(plan.order_name)} — planned lays</caption><thead><tr>${['Lay','Size ratio','Plies','Passes','Length (m)','Efficiency','Fabric (m)','Marker'].map(s=>s==='Passes'?`<th scope="col" title="${PASS_TIP}">${s}</th>`:`<th scope="col">${s}</th>`).join('')}</tr></thead><tbody>${plan.lays.map((l,i)=>`<tr><th scope="row">${i+1}</th><td>${Object.entries(l.ratio).map(([s,n])=>`${esc(s)}:${n}`).join(' · ')}</td><td>${l.plies}</td><td>${l.passes??l.plies}</td><td>${(l.marker_length_mm/1000).toFixed(3)}</td><td>${efficiencyCell(l)}</td><td>${l.fabric_m.toFixed(3)}</td><td><button data-open-lay="${i}" ${l.result?'':'disabled'}>Open marker</button></td></tr>`).join('')}</tbody></table></div>${notes.shown.length?`<div class="notice"><ul>${notes.shown.map(w=>`<li>${esc(planMessage(w))}</li>`).join('')}</ul></div>`:''}${technicalDetailsHtml(notes.technical,esc)}`;
+    // fix16a (C16-14): one sentence about other size mixes; nothing when the approved marker is the plan.
+    const exact=notes.shown.some(w=>/no other ratio was nested/.test(w));
+    const shownNotes=[...new Set(notes.shown.map(planMessage))].filter(w=>w&&!(exact&&w===SEARCH_NOTE));
+    // The marker of each lay: the approved marker the plan started from, or a new layout (a draft after saving).
+    const source=planJob?markerLink(planJob):null, sourceMarker=source?jobDb.markers().find(m=>m.id===source.id):undefined;
+    const sameRatio=(r:Record<string,number>)=>!!sourceMarker&&Object.keys({...r,...sourceMarker.ratio}).every(s=>(r[s]??0)===(sourceMarker.ratio[s]??0));
+    const markerText=(l:CutPlan['lays'][number])=>sourceMarker&&sameRatio(l.ratio)?`${sourceMarker.name} v${sourceMarker.version}`:'New layout (saved as a draft marker)';
+    const order=jobDb.order(currentOrderId()??''),colour=find<HTMLSelectElement>('#plan-order-colour')?.value||(order?.colours.length===1?order.colours[0]:'')||'';
+    const head=order?`<p class="print-only plan-print-head"><strong>Cut plan · ${esc(order.po)}</strong> · ${esc(jobDb.style(order.styleId)?.name??'')}${colour?` · Colour ${esc(colour)}`:''}${sourceMarker?` · Approved marker ${esc(sourceMarker.name)} v${sourceMarker.version}`:''}${sourceMarker?.fabricRule?` · ${esc(sourceMarker.fabricRule)}`:''}</p>`:'';
+    $('#plan-result').innerHTML=`${head}<div class="plan-totals result-totals">${tile('Total fabric',`${plan.total_fabric_m.toFixed(3)} m`)}${tile('Lays',String(plan.lays.length))}${tile('Planned garments',Object.entries(plan.planned).sort(([a],[b])=>bySize(a,b)).map(([s,n])=>`${esc(s)} ${n}`).join(' · '))}${planCost>0?tile('Lay cost (estimate)',`INR ${(planCost*plan.lays.length).toFixed(2)}`):''}<button type="button" data-print>${icon('print')}Print cut plan</button></div><div class="table-scroll"><table><caption>${esc(plan.order_name)} — planned lays</caption><thead><tr>${['Lay','Size ratio','Plies','Passes','Length (m)','Efficiency','Fabric (m)','Marker'].map(s=>s==='Passes'?`<th scope="col" title="${PASS_TIP}">${s}</th>`:`<th scope="col">${s}</th>`).join('')}</tr></thead><tbody>${plan.lays.map((l,i)=>`<tr><th scope="row">${esc(planLays.length===plan!.lays.length?planLays[i]:String(i+1))}</th><td>${Object.entries(l.ratio).sort(([a],[b])=>bySize(a,b)).map(([s,n])=>`${esc(s)}:${n}`).join(' · ')}</td><td>${l.plies}</td><td>${l.passes??l.plies}</td><td>${(l.marker_length_mm/1000).toFixed(3)}</td><td>${efficiencyCell(l)}</td><td>${l.fabric_m.toFixed(3)}</td><td><span class="plan-marker">${esc(markerText(l))}</span> <button data-open-lay="${i}" ${l.result?'':'disabled'}>Open marker</button></td></tr>`).join('')}</tbody></table></div>${shownNotes.length?`<div class="notice"><ul>${shownNotes.map(w=>`<li>${esc(w)}</li>`).join('')}</ul></div>`:''}${technicalDetailsHtml(notes.technical,esc)}`;
+    // C11-65: how the plan compares with the order's approved markers, in Rust's own words, next to the result.
+    if(plan.approved){const a=plan.approved;$('#plan-result').insertAdjacentHTML('afterbegin',`<div class="plan-approved notice">${icon('check')}<div><p>${esc(a.note)}</p>${a.not_used.length?`<p>Approved marker${a.not_used.length===1?'':'s'} not used:</p><ul>${a.not_used.map(why=>`<li>${esc(why)}</li>`).join('')}</ul>`:''}</div></div>`);}
   }
   $('#plan-result').addEventListener('click',event=>{const b=(event.target as Element).closest<HTMLButtonElement>('[data-open-lay]');const lay=plan?.lays[Number(b?.dataset.openLay)];if(!lay?.result||!planJob)return;const job=structuredClone(planJob);job.order={sizes:lay.ratio};editor.open({job,result:lay.result});screen(0);});
   $('#compare-file').addEventListener('change',async()=>{
@@ -283,7 +347,7 @@ export function installFeatures(editor: Editor) {
     if(!comparison||operation||editor.busy())return;
     try{
       if(!Number.isFinite(n('compare-time'))||n('compare-time')<=0)throw new Error('Enter a positive re-nest time.');
-      operation=true;$<HTMLButtonElement>('#compare-run').disabled=true;$('#compare-status').textContent='Rust is re-nesting the same pieces…';
+      operation=true;$<HTMLButtonElement>('#compare-run').disabled=true;$('#compare-status').textContent='Nesting the same pieces again…';
       const response=await editor.api('nest',JSON.stringify(nestPayload({job:comparison.job,result:comparison.theirs},{time_limit_s:n('compare-time'),seed:42,workers:2,runs:1})));
       const result=readDocument(await response.text());if(!('placements'in result))throw new Error('No marker returned.');comparison.ours=result;await renderCompare();$('#compare-status').textContent='Comparison ready. Savings use marker length, at the same width.';
     }catch(e){$('#compare-status').textContent=errorText(e);}finally{operation=false;$<HTMLButtonElement>('#compare-run').disabled=false;}

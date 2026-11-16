@@ -1,4 +1,6 @@
 //! Entity expansion, unit resolution and garment conventions.
+/// The first comment of a BETA marker DXF (C14-60); the reader explains what such a file keeps.
+pub const MARKER_DXF_NOTE: &str = "BETA marker DXF";
 
 use crate::{
     ImportOptions, ImportReport, Units, curves,
@@ -10,7 +12,10 @@ use beta_marker_core::{
     geometry::{area, bbox},
 };
 use serde::{Deserialize, Serialize};
-use std::{collections::BTreeSet, f64::consts::TAU};
+use std::{
+    collections::{BTreeMap, BTreeSet},
+    f64::consts::TAU,
+};
 
 const SNAP: f64 = 0.05;
 
@@ -45,6 +50,7 @@ impl Transform {
 
 #[derive(Clone)]
 struct Shape {
+    kind: String,
     layer: String,
     points: Vec<Pt>,
     closed: bool,
@@ -58,6 +64,8 @@ struct Expansion {
     points: usize,
     instances: usize,
     stack: Vec<String>,
+    /// (entity kind, layer) -> count of entities the reader cannot use.
+    ignored: BTreeMap<(String, String), usize>,
 }
 
 fn expand(
@@ -199,11 +207,11 @@ fn expand(
                         if let Some((x, y, b)) = current.take() {
                             vertices.push(([x, y.context("LWPOLYLINE vertex missing y")?], b));
                         }
-                        current = Some((number(&p.value)?, None, 0.0));
+                        current = Some((crate::parser::number_at(p)?, None, 0.0));
                     } else if let Some((_, y, b)) = current.as_mut() {
                         match p.code {
-                            20 => *y = Some(number(&p.value)?),
-                            42 => *b = number(&p.value)?,
+                            20 => *y = Some(crate::parser::number_at(p)?),
+                            42 => *b = crate::parser::number_at(p)?,
                             _ => {}
                         }
                     }
@@ -257,7 +265,7 @@ fn expand(
                         r.fields
                             .iter()
                             .filter(|p| p.code == code)
-                            .map(|p| number(&p.value))
+                            .map(crate::parser::number_at)
                             .collect::<Result<Vec<_>>>()
                     };
                     curves::spline(
@@ -271,6 +279,10 @@ fn expand(
             }
             _ => {
                 warn(warnings, format!("Unsupported entity {} ignored", r.kind));
+                *budget
+                    .ignored
+                    .entry((r.kind.clone(), layer.to_string()))
+                    .or_default() += 1;
                 continue;
             }
         };
@@ -300,6 +312,7 @@ fn expand(
             None
         };
         shapes.push(Shape {
+            kind: r.kind.clone(),
             layer: layer.to_string(),
             points,
             closed,
@@ -311,24 +324,18 @@ fn expand(
     Ok(())
 }
 
-fn number(s: &str) -> Result<f64> {
-    let n: f64 = s.parse().context("invalid DXF number")?;
-    ensure!(n.is_finite() && n.abs() <= 1e12, "DXF number out of range");
-    Ok(n)
-}
-
 fn repeated_points(r: &Record, xcode: i32) -> Result<Vec<Pt>> {
     let xs: Result<Vec<_>> = r
         .fields
         .iter()
         .filter(|p| p.code == xcode)
-        .map(|p| number(&p.value))
+        .map(crate::parser::number_at)
         .collect();
     let ys: Result<Vec<_>> = r
         .fields
         .iter()
         .filter(|p| p.code == xcode + 10)
-        .map(|p| number(&p.value))
+        .map(crate::parser::number_at)
         .collect();
     let (xs, ys) = (xs?, ys?);
     ensure!(xs.len() == ys.len(), "{} coordinate count mismatch", r.kind);
@@ -375,6 +382,10 @@ pub(crate) struct BetaFields {
     pub mirror_quantity: u32,
     pub rotation: RotationRule,
     pub buffer: f64,
+    /// Fold line of a full symmetric piece. AAMA layer 6 means a half pattern,
+    /// so a full piece keeps its fold only in this field.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub fold_line: Option<[Pt; 2]>,
 }
 
 pub(crate) fn import(
@@ -413,6 +424,7 @@ pub(crate) fn import(
                 fields: vec![Pair {
                     code: 2,
                     value: name,
+                    line: 0,
                 }],
                 vertices: vec![],
             });
@@ -582,6 +594,9 @@ pub(crate) fn import(
     let mut pieces = vec![];
     // Blocks per `Pairing` outcome.
     let mut pairs = [0usize; 3];
+    let mut unused_layers: BTreeMap<(String, String), usize> = BTreeMap::new();
+    // C14-60: labels of a plain (generic) DXF cannot be attached to a piece; say so.
+    let mut generic_labels = 0usize;
     if aama {
         for (block, shapes) in batches {
             let piece = garment(
@@ -592,6 +607,7 @@ pub(crate) fn import(
                 opts,
                 &mut warnings,
                 grades,
+                &mut unused_layers,
             )?;
             if let Some((p, pairing)) = piece {
                 pairs[pairing as usize] += 1;
@@ -608,12 +624,21 @@ pub(crate) fn import(
                 "Loose layer-1 geometry outside piece BLOCKs ignored".into(),
             );
         }
+        for s in loose.iter().filter(|s| s.text.is_none()) {
+            *unused_layers
+                .entry((format!("{} outside any piece", s.kind), s.layer.clone()))
+                .or_default() += 1;
+        }
     } else {
         let shapes: Vec<_> = batches
             .into_iter()
             .flat_map(|(_, s)| s)
             .chain(loose)
             .collect();
+        generic_labels = shapes.iter().filter(|s| s.text.is_some()).count();
+        if d.comments.iter().any(|c| c.contains(MARKER_DXF_NOTE)) {
+            warnings.push("This is a BETA marker DXF: pieces as they lie on the fabric. It opens as separate outlines in one size; sizes, placements and labels are not read back. To change the marker, open its .betamarker file; to make a new marker, open the pattern DXF (Make a style › Cut files › Pattern DXF).".into());
+        }
         pieces = generic(&shapes, style, &mut warnings);
         ensure!(
             grades.is_none(),
@@ -655,6 +680,51 @@ pub(crate) fn import(
             "Pairs: {split} asymmetric pieces with an even Quantity N were split into N/2 normal and N/2 mirrored (left/right) copies.{kept} Check left/right pieces before cutting, or import with pairs off."
         ));
     }
+    let mut unsupported = vec![];
+    for ((kind, layer), count) in budget.ignored {
+        unsupported.push(crate::Unsupported {
+            result: match kind.as_str() {
+                "ELLIPSE" => {
+                    "Not imported. Convert ellipses to polylines or splines before export."
+                }
+                "HATCH" | "SOLID" => "Not imported. Fills carry no cutting geometry.",
+                "DIMENSION" | "LEADER" | "MLEADER" | "TOLERANCE" => {
+                    "Not imported. Dimensions are drawing notes only."
+                }
+                "3DFACE" | "3DSOLID" | "MESH" | "REGION" | "BODY" => {
+                    "Not imported. Flatten 3D content to 2D polylines."
+                }
+                "IMAGE" | "OLE2FRAME" | "WIPEOUT" => {
+                    "Not imported. Pictures carry no cutting geometry."
+                }
+                _ => "Not imported. Explode it to lines, arcs or polylines before export.",
+            }
+            .into(),
+            item: format!("{kind} entity"),
+            layer,
+            count,
+        });
+    }
+    for ((item, layer), count) in unused_layers {
+        unsupported.push(crate::Unsupported {
+            result: if item.ends_with("outside any piece") {
+                "Not imported. Only geometry inside a piece BLOCK belongs to a piece.".into()
+            } else {
+                format!("Not imported. Layer {layer} has no cutting meaning in AAMA/ASTM import (used: 1 cut, 2/3 turn and curve points, 4 notches, 6 fold, 7 grain, 8/11/14 internal and sew lines, 13 drills).")
+            },
+            item,
+            layer,
+            count,
+        });
+    }
+    if generic_labels > 0 {
+        unsupported.push(crate::Unsupported {
+            item: "Text labels".into(),
+            layer: "all".into(),
+            count: generic_labels,
+            result: "Not imported. A plain DXF has no piece blocks, so labels (piece name, size, bundle) cannot be attached to pieces.".into(),
+        });
+    }
     Ok(ImportReport {
         pairs_assumed: split > 0,
         pieces,
@@ -662,6 +732,7 @@ pub(crate) fn import(
         dialect: dialect.into(),
         units,
         warnings,
+        unsupported,
     })
 }
 
@@ -699,6 +770,8 @@ enum Pairing {
     KeptSymmetric,
 }
 
+// Internal builder: each argument is one part of the garment being assembled.
+#[allow(clippy::too_many_arguments)]
 fn garment(
     block: &str,
     shapes: &[Shape],
@@ -707,6 +780,7 @@ fn garment(
     opts: &ImportOptions,
     warnings: &mut Vec<String>,
     grades: Option<&crate::GradeTable>,
+    unused_layers: &mut BTreeMap<(String, String), usize>,
 ) -> Result<Option<(Piece, Pairing)>> {
     let name = metadata(shapes, "Piece Name").unwrap_or_else(|| {
         warn(
@@ -853,12 +927,26 @@ fn garment(
                     });
                 }
             }
-            "8" | "11" | "14" => marks.push(Mark {
+            "8" | "11" => marks.push(Mark {
                 kind: MarkKind::Line,
                 points: s.points.clone(),
                 text: None,
             }),
-            _ => {}
+            // Layer 14 is the sew (stitch) line; keep that meaning for export.
+            "14" => marks.push(Mark {
+                kind: MarkKind::Line,
+                points: s.points.clone(),
+                text: Some("sew line".into()),
+            }),
+            "1" => {}
+            _ if ["MATCH", "PLAID", "STRIPE"]
+                .iter()
+                .any(|k| upper.starts_with(k)) => {}
+            _ => {
+                *unused_layers
+                    .entry((format!("{} in a piece", s.kind), s.layer.clone()))
+                    .or_default() += 1;
+            }
         }
         if let Some(original) = &s.mark_text
             && let Some(mark) = marks.last_mut()
@@ -916,7 +1004,9 @@ fn garment(
     // A symmetric piece has no left and right versions: keep its copies same-hand.
     let mut pairing = Pairing::Unchanged;
     if opts.pairs && quantity > 0 && quantity.is_multiple_of(2) {
-        pairing = if mirror.is_none() && !beta_marker_core::rules::mirror_symmetric(&outline, grain, true) {
+        pairing = if mirror.is_none()
+            && !beta_marker_core::rules::mirror_symmetric(&outline, grain, true)
+        {
             Pairing::Split
         } else {
             Pairing::KeptSymmetric
@@ -937,6 +1027,7 @@ fn garment(
     let mut style = style;
     let mut rotation = RotationRule::Inherit;
     let mut buffer = 0.0;
+    let mut fold_line = mirror;
     if let Some(beta) = metadata(shapes, "BETA") {
         let fields: BetaFields =
             serde_json::from_str(&beta).context("invalid BETA round-trip metadata")?;
@@ -952,6 +1043,7 @@ fn garment(
         mirror_quantity = fields.mirror_quantity;
         rotation = fields.rotation;
         buffer = fields.buffer;
+        fold_line = fold_line.or(fields.fold_line);
     }
     if mirror_quantity == 0
         && metadata(shapes, "BETA").is_none()
@@ -983,7 +1075,7 @@ fn garment(
         rotation,
         buffer,
         marks,
-        fold_line: mirror,
+        fold_line,
         match_points,
         ..Default::default()
     };

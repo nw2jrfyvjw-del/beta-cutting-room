@@ -46,6 +46,8 @@ export function captureDownloads() {
   URL.createObjectURL = blob => { const url = create(blob); blobs.set(url, blob); return url; };
   HTMLAnchorElement.prototype.click = function () { const blob = blobs.get(this.href); if (blob && this.download) files.push({ name: this.download, blob }); };
   window.confirm = () => true;
+  // The app asks in its own dialog (C13-22): the smoke answers yes, as it did to the browser's box.
+  setInterval(() => { const d = document.querySelector('#confirm-dialog[open]'); if (d) d.querySelector('#confirm-yes')?.click(); }, 150);
   return true;
 }
 /** Exported files: name, size and the first bytes as text, to check the format. */

@@ -14,8 +14,8 @@ let result = nest_clustered(job, &NestOptions::default(), Strategy::default())?;
 ```
 
 `Strategy::default()` is `Auto`, which currently uses plain nesting. The partial
-development study did not establish a gain that warrants a new default. See
-[RESULTS.md](RESULTS.md). The former Auto race remains explicit as `Race`.
+development study did not establish a gain that warrants a new default (its measurements were kept as
+internal notes). The former Auto race remains explicit as `Race`.
 
 ## Strategies
 

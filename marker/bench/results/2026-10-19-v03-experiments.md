@@ -2,7 +2,7 @@
 
 Five paired development comparisons and their sampling-gap re-audits completed.
 Every measured variant had a negative observed mean paired change. Keep the existing 80/20
-default. The lead deferred three variants and all confirmation runs. No full
+default. The maintainer deferred three variants and all confirmation runs. No full
 confirmation result is available.
 
 The protocol and eight frozen parameter sets are in
@@ -12,7 +12,7 @@ at once with three separator workers each. Baseline and variant run next to each
 other, with alternating order. These IDs are disjoint from both confirmation
 sets. Selection uses paired differences, never confirmation scores.
 
-The user authorized measurements on a shared machine. Unrelated programs remain
+The measurements ran on a computer that also ran other programs. Unrelated programs remain
 running. Each run records CPU samples in `conditions.json`. High-load reruns use
 the fixed, score-independent rule in the protocol; raw evidence is retained.
 
@@ -56,15 +56,15 @@ on valid eligible pairs. Every arm still attempts all 40 original IDs.
 | Sequential three | 39 / 39 | -0.5514 | 0 | Reject; worse |
 | Race then focus | 39 / 39 | -0.8068 | 0 | Reject; worse |
 | Lighter samples | 39 / 39 | -0.0925 | 0 | Reject; no improvement |
-| Shuffled order | Not run | Not measured | — | Deferred by lead |
-| Adaptive compression | Not run | Not measured | — | Deferred by lead |
-| Faster shrink / wider pool | Not run | Not measured | — | Deferred by lead |
+| Shuffled order | Not run | Not measured | — | Deferred |
+| Adaptive compression | Not run | Not measured | — | Deferred |
+| Faster shrink / wider pool | Not run | Not measured | — | Deferred |
 
 The first study's median trial-window CPU load was 99.89%, and no trial exceeded
 its fixed high-load cutoff. Total CPU at this level is saturated: it cannot
 distinguish additional competition above 100%. Adjacent paired trials reduce
-this uncertainty but do not establish equal CPU time. These are shared-machine
-wall-time measurements, not quiet-machine or hardware-equivalent comparisons.
+this uncertainty but do not establish equal CPU time. These are wall-time
+measurements on a computer with other work running, not quiet-machine or hardware-equivalent comparisons.
 Both construction failures for task 12127 remain in raw and effective evidence.
 
 ## Sampling interruption

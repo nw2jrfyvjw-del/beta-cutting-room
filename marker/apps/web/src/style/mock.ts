@@ -208,6 +208,19 @@ export function previewCore(pattern: PatternCore, marker?: MarkerCore): StyleCor
       job.meta = { ...job.meta, beta_style_preview: true, ...(settings.lay ? { beta_style_lay: settings.lay as unknown as Json } : {}), ...(settings.repeat_bands?.length ? { beta_repeat_bands: settings.repeat_bands as unknown as Json } : {}) };
       return job;
     },
+    // Test double of the Rust fabric_groups (C13-01): main fabric first, plain names.
+    fabric_groups: document => {
+      const groups: { material: string | null; label: string; main: boolean; pieces: string[] }[] = [];
+      for (const p of document.pieces.filter(q => (q.quantity ?? 1) > 0 || (q.mirror_quantity ?? 0) > 0)) {
+        const key = !p.material || /^shell$/i.test(p.material.trim()) ? null : p.material.trim();
+        const g = groups.find(x => x.material === key);
+        if (g) g.pieces.push(p.name);
+        else groups.push({ material: key, label: key ? key.toLowerCase() : 'main fabric', main: false, pieces: [p.name] });
+      }
+      const main = Math.max(0, groups.findIndex(g => g.material === null));
+      if (groups[main]) { const [g] = groups.splice(main, 1); groups.unshift({ ...g!, main: true }); }
+      return groups;
+    },
     overlay: (job, result, options = {}) => overlay(marker, job, result, options),
   };
 }
@@ -261,7 +274,7 @@ function overlay(marker: MarkerCore | undefined, job: Job, result: MarkerResult,
   }
   const lay = job.meta?.beta_style_lay as { end_allowance_mm?: number } | undefined;
   return { stripes, outlines: out, graded: (options.graded ?? []).map(p => ({ piece_id: p.id, size: p.size ?? null, points: p.outline })), previous,
-    spread_length_mm: length + 2 * (lay?.end_allowance_mm ?? 0), matches: matchStatus(marker, job, result) };
+    spread_length_mm: marker.pass_length_mm(job, length, lay?.end_allowance_mm ?? 0), matches: matchStatus(marker, job, result) };
 }
 /** Preview of the per-rule match check: where each match point landed and how far it is from the repeat phase. */
 function matchStatus(marker: MarkerCore, job: Job, result: MarkerResult): MatchStatus[] {

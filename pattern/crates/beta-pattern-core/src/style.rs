@@ -823,14 +823,88 @@ pub struct JobSettings {
     /// Filter shell/lining/fusing for one fabric roll; required when materials differ.
     pub material: Option<String>,
 }
+/// One fabric a style is cut from (C13-01). Screens make one marker per group and show
+/// `label`, never the material key.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct FabricGroup {
+    /// Value for [`JobSettings::material`]. `None` when the pieces name no material.
+    pub material: Option<String>,
+    /// Plain name for screens: "main fabric", "rib", "lining", "fusing".
+    pub label: String,
+    /// The main (shell) fabric. Exactly one group is main.
+    pub main: bool,
+    /// Names of the cut pieces in this fabric, in document order.
+    pub pieces: Vec<String>,
+}
+
+/// Material key with the main fabric spellings (none, empty, "shell") made one key (`None`).
+fn fabric_key(material: Option<&str>) -> Option<String> {
+    match material.map(str::trim) {
+        None | Some("") => None,
+        Some(m) if m.eq_ignore_ascii_case("shell") => None,
+        Some(m) => Some(m.to_string()),
+    }
+}
+
+/// Plain screen name of a fabric group: "main fabric" for the shell, else the material in
+/// lower case ("rib", "lining", "fusing").
+pub fn fabric_label(material: Option<&str>) -> String {
+    match fabric_key(material) {
+        None => "main fabric".to_string(),
+        Some(m) => m.to_lowercase(),
+    }
+}
+
+/// The fabrics a style is cut from, main fabric first, then in document order. Only pieces
+/// that are cut (quantity or mirrored quantity above 0) count. When no piece is in the main
+/// fabric, the group with the most pieces is the main one.
+pub fn fabric_groups(doc: &Document) -> Vec<FabricGroup> {
+    let mut groups: Vec<FabricGroup> = Vec::new();
+    for p in doc
+        .pieces
+        .iter()
+        .filter(|p| p.quantity > 0 || p.mirror_quantity > 0)
+    {
+        let key = fabric_key(p.material.as_deref());
+        match groups
+            .iter_mut()
+            .find(|g| fabric_key(g.material.as_deref()) == key)
+        {
+            Some(g) => g.pieces.push(p.name.clone()),
+            None => groups.push(FabricGroup {
+                material: key.clone().or_else(|| p.material.clone()),
+                label: fabric_label(p.material.as_deref()),
+                main: false,
+                pieces: vec![p.name.clone()],
+            }),
+        }
+    }
+    let main = groups
+        .iter()
+        .position(|g| fabric_key(g.material.as_deref()).is_none())
+        .or_else(|| {
+            // Most pieces wins; the first such group on a tie.
+            let most = groups.iter().map(|g| g.pieces.len()).max()?;
+            groups.iter().position(|g| g.pieces.len() == most)
+        });
+    if let Some(i) = main {
+        let mut g = groups.remove(i);
+        g.main = true;
+        groups.insert(0, g);
+    }
+    groups
+}
+
 /// Grade selected sizes, expand match references, and validate the complete marker job.
 pub fn to_job(doc: &Document, settings: &JobSettings) -> Result<beta_marker_core::Job> {
     validate(doc)?;
     let mut selected = doc.clone();
     if let Some(material) = &settings.material {
+        // "shell", an empty material and no material are all the main fabric.
+        let wanted = fabric_key(Some(material));
         selected
             .pieces
-            .retain(|p| p.material.as_deref() == Some(material));
+            .retain(|p| fabric_key(p.material.as_deref()) == wanted);
     }
     ensure!(
         !selected.pieces.is_empty(),
@@ -840,12 +914,18 @@ pub fn to_job(doc: &Document, settings: &JobSettings) -> Result<beta_marker_core
         .pieces
         .iter()
         .filter(|p| p.quantity > 0 || p.mirror_quantity > 0)
-        .map(|p| &p.material)
+        .map(|p| fabric_key(p.material.as_deref()))
         .collect();
-    ensure!(
-        materials.len() <= 1,
-        "This style uses more than one fabric. Choose shell, lining or fusing for this marker."
-    );
+    if materials.len() > 1 {
+        let names: Vec<String> = fabric_groups(&selected)
+            .iter()
+            .map(|g| g.label.clone())
+            .collect();
+        anyhow::bail!(
+            "This style is cut from more than one fabric ({}). Make one marker for each fabric.",
+            names.join(", ")
+        );
+    }
     let mut job = crate::exchange::to_job(
         &selected,
         settings.fabric.clone(),

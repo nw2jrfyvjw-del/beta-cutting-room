@@ -309,9 +309,19 @@ pub struct Order {
     pub sizes: BTreeMap<String, u32>,
 }
 
+/// Recorded search resources. Older saved markers omit this field.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct SearchMetadata {
+    pub preset: String,
+    pub time_limit_s: f64,
+    pub cores: usize,
+}
+
 /// A finished marker.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct MarkerResult {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub search: Option<SearchMetadata>,
     /// Always [`RESULT_FORMAT`].
     pub format: String,
     pub job_name: String,

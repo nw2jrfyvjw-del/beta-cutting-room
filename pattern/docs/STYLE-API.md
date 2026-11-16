@@ -315,7 +315,7 @@ it. Attach factory rules to the retained source; a second factory rule table
 on the linked output is rejected to avoid applying grade movements twice. Existing saved polygon derivatives are not automatically converted because
 they do not contain enough construction history.
 
-## Block quality and measurement specifications (round 0.7)
+## Block quality and measurement specifications (0.7)
 
 The additive `StyleQualityCore` methods are present on `NativeStyleCore`, from
 `bindStyleCore` / `loadStyleCore`. Existing `StyleCore` test doubles are unchanged.

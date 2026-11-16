@@ -30,7 +30,7 @@ synthetic set**. It does not measure handwritten annotations or worn paper.
 Processing time includes marker detection, lens fitting when enabled,
 rectification, segmentation, contours, mark recognition, and overlay creation.
 It excludes file decoding/writing and synthetic-photo generation. Times vary
-with other work on the shared machine. The algorithm is single-threaded;
+with other work on the same computer. The algorithm is single-threaded;
 `CARGO_BUILD_JOBS=2` limits build work, not scan execution.
 
 ## Photo construction and scoring
@@ -112,7 +112,7 @@ step. Text can still look like marks; these six clean examples do not establish
 production mark-recognition precision. See [README.md](README.md) for operator
 instructions and the complete limitations.
 
-No shared contract changes are needed. The lead must regenerate the workspace
+No shared contract changes are needed. The maintainer must regenerate the workspace
 lockfile after merging; it is deliberately not included in this commit.
 
 
@@ -202,7 +202,7 @@ counts, duplicate exclusions and the important limits of this very small sample.
 Symmetry, mirror pairing, duplicate checks and grain fallback are geometry
 heuristics with unit tests; they have no measured real-photo precision yet.
 
-From the repository root, with the assigned build directory and three build jobs:
+From the repository root, with your own `CARGO_TARGET_DIR` and three build jobs:
 
 ```sh
 cargo run --manifest-path pattern/Cargo.toml -p beta-pattern-digitize \
@@ -238,3 +238,205 @@ not a measured grain-recognition failure. The drawn-line regression checks its
 candidate and visible blue overlay, while the old target-only benchmark above
 still reports accepted native grain-angle measurements. No real-photo grain,
 notch or drill precision is claimed for Quick mode.
+
+# 1.0: synthetic phone-photo set, before and after (6 November 2026)
+
+**Synthetic only.** These photos are rendered, not taken. They show what the
+software does on controlled, realistic-looking inputs. **Real-photo accuracy
+still needs real factory photos** (`REAL-PHOTO-TEST.md`), measured paper and an
+agreed factory tolerance. Nothing here is a guarantee for a real phone.
+
+## Set
+
+`src/photo_sim.rs` renders 60 scenes (4000 x 3000 JPEG): the first three MIT
+FreeSewing Bella M pieces at **full size** (back 242 x 415 mm, front 644 x 447 mm,
+sleeve 330 x 610 mm) beside a reference sheet on a dark textured cloth. Each piece
+has a 4 x 3 mm V notch, a drill hole and an inked grain line. The camera is a
+pinhole with a 26 mm-equivalent lens, moved back until the scene fits, with tilt,
+turn and roll; radial lens terms (k1 0.008 by default); a curled-sheet mesh that
+keeps paper length; paper fibre and cloth weave texture; light gradient,
+vignetting and soft shadows; Gaussian blur; shot and read noise; JPEG.
+
+Conditions (A4 sheet, all three pieces): overhead (3°), tilt 10/20/30/40°, lens
+(k1 0.03, k2 0.005), shadow over a third of the piece, shadow over half the
+sheet, curl 3 mm and 10 mm, blur sigma 2 and 4.5 px, dim + noisy + JPEG 62,
+brown paper. A3, Letter and the BETA calibration sheet: overhead and 20° tilt.
+
+Regenerate and score (release build; set and results stay outside git):
+
+```sh
+cargo run --release -p beta-pattern-digitize --example sim_generate --   ../marker/testdata/open/freesewing/bella-M.job.json "$BETA_DATA_DIR/datasets/digitize10/full"
+cargo run --release -p beta-pattern-digitize --example sim_evaluate --   "$BETA_DATA_DIR/datasets/digitize10/full" after.json after
+```
+
+`sim_evaluate` uses only `quick::scan_bytes` and JSON, so the **same file** was
+built against the 0.9 base (`b09645e`) for the "before" column. The 0.9 code reads
+A4 only; other sheets count as failures before.
+
+## Scoring
+
+Coordinates are the scan's own frame (reference sheet axes, mm). The reported
+sheet corners identify which true corner is which; no fitting, rotation or
+rescaling of the recovered outline is applied. **Landmarks** are the sharp
+corners of each piece (turning at least 30°): the intersection of lines fitted
+4-16 mm along both sides, built the same way on the truth and on the recovered
+outline. Errors are reported **in both directions**: x across the sheet, y along
+it. **Length / width spans** are the distances between the two landmarks farthest
+apart in y and in x (what a tape check measures); the error is recovered minus
+true length. **Outline** is the symmetric sampled distance every 0.5 mm.
+"Operator corners" taps the four true corners with up to 10 px of random error.
+
+## Summary
+
+| Mode | Scenes failed | Landmark x mean / p95 mm | Landmark y mean / p95 mm | Landmarks within 2 mm | Length / width span mean error mm | Outline mean mm |
+|---|---|---|---|---|---|---|
+| Automatic, A4 only (comparable) | 3 → 3 | 1.56 / 5.13 → **0.46 / 1.74** | 0.92 / 3.32 → **0.31 / 0.94** | 71 % → **95 %** | 2.21 / 2.43 → **0.76 / 0.80** | 1.02 → **0.32** |
+| Automatic, all sheets | 21 → 3 | → **0.39 / 1.59** | → **0.27 / 0.80** | → **97 %** | → **0.61 / 0.67** | → **0.28** |
+| Operator corners, A4 | 0 → 0 | 7.09 / 24.46 → **0.54 / 2.04** | 4.99 / 18.04 → **0.30 / 0.83** | 12 % → **95 %** | 9.51 / 14.03 → **0.54 / 0.77** | 6.97 → **0.34** |
+| Operator corners, all sheets | 18 → 0 | → **0.52 / 1.91** | → **0.29 / 0.83** | → **95 %** | → **0.54 / 0.78** | → **0.31** |
+
+The three automatic failures are the shadow-over-sheet scenes ("No clear A4 sheet
+found"); with operator corners they read and are **rejected** with the shadow
+reason. The largest gains come from (1) the lens term found from the straight
+sheet edges, which removes the scale growth towards the photo corners (lens case
+worst landmark 28 mm → 0.7 mm), and (2) refining corners onto the measured edges
+(operator taps no longer need to be exact).
+
+## Tables
+
+### Automatic sheet detection — A4 sheet only (comparable: 0.9 reads only A4)
+
+| Condition | Scenes | Failed (before → after) | Landmark x mean / p95 mm | Landmark y mean / p95 mm | Worst landmark mm | Length span mean / max mm | Width span mean / max mm | Outline mean mm |
+|---|---:|---:|---|---|---|---|---|---|
+| overhead | 3 | 0 → 0 | 1.31/3.83 → **0.15/0.38** | 0.77/1.67 → **0.14/0.38** | 5.7 → **0.5** | 1.42/2.0 → **0.05/0.1** | 2.40/5.0 → **0.26/0.4** | 0.83 → **0.11** |
+| tilt10 | 3 | 0 → 0 | 0.82/2.25 → **0.79/2.98** | 0.54/1.30 → **0.29/0.69** | 3.4 → **4.5** | 1.70/3.8 → **1.13/3.1** | 1.48/2.7 → **1.57/4.6** | 0.63 → **0.36** |
+| tilt20 | 3 | 0 → 0 | 1.68/5.30 → **0.49/1.62** | 0.93/1.63 → **0.35/0.96** | 7.6 → **2.7** | 3.08/8.3 → **0.98/2.1** | 2.95/6.6 → **1.18/3.1** | 0.99 → **0.28** |
+| tilt30 | 3 | 0 → 0 | 1.12/3.21 → **0.29/0.98** | 0.54/1.14 → **0.22/0.49** | 3.9 → **1.1** | 1.25/1.8 → **0.33/0.8** | 1.67/3.4 → **0.43/0.9** | 0.67 → **0.18** |
+| tilt40 | 3 | 0 → 0 | 0.68/1.63 → **0.34/0.83** | 0.38/1.11 → **0.23/0.67** | 1.9 → **1.1** | 0.81/1.2 → **0.49/1.1** | 1.19/2.0 → **0.64/1.0** | 0.48 → **0.29** |
+| lens | 3 | 0 → 0 | 4.64/18.60 → **0.18/0.28** | 3.79/12.80 → **0.18/0.38** | 28.4 → **0.7** | 11.61/29.9 → **0.41/0.6** | 6.88/13.5 → **0.40/0.8** | 3.34 → **0.12** |
+| shadow-piece | 3 | 0 → 0 | 1.37/2.75 → **0.37/0.85** | 0.64/1.43 → **0.32/0.71** | 4.7 → **1.2** | 1.66/4.4 → **0.77/1.2** | 1.77/2.6 → **0.71/1.6** | 1.00 → **0.30** |
+| shadow-sheet | 3 | 3 → 3 | –/– → **–/–** | –/– → **–/–** | – → **–** | –/– → **–/–** | –/– → **–/–** | – → **–** |
+| curl-small | 3 | 0 → 0 | 2.75/6.25 → **1.49/2.23** | 0.83/2.36 → **0.61/2.55** | 8.1 → **3.0** | 1.23/1.9 → **1.70/4.1** | 2.73/5.6 → **1.14/2.6** | 1.59 → **1.01** |
+| curl-large | 3 | 0 → 0 | 1.03/2.78 → **0.52/1.09** | 0.71/1.70 → **0.68/1.49** | 4.2 → **2.1** | 1.15/2.3 → **1.55/2.2** | 1.71/3.7 → **0.96/1.1** | 0.74 → **0.56** |
+| blur | 3 | 0 → 0 | 1.49/4.91 → **0.33/0.92** | 0.86/1.70 → **0.26/0.65** | 7.0 → **1.4** | 1.31/1.7 → **0.61/1.3** | 2.72/6.2 → **0.82/1.6** | 0.92 → **0.25** |
+| blur-strong | 3 | 0 → 0 | 1.31/3.69 → **0.52/1.33** | 0.80/2.03 → **0.32/0.91** | 5.6 → **2.3** | 1.05/1.2 → **0.81/1.7** | 2.46/5.1 → **1.21/2.1** | 0.83 → **0.38** |
+| dim-noisy-jpeg | 3 | 0 → 0 | 1.45/4.16 → **0.21/0.39** | 0.84/1.49 → **0.16/0.49** | 6.3 → **0.9** | 1.40/1.8 → **0.38/0.8** | 2.45/5.7 → **0.39/0.8** | 0.90 → **0.16** |
+| brown-paper | 3 | 0 → 0 | 0.68/1.64 → **0.29/0.67** | 0.41/1.30 → **0.24/0.61** | 2.9 → **0.9** | 1.10/3.0 → **0.62/1.1** | 1.23/3.0 → **0.70/1.2** | 0.40 → **0.24** |
+| **All** | 42 | 3 → 3 | 1.56/5.13 → **0.46/1.74** | 0.92/3.32 → **0.31/0.94** | 28.4 → **4.5** | 2.21/29.9 → **0.76/4.1** | 2.43/13.5 → **0.80/4.6** | 1.02 → **0.32** |
+
+### Automatic sheet detection — All sheets (A4, A3, Letter, BETA sheet)
+
+| Condition | Scenes | Failed (before → after) | Landmark x mean / p95 mm | Landmark y mean / p95 mm | Worst landmark mm | Length span mean / max mm | Width span mean / max mm | Outline mean mm |
+|---|---:|---:|---|---|---|---|---|---|
+| overhead | 12 | 9 → 0 | 1.31/3.83 → **0.19/0.54** | 0.77/1.67 → **0.16/0.38** | 5.7 → **1.2** | 1.42/2.0 → **0.11/0.4** | 2.40/5.0 → **0.31/1.6** | 0.83 → **0.14** |
+| tilt10 | 3 | 0 → 0 | 0.82/2.25 → **0.79/2.98** | 0.54/1.30 → **0.29/0.69** | 3.4 → **4.5** | 1.70/3.8 → **1.13/3.1** | 1.48/2.7 → **1.57/4.6** | 0.63 → **0.36** |
+| tilt20 | 12 | 9 → 0 | 1.68/5.30 → **0.34/1.24** | 0.93/1.63 → **0.24/0.67** | 7.6 → **2.7** | 3.08/8.3 → **0.59/2.1** | 2.95/6.6 → **0.65/3.1** | 0.99 → **0.21** |
+| tilt30 | 3 | 0 → 0 | 1.12/3.21 → **0.29/0.98** | 0.54/1.14 → **0.22/0.49** | 3.9 → **1.1** | 1.25/1.8 → **0.33/0.8** | 1.67/3.4 → **0.43/0.9** | 0.67 → **0.18** |
+| tilt40 | 3 | 0 → 0 | 0.68/1.63 → **0.34/0.83** | 0.38/1.11 → **0.23/0.67** | 1.9 → **1.1** | 0.81/1.2 → **0.49/1.1** | 1.19/2.0 → **0.64/1.0** | 0.48 → **0.29** |
+| lens | 3 | 0 → 0 | 4.64/18.60 → **0.18/0.28** | 3.79/12.80 → **0.18/0.38** | 28.4 → **0.7** | 11.61/29.9 → **0.41/0.6** | 6.88/13.5 → **0.40/0.8** | 3.34 → **0.12** |
+| shadow-piece | 3 | 0 → 0 | 1.37/2.75 → **0.37/0.85** | 0.64/1.43 → **0.32/0.71** | 4.7 → **1.2** | 1.66/4.4 → **0.77/1.2** | 1.77/2.6 → **0.71/1.6** | 1.00 → **0.30** |
+| shadow-sheet | 3 | 3 → 3 | –/– → **–/–** | –/– → **–/–** | – → **–** | –/– → **–/–** | –/– → **–/–** | – → **–** |
+| curl-small | 3 | 0 → 0 | 2.75/6.25 → **1.49/2.23** | 0.83/2.36 → **0.61/2.55** | 8.1 → **3.0** | 1.23/1.9 → **1.70/4.1** | 2.73/5.6 → **1.14/2.6** | 1.59 → **1.01** |
+| curl-large | 3 | 0 → 0 | 1.03/2.78 → **0.52/1.09** | 0.71/1.70 → **0.68/1.49** | 4.2 → **2.1** | 1.15/2.3 → **1.55/2.2** | 1.71/3.7 → **0.96/1.1** | 0.74 → **0.56** |
+| blur | 3 | 0 → 0 | 1.49/4.91 → **0.33/0.92** | 0.86/1.70 → **0.26/0.65** | 7.0 → **1.4** | 1.31/1.7 → **0.61/1.3** | 2.72/6.2 → **0.82/1.6** | 0.92 → **0.25** |
+| blur-strong | 3 | 0 → 0 | 1.31/3.69 → **0.52/1.33** | 0.80/2.03 → **0.32/0.91** | 5.6 → **2.3** | 1.05/1.2 → **0.81/1.7** | 2.46/5.1 → **1.21/2.1** | 0.83 → **0.38** |
+| dim-noisy-jpeg | 3 | 0 → 0 | 1.45/4.16 → **0.21/0.39** | 0.84/1.49 → **0.16/0.49** | 6.3 → **0.9** | 1.40/1.8 → **0.38/0.8** | 2.45/5.7 → **0.39/0.8** | 0.90 → **0.16** |
+| brown-paper | 3 | 0 → 0 | 0.68/1.64 → **0.29/0.67** | 0.41/1.30 → **0.24/0.61** | 2.9 → **0.9** | 1.10/3.0 → **0.62/1.1** | 1.23/3.0 → **0.70/1.2** | 0.40 → **0.24** |
+| **All** | 60 | 21 → 3 | 1.56/5.13 → **0.39/1.59** | 0.92/3.32 → **0.27/0.80** | 28.4 → **4.5** | 2.21/29.9 → **0.61/4.1** | 2.43/13.5 → **0.67/4.6** | 1.02 → **0.28** |
+
+### Automatic sheet detection — by reference sheet (overhead and 20° tilt scenes for A3/Letter/BETA)
+
+| Condition | Scenes | Failed (before → after) | Landmark x mean / p95 mm | Landmark y mean / p95 mm | Worst landmark mm | Length span mean / max mm | Width span mean / max mm | Outline mean mm |
+|---|---:|---:|---|---|---|---|---|---|
+| a4 | 42 | 3 → 3 | 1.56/5.13 → **0.46/1.74** | 0.92/3.32 → **0.31/0.94** | 28.4 → **4.5** | 2.21/29.9 → **0.76/4.1** | 2.43/13.5 → **0.80/4.6** | 1.02 → **0.32** |
+| a3 | 6 | 6 → 0 | –/– → **0.15/0.54** | –/– → **0.16/0.44** | – → **0.7** | –/– → **0.18/0.3** | –/– → **0.20/0.6** | – → **0.11** |
+| letter | 6 | 6 → 0 | –/– → **0.32/0.65** | –/– → **0.17/0.42** | – → **1.2** | –/– → **0.25/0.6** | –/– → **0.45/1.6** | – → **0.21** |
+| beta-sheet | 6 | 6 → 0 | –/– → **0.27/1.04** | –/– → **0.21/0.57** | – → **1.9** | –/– → **0.46/1.5** | –/– → **0.55/2.2** | – → **0.18** |
+
+### Operator-tapped corners (each tap up to 10 px off) — A4 sheet only (comparable: 0.9 reads only A4)
+
+| Condition | Scenes | Failed (before → after) | Landmark x mean / p95 mm | Landmark y mean / p95 mm | Worst landmark mm | Length span mean / max mm | Width span mean / max mm | Outline mean mm |
+|---|---:|---:|---|---|---|---|---|---|
+| overhead | 3 | 0 → 0 | 3.76/7.29 → **0.24/0.62** | 3.10/13.22 → **0.21/0.54** | 22.6 → **1.0** | 5.81/9.0 → **0.42/1.1** | 9.87/20.2 → **0.43/0.8** | 4.70 → **0.22** |
+| tilt10 | 3 | 0 → 0 | 12.91/50.75 → **0.53/1.48** | 8.83/33.50 → **0.28/0.74** | 53.5 → **2.7** | 16.49/25.3 → **0.63/1.7** | 23.79/57.8 → **1.11/3.0** | 10.49 → **0.25** |
+| tilt20 | 3 | 0 → 0 | 6.55/20.82 → **0.21/0.47** | 5.52/13.80 → **0.21/0.60** | 32.1 → **1.0** | 14.79/38.1 → **0.47/0.7** | 13.83/21.3 → **0.56/1.3** | 5.79 → **0.15** |
+| tilt30 | 3 | 0 → 0 | 8.24/30.55 → **0.12/0.30** | 5.10/16.66 → **0.21/0.50** | 34.3 → **0.6** | 11.02/21.3 → **0.38/0.7** | 20.42/29.5 → **0.12/0.2** | 8.21 → **0.12** |
+| tilt40 | 3 | 0 → 0 | 8.41/28.60 → **0.32/0.74** | 7.78/20.42 → **0.26/0.56** | 35.1 → **1.2** | 11.09/23.0 → **0.62/0.9** | 18.09/28.8 → **0.45/0.7** | 10.31 → **0.28** |
+| lens | 3 | 0 → 0 | 3.79/24.34 → **0.19/0.48** | 4.03/26.29 → **0.18/0.40** | 35.8 → **0.6** | 2.84/5.7 → **0.31/0.4** | 8.22/21.4 → **0.31/0.7** | 5.08 → **0.16** |
+| shadow-piece | 3 | 0 → 0 | 6.13/15.72 → **0.40/1.02** | 3.62/9.35 → **0.28/0.57** | 24.8 → **1.2** | 2.81/4.1 → **0.70/1.0** | 10.73/26.9 → **0.85/2.1** | 4.72 → **0.29** |
+| shadow-sheet | 3 | 0 → 0 | 11.13/45.79 → **0.16/0.33** | 7.66/28.68 → **0.13/0.32** | 52.2 → **0.4** | 18.57/48.9 → **0.31/0.4** | 21.70/45.8 → **0.34/0.5** | 10.37 → **0.13** |
+| curl-small | 3 | 0 → 0 | 4.81/10.15 → **2.88/8.73** | 2.54/7.14 → **1.03/2.09** | 25.4 → **11.6** | 5.83/8.0 → **0.96/1.4** | 8.93/20.6 → **2.81/6.5** | 6.12 → **1.58** |
+| curl-large | 3 | 0 → 0 | 5.84/18.37 → **0.76/2.10** | 3.62/7.00 → **0.47/1.12** | 22.6 → **2.8** | 6.32/7.9 → **1.40/1.6** | 11.46/22.5 → **0.90/2.0** | 4.29 → **0.48** |
+| blur | 3 | 0 → 0 | 10.32/39.30 → **0.33/1.14** | 6.77/20.73 → **0.16/0.38** | 40.9 → **1.2** | 18.02/37.0 → **0.20/0.5** | 11.67/22.7 → **0.30/0.9** | 9.15 → **0.17** |
+| blur-strong | 3 | 0 → 0 | 3.67/8.59 → **0.53/1.49** | 2.82/6.23 → **0.30/1.11** | 14.0 → **2.4** | 4.27/6.4 → **0.52/1.2** | 8.61/9.8 → **1.20/2.2** | 3.95 → **0.37** |
+| dim-noisy-jpeg | 3 | 0 → 0 | 8.75/32.46 → **0.44/1.07** | 5.56/21.20 → **0.24/0.76** | 35.2 → **2.1** | 11.71/29.7 → **0.47/0.7** | 14.97/36.1 → **1.03/2.2** | 7.74 → **0.23** |
+| brown-paper | 3 | 0 → 0 | 6.52/35.25 → **0.42/0.83** | 3.90/9.22 → **0.21/0.53** | 35.3 → **1.0** | 3.60/5.4 → **0.18/0.3** | 14.07/29.6 → **0.38/0.5** | 6.67 → **0.29** |
+| **All** | 42 | 0 → 0 | 7.09/24.46 → **0.54/2.04** | 4.99/18.04 → **0.30/0.83** | 53.5 → **11.6** | 9.51/48.9 → **0.54/1.7** | 14.03/57.8 → **0.77/6.5** | 6.97 → **0.34** |
+
+### Operator-tapped corners (each tap up to 10 px off) — All sheets (A4, A3, Letter, BETA sheet)
+
+| Condition | Scenes | Failed (before → after) | Landmark x mean / p95 mm | Landmark y mean / p95 mm | Worst landmark mm | Length span mean / max mm | Width span mean / max mm | Outline mean mm |
+|---|---:|---:|---|---|---|---|---|---|
+| overhead | 12 | 9 → 0 | 3.76/7.29 → **0.26/0.80** | 3.10/13.22 → **0.16/0.41** | 22.6 → **1.2** | 5.81/9.0 → **0.22/1.1** | 9.87/20.2 → **0.31/0.8** | 4.70 → **0.17** |
+| tilt10 | 3 | 0 → 0 | 12.91/50.75 → **0.53/1.48** | 8.83/33.50 → **0.28/0.74** | 53.5 → **2.7** | 16.49/25.3 → **0.63/1.7** | 23.79/57.8 → **1.11/3.0** | 10.49 → **0.25** |
+| tilt20 | 12 | 9 → 0 | 6.55/20.82 → **0.57/3.90** | 5.52/13.80 → **0.34/1.32** | 32.1 → **8.3** | 14.79/38.1 → **0.80/6.9** | 13.83/21.3 → **1.13/8.7** | 5.79 → **0.30** |
+| tilt30 | 3 | 0 → 0 | 8.24/30.55 → **0.12/0.30** | 5.10/16.66 → **0.21/0.50** | 34.3 → **0.6** | 11.02/21.3 → **0.38/0.7** | 20.42/29.5 → **0.12/0.2** | 8.21 → **0.12** |
+| tilt40 | 3 | 0 → 0 | 8.41/28.60 → **0.32/0.74** | 7.78/20.42 → **0.26/0.56** | 35.1 → **1.2** | 11.09/23.0 → **0.62/0.9** | 18.09/28.8 → **0.45/0.7** | 10.31 → **0.28** |
+| lens | 3 | 0 → 0 | 3.79/24.34 → **0.19/0.48** | 4.03/26.29 → **0.18/0.40** | 35.8 → **0.6** | 2.84/5.7 → **0.31/0.4** | 8.22/21.4 → **0.31/0.7** | 5.08 → **0.16** |
+| shadow-piece | 3 | 0 → 0 | 6.13/15.72 → **0.40/1.02** | 3.62/9.35 → **0.28/0.57** | 24.8 → **1.2** | 2.81/4.1 → **0.70/1.0** | 10.73/26.9 → **0.85/2.1** | 4.72 → **0.29** |
+| shadow-sheet | 3 | 0 → 0 | 11.13/45.79 → **0.16/0.33** | 7.66/28.68 → **0.13/0.32** | 52.2 → **0.4** | 18.57/48.9 → **0.31/0.4** | 21.70/45.8 → **0.34/0.5** | 10.37 → **0.13** |
+| curl-small | 3 | 0 → 0 | 4.81/10.15 → **2.88/8.73** | 2.54/7.14 → **1.03/2.09** | 25.4 → **11.6** | 5.83/8.0 → **0.96/1.4** | 8.93/20.6 → **2.81/6.5** | 6.12 → **1.58** |
+| curl-large | 3 | 0 → 0 | 5.84/18.37 → **0.76/2.10** | 3.62/7.00 → **0.47/1.12** | 22.6 → **2.8** | 6.32/7.9 → **1.40/1.6** | 11.46/22.5 → **0.90/2.0** | 4.29 → **0.48** |
+| blur | 3 | 0 → 0 | 10.32/39.30 → **0.33/1.14** | 6.77/20.73 → **0.16/0.38** | 40.9 → **1.2** | 18.02/37.0 → **0.20/0.5** | 11.67/22.7 → **0.30/0.9** | 9.15 → **0.17** |
+| blur-strong | 3 | 0 → 0 | 3.67/8.59 → **0.53/1.49** | 2.82/6.23 → **0.30/1.11** | 14.0 → **2.4** | 4.27/6.4 → **0.52/1.2** | 8.61/9.8 → **1.20/2.2** | 3.95 → **0.37** |
+| dim-noisy-jpeg | 3 | 0 → 0 | 8.75/32.46 → **0.44/1.07** | 5.56/21.20 → **0.24/0.76** | 35.2 → **2.1** | 11.71/29.7 → **0.47/0.7** | 14.97/36.1 → **1.03/2.2** | 7.74 → **0.23** |
+| brown-paper | 3 | 0 → 0 | 6.52/35.25 → **0.42/0.83** | 3.90/9.22 → **0.21/0.53** | 35.3 → **1.0** | 3.60/5.4 → **0.18/0.3** | 14.07/29.6 → **0.38/0.5** | 6.67 → **0.29** |
+| **All** | 60 | 18 → 0 | 7.09/24.46 → **0.52/1.91** | 4.99/18.04 → **0.29/0.83** | 53.5 → **11.6** | 9.51/48.9 → **0.54/6.9** | 14.03/57.8 → **0.78/8.7** | 6.97 → **0.31** |
+
+### Operator-tapped corners (each tap up to 10 px off) — by reference sheet (overhead and 20° tilt scenes for A3/Letter/BETA)
+
+| Condition | Scenes | Failed (before → after) | Landmark x mean / p95 mm | Landmark y mean / p95 mm | Worst landmark mm | Length span mean / max mm | Width span mean / max mm | Outline mean mm |
+|---|---:|---:|---|---|---|---|---|---|
+| a4 | 42 | 0 → 0 | 7.09/24.46 → **0.54/2.04** | 4.99/18.04 → **0.30/0.83** | 53.5 → **11.6** | 9.51/48.9 → **0.54/1.7** | 14.03/57.8 → **0.77/6.5** | 6.97 → **0.34** |
+| a3 | 6 | 6 → 0 | –/– → **0.22/0.48** | –/– → **0.15/0.37** | – → **0.8** | –/– → **0.15/0.3** | –/– → **0.23/0.5** | – → **0.12** |
+| letter | 6 | 6 → 0 | –/– → **0.38/0.98** | –/– → **0.20/0.80** | – → **1.4** | –/– → **0.16/0.6** | –/– → **0.55/1.6** | – → **0.24** |
+| beta-sheet | 6 | 6 → 0 | –/– → **0.85/5.55** | –/– → **0.45/2.26** | – → **8.3** | –/– → **1.28/6.9** | –/– → **1.60/8.7** | – → **0.40** |
+
+### Reference verdicts after the change (automatic mode; shadow-on-sheet uses operator corners)
+
+| Condition | Verdicts (count) |
+|---|---|
+| overhead | 12× ok (-) |
+| tilt10 | 3× ok (-) |
+| tilt20 | 11× ok (-); 1× warn (tilt) |
+| tilt30 | 3× warn (tilt) |
+| tilt40 | 3× reject (tilt) |
+| lens | 3× ok (-) |
+| shadow-piece | 3× ok (-) |
+| shadow-sheet | 3× reject (shadow) |
+| curl-small | 3× ok (-) |
+| curl-large | 2× ok (-); 1× warn (curl) |
+| blur | 3× ok (-) |
+| blur-strong | 3× reject (blur) |
+| dim-noisy-jpeg | 3× ok (-) |
+| brown-paper | 3× ok (-) |
+
+
+## Limits found
+
+- **Curl** is detected in 1 of 6 curl scenes. A uniformly lifted edge stays
+  straight, a phone held ~1 m above the paper shows small parallax, and the lens
+  fit absorbs part of the bow. Curl scenes keep errors of 1-3 mm (span errors up
+  to 4.1 mm). The two tape checks per photo are the safeguard: they catch scale
+  errors above the agreed tolerance.
+- **Lens estimate** is noisy when the sheet sits near the photo centre (one 10°
+  tilt scene over-corrected: worst landmark 4.5 mm). It is shrunk towards zero by
+  its own standard error; only k1 is fitted (the lens scenes also had k2).
+- **BETA sheet** with operator corners at 20° tilt had one poor scene (worst
+  landmark 8.3 mm); the automatic BETA-sheet scenes were fine (max 1.2 mm).
+- Verdict limits (`reference::Limits`) were set on this set: tilt 40° and blur
+  4.5 px were rejected 3/3, shadow over the sheet 3/3, no false rejections in the
+  other 51 scenes. Real phones, papers and floors will differ.
+- Paper is flat on a flat floor here except the curl cases; no wrinkles, folds,
+  torn edges, glossy paper, busy floors or hand-drawn notches were simulated.
+

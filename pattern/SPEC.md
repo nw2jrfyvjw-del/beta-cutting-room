@@ -16,10 +16,10 @@ BETA Pattern is the pattern-making and grading software of Project BETA. It comp
 | Path | Contents | Owner |
 |---|---|---|
 | `Cargo.toml`, `SPEC.md`, `README.md` | Workspace and contract | Lead |
-| `crates/beta-pattern-core/` | Drafting model, formulas, pattern tools, pieces, seam allowance, grading, DXF-AAMA/ASTM with grade rules, Seamly2D import | Agent `pattern-engine` |
-| `crates/beta-pattern-digitize/` | Photo/scan digitizing of paper patterns | Agent `digitize` |
+| `crates/beta-pattern-core/` | Drafting model, formulas, pattern tools, pieces, seam allowance, grading, DXF-AAMA/ASTM with grade rules, Seamly2D import | Pattern engine |
+| `crates/beta-pattern-digitize/` | Photo/scan digitizing of paper patterns | Digitizing |
 
-Shared with BETA Marker (read-only for pattern agents): `../marker/crates/beta-marker-core` (the `Piece` contract) and `../marker/crates/beta-marker-dxf` (DXF reader/writer). Every BETA Pattern piece must convert to a valid `beta_marker_core::Piece`.
+Shared with BETA Marker (BETA Pattern reads them and does not change them): `../marker/crates/beta-marker-core` (the `Piece` contract) and `../marker/crates/beta-marker-dxf` (DXF reader/writer). Every BETA Pattern piece must convert to a valid `beta_marker_core::Piece`.
 
 ## 3. Commands
 
@@ -42,4 +42,4 @@ cut geometry. Seam-distance notches project onto the cut allowance boundary.
 Generated blocks retain sewing checks with explicit ease and tolerance.
 Marker handoff selects one fabric group and validates lay, gap and repeat
 settings. [BLOCKS.md](docs/BLOCKS.md) documents original formulas and fit limits;
-[STYLE-REPORT.md](docs/STYLE-REPORT.md) records executed tests.
+The crate tests check them.

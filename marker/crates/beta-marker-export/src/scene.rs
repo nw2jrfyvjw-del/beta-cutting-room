@@ -8,7 +8,9 @@ use beta_marker_core::{
 };
 use std::collections::{BTreeSet, HashMap};
 
+#[derive(Clone)]
 pub(super) struct Path {
+    pub notch_stroke: bool,
     pub points: Vec<Pt>,
     pub closed: bool,
     pub pen: u8,
@@ -35,11 +37,26 @@ pub(super) fn single_line(s: &str) -> String {
         .map(|c| if c.is_control() { ' ' } else { c })
         .collect()
 }
+/// Plain ASCII for plot and PDF text: common typographic marks become their ASCII look-alike
+/// (a job name "Shirt · demo" prints "Shirt - demo", not "Shirt ? demo"); other characters
+/// become '?'.
 pub(super) fn ascii(s: &str) -> String {
-    single_line(s)
-        .chars()
-        .map(|c| if c.is_ascii() { c } else { '?' })
-        .collect()
+    let mut out = String::new();
+    for c in single_line(s).chars() {
+        match c {
+            c if c.is_ascii() => out.push(c),
+            '\u{b7}' | '\u{2022}' | '\u{2010}' | '\u{2011}' | '\u{2013}' | '\u{2014}'
+            | '\u{2212}' => out.push('-'),
+            '\u{2018}' | '\u{2019}' | '\u{2032}' => out.push('\''),
+            '\u{201c}' | '\u{201d}' | '\u{2033}' => out.push('"'),
+            '\u{a0}' | '\u{2009}' | '\u{202f}' => out.push(' '),
+            '\u{d7}' => out.push('x'),
+            '\u{2026}' => out.push_str("..."),
+            '\u{b0}' => out.push_str(" deg"),
+            _ => out.push('?'),
+        }
+    }
+    out
 }
 
 pub(super) fn build(
@@ -119,6 +136,7 @@ fn build_inner(
             .unwrap_or(0)
             % PALETTE.len()];
         scene.paths.push(Path {
+            notch_stroke: false,
             points,
             closed: true,
             pen: 1,
@@ -137,16 +155,7 @@ fn build_inner(
             scene.texts.push(Text {
                 footer: false,
                 point: [bounds[0] + 1.0, (bounds[1] + bounds[3]) / 2.0],
-                value: format!(
-                    "{} | {} | copy {}{} | bundle {}",
-                    single_line(&p.name),
-                    single_line(p.size.as_deref().unwrap_or("unsized")),
-                    pl.copy,
-                    if pl.mirrored { " | mirrored" } else { "" },
-                    pl.bundle
-                        .map(|b| b.to_string())
-                        .unwrap_or_else(|| "unassigned".into())
-                ),
+                value: piece_label(job, p, pl),
             });
         }
         if opts.marks {
@@ -166,12 +175,40 @@ fn build_inner(
                     continue;
                 }
                 match mark.kind {
-                    MarkKind::Drill => scene.circles.push(transform_point(
-                        anchor,
-                        pl.mirrored,
-                        pl.rotation_deg,
-                        pl.translate,
-                    )),
+                    MarkKind::Drill => {
+                        if let Some(edge) = mark.points.get(1) {
+                            let radius = (edge[0] - anchor[0]).hypot(edge[1] - anchor[1]);
+                            ensure!(
+                                radius > 0. && radius.is_finite(),
+                                "Drill radius must be positive."
+                            );
+                            let circle: Vec<_> = (0..64)
+                                .map(|i| {
+                                    let a = i as f64 * std::f64::consts::TAU / 64.;
+                                    [
+                                        crate::production::coordinate(anchor[0] + radius * a.cos()),
+                                        crate::production::coordinate(anchor[1] + radius * a.sin()),
+                                    ]
+                                })
+                                .collect();
+                            scene.paths.push(Path {
+                                notch_stroke: false,
+                                points: place(&circle, pl),
+                                closed: true,
+                                pen: 2,
+                                colour: "#555555",
+                                layer: 13,
+                                fold_edge: None,
+                            });
+                        } else {
+                            scene.circles.push(transform_point(
+                                anchor,
+                                pl.mirrored,
+                                pl.rotation_deg,
+                                pl.translate,
+                            ));
+                        }
+                    }
                     MarkKind::Text => {
                         if let Some(text) = &mark.text {
                             scene.texts.push(Text {
@@ -189,6 +226,7 @@ fn build_inner(
                     MarkKind::Line => {
                         for segment in clipped_lines(p, pl, &mark.points) {
                             scene.paths.push(Path {
+                                notch_stroke: false,
                                 points: place(&segment, pl),
                                 closed: false,
                                 pen: 2,
@@ -202,6 +240,7 @@ fn build_inner(
                         if explicit_notch {
                             for segment in clipped_lines(p, pl, &mark.points) {
                                 scene.paths.push(Path {
+                                    notch_stroke: true,
                                     points: place(&segment, pl),
                                     closed: false,
                                     pen: 2,
@@ -245,6 +284,7 @@ fn build_inner(
                             [anchor[0], anchor[1] + 3.0]
                         };
                         scene.paths.push(Path {
+                            notch_stroke: false,
                             points: place(&[anchor, tip], pl),
                             closed: false,
                             pen: 2,
@@ -268,6 +308,7 @@ fn build_inner(
             };
             let label_x = (fold_points[0][0] + fold_points[1][0]) / 2.0 - 3.0;
             scene.paths.push(Path {
+                notch_stroke: false,
                 points: fold_points,
                 closed: false,
                 pen: 3,
@@ -286,6 +327,7 @@ fn build_inner(
         {
             for segment in clipped_lines(p, pl, &grain) {
                 scene.paths.push(Path {
+                    notch_stroke: false,
                     points: place(&segment, pl),
                     closed: false,
                     pen: 2,
@@ -308,6 +350,7 @@ fn build_inner(
                 .map_err(anyhow::Error::msg)?;
             for stripe in overlay.stripes {
                 scene.paths.push(Path {
+                    notch_stroke: false,
                     points: stripe.points.to_vec(),
                     closed: false,
                     pen: 3,
@@ -328,44 +371,110 @@ fn build_inner(
     } else {
         0.0
     };
-    let title = format!(
-        "{} | Width {:.2} mm | Length {:.2} mm | Efficiency {:.2}%",
+    let mut title = format!(
+        "{} | Width {:.2} mm | Marker length {:.2} mm | Pass {:.2} mm | Efficiency {:.2}%",
         single_line(&job.name),
         job.fabric.width,
         length,
+        beta_marker_core::rules::marker_pass_length_mm(job, length),
         efficiency * 100.0
     );
-    let columns = ((scene.canvas_length - 2.0) / 3.0).floor().max(1.0) as usize;
-    let mut line = String::new();
-    let mut row = 0;
-    for word in title.split_whitespace() {
-        for chunk in word.chars().collect::<Vec<_>>().chunks(columns) {
-            if !line.is_empty() && line.chars().count() + 1 + chunk.len() > columns {
-                scene.texts.push(Text {
-                    footer: true,
-                    point: [1.0, job.fabric.width + 5.0 + row as f64 * 4.0],
-                    value: std::mem::take(&mut line),
+    if job.meta.contains_key("beta_title") {
+        let meta = job.meta.get("beta_title");
+        for key in [
+            "style", "order", "fabric", "sizes", "plies", "date", "units", "version",
+        ] {
+            let derived = match key {
+                "sizes" => job.order.as_ref().map(|o| sizes_text(&o.sizes)),
+                "units" => Some("mm".into()),
+                "version" => Some(format!("BETA {}", env!("CARGO_PKG_VERSION"))),
+                _ => None,
+            };
+            let value = derived
+                .or_else(|| {
+                    meta.and_then(|m| m.get(key)).map(|v| {
+                        v.as_str()
+                            .map(str::to_owned)
+                            .unwrap_or_else(|| v.to_string())
+                    })
+                })
+                .unwrap_or_else(|| match key {
+                    "sizes" => job
+                        .order
+                        .as_ref()
+                        .map(|o| sizes_text(&o.sizes))
+                        .unwrap_or_else(|| "unspecified".into()),
+                    "style" => {
+                        let styles: BTreeSet<_> = job
+                            .pieces
+                            .iter()
+                            .filter_map(|p| p.style.as_deref())
+                            .collect();
+                        if styles.is_empty() {
+                            "unspecified".into()
+                        } else {
+                            styles.into_iter().collect::<Vec<_>>().join(", ")
+                        }
+                    }
+                    "units" => "mm".into(),
+                    "version" => format!("BETA {}", env!("CARGO_PKG_VERSION")),
+                    _ => "unspecified".into(),
                 });
-                row += 1;
-            }
-            if !line.is_empty() {
-                line.push(' ');
-            }
-            line.extend(chunk);
+            title.push_str(&format!(" | {} {}", key, single_line(&value)));
         }
+        title.push_str(&format!(" | Pieces {}", result.placements.len()));
+    } else if let Some(style) = job
+        .meta
+        .get("beta_style_name")
+        .and_then(serde_json::Value::as_str)
+        .map(str::trim)
+        .filter(|s| !s.is_empty() && *s != job.name.trim())
+    {
+        // fix16a (C16-19): a marker from Make a style names its style in the CLI and the browser
+        // alike, as a marker from the job database does (name | style | order).
+        title.push_str(&format!(" | style {}", single_line(style)));
     }
-    if !line.is_empty() {
+    // fix12 (C12-17): the title block stands after the marker end, inside the fabric width, so it
+    // is never cut off on paper as wide as the fabric. Lines run along the marker from the top
+    // edge down; the drawing becomes longer, never wider.
+    const TITLE_GAP: f64 = 10.0;
+    const LINE: f64 = 4.5;
+    let rows_fit = ((job.fabric.width - 4.0) / LINE).floor().max(1.0) as usize;
+    // Short lines keep the block short along the marker (about 0.1 m of paper).
+    let mut columns = 32usize;
+    let lines = loop {
+        let mut lines: Vec<String> = Vec::new();
+        let mut line = String::new();
+        for word in title.split_whitespace() {
+            for chunk in word.chars().collect::<Vec<_>>().chunks(columns) {
+                if !line.is_empty() && line.chars().count() + 1 + chunk.len() > columns {
+                    lines.push(std::mem::take(&mut line));
+                }
+                if !line.is_empty() {
+                    line.push(' ');
+                }
+                line.extend(chunk);
+            }
+        }
+        if !line.is_empty() {
+            lines.push(line);
+        }
+        // A narrow fabric (a rib marker) takes longer lines instead of running out of width.
+        if lines.len() <= rows_fit || columns >= 400 {
+            break lines;
+        }
+        columns += 32;
+    };
+    let block_x = scene.length + TITLE_GAP;
+    for (row, value) in lines.iter().enumerate() {
         scene.texts.push(Text {
             footer: true,
-            point: [1.0, job.fabric.width + 5.0 + row as f64 * 4.0],
-            value: line,
+            point: [block_x, job.fabric.width - 4.0 - row as f64 * LINE],
+            value: value.clone(),
         });
     }
-    scene.height = scene.height.max(job.fabric.width + 10.0 + row as f64 * 4.0);
-    // Model and plotter y point up. Put the first title line at the top.
-    for text in scene.texts.iter_mut().filter(|text| text.footer) {
-        text.point[1] = scene.width + scene.height - text.point[1];
-    }
+    let longest = lines.iter().map(|l| l.chars().count()).max().unwrap_or(0) as f64;
+    scene.canvas_length = scene.canvas_length.max(block_x + longest * 3.0 + 4.0);
     ensure!(
         scene.height.is_finite()
             && scene
@@ -382,10 +491,42 @@ fn build_inner(
     Ok(scene)
 }
 
+/// Bundle numbers as the cutting room counts them: 1, 2, 3 (C11-16). Empty when unassigned.
+pub(crate) fn bundle_numbers(pl: &beta_marker_core::Placement) -> String {
+    beta_marker_core::rules::placement_bundles(pl)
+        .iter()
+        .map(|b| (u64::from(*b) + 1).to_string())
+        .collect::<Vec<_>>()
+        .join("+")
+}
+
+/// The operator's piece label: style | size | piece | bundle N (1-based), and "mirrored".
+/// A copy number is shown only when the marker has no bundle numbers.
+pub(crate) fn piece_label(
+    job: &Job,
+    p: &beta_marker_core::Piece,
+    pl: &beta_marker_core::Placement,
+) -> String {
+    let bundles = bundle_numbers(pl);
+    let which = if bundles.is_empty() {
+        format!("copy {}", u64::from(pl.copy) + 1)
+    } else {
+        format!("bundle {bundles}")
+    };
+    format!(
+        "{} | {} | {} | {which}{}",
+        single_line(p.style.as_deref().unwrap_or(&job.name)),
+        single_line(p.size.as_deref().unwrap_or("unsized")),
+        single_line(&p.name),
+        if pl.mirrored { " | mirrored" } else { "" }
+    )
+}
+
 fn guides(job: &Job, scene: &mut Scene) -> anyhow::Result<()> {
     use beta_marker_core::ShadeAxis;
     let mut line = |points, colour| {
         scene.paths.push(Path {
+            notch_stroke: false,
             points,
             closed: false,
             pen: 3,
@@ -521,4 +662,22 @@ fn clipped_lines(
         segments.push(vec![a, b]);
     }
     segments
+}
+
+/// "S:1 M:2 L:1 XL:1 3XL:1": sizes in garment order, not alphabetical (C13-21).
+pub(crate) fn sizes_text(sizes: &std::collections::BTreeMap<String, u32>) -> String {
+    let mut list: Vec<(&String, &u32)> = sizes.iter().collect();
+    list.sort_by(|a, b| {
+        let (x, y) = (
+            beta_marker_core::rules::size_order_key(a.0),
+            beta_marker_core::rules::size_order_key(b.0),
+        );
+        x.0.cmp(&y.0)
+            .then(x.1.total_cmp(&y.1))
+            .then_with(|| x.2.cmp(&y.2))
+    });
+    list.iter()
+        .map(|(s, n)| format!("{s}:{n}"))
+        .collect::<Vec<_>>()
+        .join(" ")
 }

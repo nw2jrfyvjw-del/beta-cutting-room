@@ -58,5 +58,4 @@ permanent infeasibility. The API does not silently split lays or change stock
 shade/shrinkage groups to fill a shortage. Folded/tubular purchase conventions
 remain explicit future width-cost work; production report mass supports them.
 
-No new external dependency is added to the planner. See `OPS_REPORT.md` for the
-integration handoff, tests and measured short-nest/budget results.
+No new external dependency is added to the planner.

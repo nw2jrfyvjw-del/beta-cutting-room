@@ -28,12 +28,21 @@ pub struct Args {
     /// Base random seed for repeatable candidate and final searches.
     #[arg(long, default_value_t = 42)]
     pub seed: u64,
-    /// Cost of starting one lay, expressed as metres of fabric.
-    #[arg(long, default_value_t = 0.5)]
+    /// Cost of starting one lay, expressed as metres of fabric (the app uses the same default).
+    #[arg(long, default_value_t = beta_marker_plan::defaults::LAY_COST_M)]
     pub lay_cost: f64,
-    /// Fabric allowance at each end of each ply, millimetres.
-    #[arg(long, default_value_t = 0.0)]
+    /// Fabric allowance at each end of each pass, millimetres (the app uses the same default).
+    #[arg(long, default_value_t = beta_marker_plan::defaults::END_ALLOWANCE_MM)]
     pub end_allowance: f64,
+    /// Fewest passes in one lay when the order allows it.
+    #[arg(long, default_value_t = beta_marker_plan::defaults::MIN_PASSES_PER_LAY)]
+    pub min_passes: u32,
+    /// A new marker stays only when it saves at least this many metres of fabric...
+    #[arg(long, default_value_t = beta_marker_plan::defaults::MARKER_SAVING_M)]
+    pub marker_saving: f64,
+    /// ...and at least this percent of the plan's fabric.
+    #[arg(long, default_value_t = beta_marker_plan::defaults::MARKER_SAVING_PCT)]
+    pub marker_saving_pct: f64,
     /// Maximum number of distinct real markers to evaluate.
     #[arg(long, default_value_t = 16)]
     pub max_markers: usize,
@@ -45,7 +54,7 @@ pub struct Args {
     pub output: Option<PathBuf>,
 }
 
-/// Plan operations kept here until the lead adds the top-level pipeline alias.
+/// Plan operations kept here until the maintainer adds the top-level pipeline alias.
 #[derive(clap::Subcommand)]
 pub enum Command {
     /// Plan, re-nest, validate, allocate rolls and write cutting-room files.
@@ -71,6 +80,9 @@ pub fn run(args: Args) -> Result<()> {
             final_time_s: args.final_time,
             lay_cost_m: args.lay_cost,
             end_allowance_mm: args.end_allowance,
+            min_passes_per_lay: args.min_passes,
+            marker_saving_m: args.marker_saving,
+            marker_saving_pct: args.marker_saving_pct,
             max_refinements: args.max_markers,
             search_nodes: args.search_nodes,
             ..Default::default()

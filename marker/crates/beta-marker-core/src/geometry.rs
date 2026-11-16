@@ -53,7 +53,9 @@ pub fn point_segment_distance(p: Pt, a: Pt, b: Pt) -> f64 {
 /// vertex and edge midpoint of each outline must lie near the other outline,
 /// and the bounding boxes and areas must agree.
 pub fn same_outline_translated(a: &[Pt], b: &[Pt], tolerance: f64) -> bool {
-    let (Some(aa), Some(bb)) = (bbox(a), bbox(b)) else { return false };
+    let (Some(aa), Some(bb)) = (bbox(a), bbox(b)) else {
+        return false;
+    };
     if a.len() < 3 || b.len() < 3 || a.iter().chain(b).flatten().any(|v| !v.is_finite()) {
         return false;
     }
@@ -71,15 +73,21 @@ pub fn same_outline_translated(a: &[Pt], b: &[Pt], tolerance: f64) -> bool {
     if (area(a) - area(b)).abs() > tolerance * perimeter {
         return false;
     }
-    let b: Vec<Pt> = b.iter().map(|p| [p[0] + aa[0] - bb[0], p[1] + aa[1] - bb[1]]).collect();
+    let b: Vec<Pt> = b
+        .iter()
+        .map(|p| [p[0] + aa[0] - bb[0], p[1] + aa[1] - bb[1]])
+        .collect();
     let near = |source: &[Pt], target: &[Pt]| {
         (0..source.len()).all(|i| {
             let (p, q) = (source[i], source[(i + 1) % source.len()]);
-            [p, [(p[0] + q[0]) / 2.0, (p[1] + q[1]) / 2.0]].iter().all(|&s| {
-                (0..target.len()).any(|j| {
-                    point_segment_distance(s, target[j], target[(j + 1) % target.len()]) <= tolerance
+            [p, [(p[0] + q[0]) / 2.0, (p[1] + q[1]) / 2.0]]
+                .iter()
+                .all(|&s| {
+                    (0..target.len()).any(|j| {
+                        point_segment_distance(s, target[j], target[(j + 1) % target.len()])
+                            <= tolerance
+                    })
                 })
-            })
         })
     };
     near(a, &b) && near(&b, a)
@@ -106,8 +114,16 @@ pub fn transform_point(p: Pt, mirrored: bool, rotation_deg: f64, translate: Pt) 
 }
 
 /// Apply a placement transform to a polygon or polyline.
-pub fn transform_points(points: &[Pt], mirrored: bool, rotation_deg: f64, translate: Pt) -> Vec<Pt> {
-    points.iter().map(|&p| transform_point(p, mirrored, rotation_deg, translate)).collect()
+pub fn transform_points(
+    points: &[Pt],
+    mirrored: bool,
+    rotation_deg: f64,
+    translate: Pt,
+) -> Vec<Pt> {
+    points
+        .iter()
+        .map(|&p| transform_point(p, mirrored, rotation_deg, translate))
+        .collect()
 }
 
 /// Transform piece points with a [`Placement`].

@@ -6,7 +6,7 @@ launch edit uses Kokoro `af_heart` through `launch8.mjs`; its beat list is in
 below with the 0.8 launch edit. A human-voice import for that edit is not implemented.
 
 Your own voice can make this demo feel closer to your factory. Read the English lines in
-`SCRIPT.md`, or ask a native Hindi speaker to check the Hindi draft first. Use only the public
+`SCRIPT.md`. Use only the public
 demo script. Do not read customer names, orders or other factory data.
 
 1. Use a small, quiet room with curtains or soft furniture. Turn off the fan if safe. Shut
@@ -17,7 +17,7 @@ demo script. Do not read customer names, orders or other factory data.
 3. Aim for 140–150 words per minute. Pause normally between sentences. **Leave two seconds
    of silence between numbered lines in the script table.** Leave two seconds at the start
    and end of each scene. Inside one numbered line, keep pauses shorter than one second.
-4. Make **one file per scene**, named exactly as below. Use one language for the whole set.
+4. Make **one file per scene**, named exactly as below. Read in English.
    If you make a mistake, record that scene again. Do not add music or recorder effects.
 
 | File name (WAV or M4A) | Number of numbered lines |
@@ -44,8 +44,7 @@ Put all 11 files in one folder outside git. From the repository root:
 node marker/deploy/video/make-video.mjs tts,retime,build,check --voice-dir <recording-folder> --source <previous-video-folder> --out <new-video-folder> --playwright <playwright-core-folder>
 ```
 
-Use a new output folder. Add `--lang hi` for Hindi narration and Hindi captions. Hindi needs
-native review. `tts` here imports your recordings; it never replaces them with synthetic
+Use a new output folder. `tts` here imports your recordings; it never replaces them with synthetic
 speech. The pipeline cleans the audio, splits the long pauses, measures each line, moves
 the picture and captions with it, and checks the final videos at -16 LUFS and ≤ -1.5 dBTP.
 Speech timing stays as recorded; it is not forced to a computer voice's speed.

@@ -1,18 +1,49 @@
-//! Minimal PDF 1.4 writer. Coordinates are explicit points; no rasterisation or
-//! external fonts are needed. Page content clips a shared vector Form XObject.
-use crate::scene::{Scene, ascii};
+//! Minimal PDF 1.4 writer. Coordinates are explicit points; no external fonts are needed.
+//! Page content clips a shared vector Form XObject. C14-29: Latin text is Helvetica with
+//! WinAnsiEncoding; names in other scripts are pictures the app makes for this export
+//! (`beta_marker_core::pdf_text`), never "?".
+use crate::scene::{Scene, single_line};
 use anyhow::{Context, ensure};
+use beta_marker_core::pdf_text::PdfText;
+use std::cell::RefCell;
 use std::fmt::Write;
+
+/// The standard font of every BETA marker PDF.
+pub(super) const FONT: &[u8] =
+    b"<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>";
+
+thread_local! {
+    /// The pictures of names used by the PDF being written on this thread.
+    static DOC: RefCell<PdfText> = RefCell::new(PdfText::new());
+}
+/// Start a new PDF document (forget the pictures of the previous one).
+pub(super) fn new_doc() {
+    DOC.with(|d| *d.borrow_mut() = PdfText::new());
+}
+/// The pictures the current document used; the next document starts empty.
+pub(super) fn take_doc() -> PdfText {
+    DOC.with(|d| std::mem::take(&mut *d.borrow_mut()))
+}
+/// Draw one line of text at (x, y) points.
+pub(super) fn show(out: &mut String, size: f64, x: f64, y: f64, text: &str) {
+    DOC.with(|d| {
+        d.borrow_mut()
+            .show(out, "/F1", size, x, y, &single_line(text))
+    });
+}
+/// Width of a line in Helvetica ems (pictures by their own width).
+pub(super) fn width_ems(text: &str) -> f64 {
+    DOC.with(|d| {
+        d.borrow_mut().width_ems(
+            &single_line(text),
+            beta_marker_core::pdf_text::helvetica_ems,
+        )
+    })
+}
 
 const PT: f64 = 72.0 / 25.4;
 const MARGIN: f64 = 5.0;
 const MAX_PAGE: f64 = 5080.0;
-pub(super) fn escaped(s: &str) -> String {
-    ascii(s)
-        .replace('\\', "\\\\")
-        .replace('(', "\\(")
-        .replace(')', "\\)")
-}
 pub(super) fn stream(content: &str, extra: &str) -> Vec<u8> {
     format!(
         "<< /Length {} {extra} >>\nstream\n{content}\nendstream",
@@ -64,14 +95,13 @@ pub(super) fn scene_content(s: &Scene) -> anyhow::Result<String> {
         out.push_str("h S\n");
     }
     for text in &s.texts {
-        writeln!(
-            out,
-            "BT /F1 {} Tf 1 0 0 1 {} {} Tm ({}) Tj ET",
+        show(
+            &mut out,
             3.0 * PT,
             text.point[0] * PT,
             text.point[1] * PT,
-            escaped(&text.value)
-        )?;
+            &text.value,
+        );
     }
     Ok(out)
 }
@@ -97,19 +127,24 @@ pub(super) fn render(s: &Scene, tile: Option<f64>) -> anyhow::Result<Vec<u8>> {
     );
     let nx = nx as usize;
     let ny = ny as usize;
+    new_doc();
+    let content = scene_content(s)?;
+    let doc = take_doc();
     let mut objects = vec![
         b"<< /Type /Catalog /Pages 2 0 R >>".to_vec(),
         vec![],
-        b"<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>".to_vec(),
+        FONT.to_vec(),
         stream(
-            &scene_content(s)?,
+            &content,
             &format!(
-                "/Type /XObject /Subtype /Form /BBox [0 0 {} {}] /Resources << /Font << /F1 3 0 R >> >>",
+                "/Type /XObject /Subtype /Form /BBox [0 0 {} {}] /Resources << /Font << /F1 3 0 R >> {} >>",
                 s.canvas_length * PT,
-                s.height * PT
+                s.height * PT,
+                doc.xobjects(5)
             ),
         ),
     ];
+    objects.extend(doc.objects());
     let mut kids = String::new();
     for row in 0..ny {
         for col in 0..nx {
@@ -167,22 +202,26 @@ pub(super) fn render(s: &Scene, tile: Option<f64>) -> anyhow::Result<Vec<u8>> {
     finish(objects)
 }
 
-/// A set of same-size pages with Helvetica and explicit point coordinates.
+/// A set of same-size pages with Helvetica and explicit point coordinates. The contents were
+/// drawn with `show` since the last `new_doc`.
 pub(super) fn paper_pages(
     contents: &[String],
     width_mm: f64,
     height_mm: f64,
 ) -> anyhow::Result<Vec<u8>> {
+    let doc = take_doc();
     let mut objects = vec![
         b"<< /Type /Catalog /Pages 2 0 R >>".to_vec(),
         vec![],
-        b"<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>".to_vec(),
+        FONT.to_vec(),
     ];
+    let pictures = doc.xobjects(objects.len() + 1);
+    objects.extend(doc.objects());
     let mut kids = String::new();
     for content in contents {
         let page = objects.len() + 1;
         write!(kids, "{page} 0 R ")?;
-        objects.push(format!("<< /Type /Page /Parent 2 0 R /MediaBox [0 0 {} {}] /Resources << /Font << /F1 3 0 R >> >> /Contents {} 0 R >>",width_mm*PT,height_mm*PT,page+1).into_bytes());
+        objects.push(format!("<< /Type /Page /Parent 2 0 R /MediaBox [0 0 {} {}] /Resources << /Font << /F1 3 0 R >> {pictures} >> /Contents {} 0 R >>",width_mm*PT,height_mm*PT,page+1).into_bytes());
         objects.push(stream(content, ""));
     }
     objects[1] = format!(

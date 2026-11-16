@@ -5,10 +5,12 @@ import type { NestProgress } from '../src/nest-types';
 import { demoJob } from '../../../apps/web/src/demo';
 
 const nester = createMarkerNester({
+  cores: Number(new URLSearchParams(location.search).get('cores') ?? 8),
   workerFactory: () => new Worker('/worker.js', { type: 'module' }),
   moduleUrl: new URL('/wasm/beta_marker_wasm.js', location.href),
 });
 const stalled = createMarkerNester({
+  cores: 1,
   workerFactory: () => new Worker('/stall-worker.js', { type: 'module' }),
   moduleUrl: new URL('/wasm/beta_marker_wasm.js', location.href),
 });
@@ -42,12 +44,12 @@ function checked(job: Job, result: MarkerResult) {
   if (!report.ok) throw new Error(JSON.stringify(report.errors));
   return report;
 }
-async function workerDemo(stop = false) {
+async function workerDemo(stop = false, cores = 1) {
   const start = performance.now();
   const beat = heartbeats;
   events.length = 0;
   const job = demoJob;
-  const result = await nester.nest(job, { time_limit_s: stop ? 60 : 2, round_time_s: 0.2, seed: 1 }, p => {
+  const result = await nester.nest(job, { cores, time_limit_s: stop ? 60 : 10, round_time_s: 0.2, seed: 1 }, p => {
     events.push(p);
     document.querySelector('output')!.textContent =
       `Round ${p.round}: ${(p.result.efficiency * 100).toFixed(2)}% · ${p.result.length.toFixed(1)} mm`;
@@ -55,6 +57,20 @@ async function workerDemo(stop = false) {
   });
   return { result, validation: checked(job, result), events: [...events],
     wall_s: (performance.now() - start) / 1000, heartbeats: heartbeats - beat };
+}
+async function portfolioBenchmark(job: Job, time_limit_s: number, round_time_s: number, cores: number) {
+  const start = performance.now();
+  let peakMemory = 0;
+  const rounds: { seconds: number; memory_bytes: number }[] = [];
+  const seed = Number(new URLSearchParams(location.search).get('seed') ?? 1);
+  const plan = new URLSearchParams(location.search).get('portfolio');
+  const result = await nester.nest(job, { time_limit_s, round_time_s, cores, seed, ...(plan ? { portfolio: JSON.parse(plan) } : {}) }, p => {
+    peakMemory = Math.max(peakMemory, p.memory_bytes);
+    rounds.push({ seconds: p.seconds, memory_bytes: p.memory_bytes });
+    (globalThis as any).betaBenchProgress?.(JSON.stringify(p));
+  });
+  return { result, validation: checked(job, result), rounds, memory_bytes: peakMemory,
+    wall_s: (performance.now() - start) / 1000, cores_used: result.search?.cores };
 }
 async function benchmark(job: Job, time_limit_s: number, round_time_s = 2) {
   const start = performance.now();
@@ -102,5 +118,5 @@ async function workerRules() {
   return { folded, defects: around, locked };
 }
 // Public test hooks only in this standalone test bundle.
-Object.assign(globalThis, { harness: { init, workerDemo, workerRules, watchdogDemo, benchmark, events,
+Object.assign(globalThis, { harness: { init, workerDemo, workerRules, watchdogDemo, benchmark, portfolioBenchmark, events,
   dispose: () => { nester.dispose(); stalled.dispose(); }, memoryBytes: () => memory.buffer.byteLength } });

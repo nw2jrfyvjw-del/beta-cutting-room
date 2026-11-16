@@ -3,6 +3,7 @@
 import type { StyleFacts } from '../style/ui';
 import { longLength, shortLength, type AppUnit } from '../units-pref';
 import { t, type TourKey } from './i18n';
+import { DOWNLOAD_MB } from '../download-size';
 
 export type TourStep = 'loading' | 'pattern' | 'grade' | 'lay' | 'marker' | 'cut' | 'end';
 /** Steps with a number in the card ("Step 2 of 5"). Loading and the end card have none. */
@@ -31,7 +32,8 @@ export function card(step: TourStep, facts: StyleFacts | null, unit: AppUnit): C
   const f = facts;
   const text = (key: TourKey, values: Record<string, string | number> = {}) => t(key, values);
   switch (step) {
-    case 'loading': return { title: text('loading_title'), text: text('loading_text'), next: text('skip'), number: 0, total };
+    // C14-36: the pattern, marker and job-database engines plus about 0.5 MB of app code (measured at build time).
+    case 'loading': return { title: text('loading_title'), text: text('loading_text', { mb: (Math.round((DOWNLOAD_MB.pattern + DOWNLOAD_MB.marker + DOWNLOAD_MB.jobdb + 0.5) * 10) / 10).toFixed(1) }), next: text('skip'), number: 0, total };
     case 'pattern': return { title: text('pattern_title'), text: text('pattern_text', { n: f?.pieces ?? 0, names: listOf((f?.pieceNames ?? []).map(name => name.replace(/\s*\(.*\)\s*$/, '')) ) }), next: text('next'), number: n, total };
     case 'grade': return { title: text('grade_title'), text: text(f && f.seamChecks ? 'grade_text' : 'grade_text_plain', { sizes: listOf(f?.sizes ?? []), base: f?.baseSize ?? '', ok: f?.seamChecksOk ?? 0, n: f?.seamChecks ?? 0 }), next: text('next'), number: n, total };
     case 'lay': return { title: text('lay_title'), text: text('lay_text', { width: f ? W(f.widthMm) : '', plies: f?.plies ?? 0, g: f?.garmentsPerMarker ?? 0 }), next: text('make_marker'), number: n, total };

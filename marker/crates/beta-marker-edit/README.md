@@ -1,6 +1,6 @@
-# Editor4 implementation and handoff
+# Marker editing engine (beta-marker-edit)
 
-Work is on `marker/editor4`, based on `marker/mvp` at `de68343`. Only the Editor source, marker WASM source, this new crate and ignored Editor QA files were changed. Other screens and `transport.ts` were left to their owners.
+This crate was added in 0.4 together with the marker editor screen and its WASM calls.
 
 ## Operator tools
 
@@ -73,10 +73,10 @@ The browser measurement includes serialization, job checks, geometry, result met
 
 ## Verification and evidence
 
-Commands use the assigned external `CARGO_TARGET_DIR`, `CARGO_BUILD_JOBS=3`, npm cache and matching `WASM_BINDGEN`. No machine-specific environment values are committed.
+Commands use an external `CARGO_TARGET_DIR`, `CARGO_BUILD_JOBS=3` and a matching `WASM_BINDGEN`. No machine-specific environment values are committed.
 
 ```text
-npm install --cache <assigned npm cache>
+npm install
 cargo test --manifest-path marker/crates/beta-marker-edit/Cargo.toml
 cargo clippy --manifest-path marker/crates/beta-marker-edit/Cargo.toml --all-targets -- -D warnings
 cargo clippy --release --manifest-path marker/crates/beta-marker-edit/Cargo.toml --all-targets -- -D warnings
@@ -93,11 +93,11 @@ git diff --check
 
 Vitest: **34 passed** in six files, including six Editor state tests. Both TypeScript workspaces typecheck; marker WASM and the production web build pass. The final standalone release Rust suite passes **20 tests**, including the performance assertion. Standalone debug and release Clippy and full marker workspace Clippy (`--all-targets -- -D warnings`) pass with zero warnings. These tests cover each command plus malformed inputs, self-intersections, effective cut geometry, diagonal clearance, physical fold counts, size bundles and repeated removal/placement identity. A separate WASM JSON binding test checks the adapter boundary.
 
-Final marker workspace: **251 passed, 0 failed, 5 ignored**, including **23 passed / 1 ignored** in marker WASM. The standalone debug edit crate also passes **19 tests / 1 ignored**. The ignored editing benchmark is included in the successful 20-test release run. `git diff --check` passes. The historical failures in `UI3_REPORT.md` do not reproduce on this branch's MVP base.
+Final marker workspace: **251 passed, 0 failed, 5 ignored**, including **23 passed / 1 ignored** in marker WASM. The standalone debug edit crate also passes **19 tests / 1 ignored**. The ignored editing benchmark is included in the successful 20-test release run. `git diff --check` passes.
 
 The hidden collaborative-browser smoke passed group selection/nudge/bump, remove/undo/redo, numeric placement with auto-bump, fill gaps, a 3–4–5 measurement, table end, sections, library save/reuse, a 24,000 mm² overlap display and recovery. Native browser drag also selected all eight demo copies with a rubber band, moved the group, and restored it with one undo. The end handle was dragged to about 1.700 m, then moved by a keyboard step. A 390 × 844 viewport had document scroll width 390 px. No repeated visible browser windows were opened.
 
-Ignored evidence paths, relative to the worktree:
+Ignored evidence paths, relative to the repository root:
 
 ```text
 marker/apps/web/.qa/screenshots/editor4-tools.png
@@ -110,7 +110,7 @@ marker/apps/web/.qa/editor-workspace-clippy.txt
 
 ## Lead workspace changes
 
-Cargo automatically pulls path dependencies into a workspace, and rejects the edit crate's temporary `[workspace]` when it is used as a normal dependency of the main workspace. To keep the lead-owned manifest untouched and keep builds working, the WASM crate temporarily compiles the exact edit source through a `#[path]` module. There is no second implementation.
+Cargo automatically pulls path dependencies into a workspace, and rejects the edit crate's temporary `[workspace]` when it is used as a normal dependency of the main workspace. To keep the maintainer-owned manifest untouched and keep builds working, the WASM crate temporarily compiles the exact edit source through a `#[path]` module. There is no second implementation.
 
 When registering the crate, make these changes together:
 
@@ -118,7 +118,7 @@ When registering the crate, make these changes together:
 2. Remove the temporary `[workspace]` table in `crates/beta-marker-edit/Cargo.toml`.
 3. Add `beta-marker-edit = { path = "../beta-marker-edit" }` to the WASM crate's dependencies.
 4. Remove the commented `#[path = "../../beta-marker-edit/src/lib.rs"] mod beta_marker_edit;` block from WASM `src/lib.rs`.
-5. Regenerate lockfiles. No lockfile or generated output belongs in this branch's commit.
+5. Regenerate lockfiles. Do not commit lockfiles or generated output.
 
 New local crate: `beta-marker-edit`, Apache-2.0. External direct dependencies reuse `serde` and `serde_json` (MIT OR Apache-2.0) and `beta-marker-core` (Apache-2.0). No new external crate family or npm package was added. No proprietary or private samples were used.
 

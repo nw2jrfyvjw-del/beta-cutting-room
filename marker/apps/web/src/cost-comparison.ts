@@ -1,3 +1,4 @@
+import { engineUrl } from '@beta/marker-wasm/assets';
 import type { CutPlan, Job, PlanRequest, RollRegister } from '@beta/marker-wasm';
 import type { CostComparison, CostComparisonRequest, WidthOffer } from './cost-types';
 import { find } from './screens';
@@ -5,7 +6,7 @@ import { find } from './screens';
 const esc = (value: unknown): string => String(value ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]!));
 interface Host {
   input(): PlanRequest; width(): number; busy(): boolean; setBusy(value: boolean): void; register(): RollRegister;
-  use(plan: CutPlan, job: Job, allowance: number): void;
+  use(plan: CutPlan, job: Job, allowance: number): void | Promise<void>;
   /** Garments per size in the Cut plan form above. */
   quantities(): Record<string, number>;
   /** "Try with a sample": fill an order when the form has none. */
@@ -170,18 +171,18 @@ export function installCostComparison(host: Host): void {
           else status.textContent = `${++measured} checked planning updates received. Final comparison still running.`;
         };
         current.onerror = event => reject(new Error(event.message || 'Comparison worker failed.'));
-        current.postMessage({ request: next, moduleUrl: new URL('wasm/beta_marker_cutroom_wasm.js', document.baseURI).href });
+        current.postMessage({ request: next, moduleUrl: engineUrl('wasm/beta_marker_cutroom_wasm.js', document.baseURI).href });
       });
       snapshot = next; comparison = answer; render();
       const best = answer.chosen != null ? answer.trials[answer.chosen] : undefined;
-      status.textContent = best?.cost ? `Recommended: ${(best.width_mm / 10).toFixed(1)} cm wide, ${answer.currency} ${best.cost.total.toLocaleString(undefined, { maximumFractionDigits: 0 })} in total. Every choice is listed below.` : 'No choice could plan the whole order. The reason is on each card below.';
+      status.textContent = best?.cost ? `Recommended: ${(best.width_mm / 10).toFixed(1)} cm wide, ${answer.currency} ${best.cost.total.toLocaleString('en-US', { maximumFractionDigits: 0 })} in total. Every choice is listed below.` : 'No choice could plan the whole order. The reason is on each card below.';
     } catch (e) { status.textContent = `${e instanceof Error ? e.message : String(e)} Previous completed comparison, if any, is retained.`; }
     finally { worker?.terminate(); worker = undefined; rejectRunning = undefined; host.setBusy(false); inputs.disabled = false; stop.hidden = true; }
   };
   function render(): void {
     if (!comparison || !snapshot) return;
     const fmt = (n: number | undefined, places = 2) => n === undefined ? '—' : n.toFixed(places);
-    const money = (n: number | undefined) => n === undefined ? '—' : `${esc(comparison!.currency)} ${n.toLocaleString(undefined, { maximumFractionDigits: 0 })}`;
+    const money = (n: number | undefined) => n === undefined ? '—' : `${esc(comparison!.currency)} ${n.toLocaleString('en-US', { maximumFractionDigits: 0 })}`;
     const trials = comparison.trials;
     const statusOf = (i: number) => { const t = trials[i]!; return i === comparison!.chosen ? 'best' : t.feasible && t.final_evaluated ? 'checked' : t.feasible ? 'short' : 'failed'; };
     const label: Record<string, string> = { best: 'Recommended · final checked', checked: 'Final checked', short: 'Short trial only', failed: 'Not possible' };
@@ -197,19 +198,19 @@ export function installCostComparison(host: Host): void {
     const table = `<details class="advanced"><summary>All numbers as a table</summary><p class="hint">Engine note: ${esc(comparison.reason)}</p><div class="table-scroll"><table><caption>Measured alternatives · ${esc(comparison.currency)}</caption><thead><tr>${['Offer / ratio','Width (mm)','Status','Purchased (m)','Recoverable remnants (m)','Lays','Over-cut','Fabric cost','Lay cost','Total'].map(x => `<th scope="col">${x}</th>`).join('')}</tr></thead><tbody>${trials.map((trial, i) => `<tr><th scope="row">${esc(trial.offer_id)} / ${esc(trial.ratio_set)}</th><td>${fmt(trial.width_mm, 0)}</td><td>${esc(trial.error || label[statusOf(i)])}</td><td>${fmt(trial.cost?.purchased_m,3)}</td><td>${fmt(trial.cost?.recoverable_end_bits_m,3)}</td><td>${trial.plan?.lays.length ?? '—'}</td><td>${esc(trial.plan ? Object.entries(trial.plan.overcut).map(([size,count]) => `${size}: ${count}`).join(', ') || '0' : '—')}</td><td>${fmt(trial.cost?.fabric_cost)}</td><td>${fmt(trial.cost?.lay_cost)}</td><td>${fmt(trial.cost?.total)}</td></tr>`).join('')}</tbody></table></div></details>`;
     result.innerHTML = `<p class="cost-for"><strong>Compared for:</strong> ${esc(snapshot.order.job.name)} · ${esc(Object.entries(snapshot.order.quantities).filter(([, n]) => n > 0).map(([size, count]) => `${size} ${count}`).join(', '))}</p>
       <ul class="cost-alts">${cards}</ul>${table}
-      <div class="cost-actions"><button type="button" id="cost-save-comparison" class="small">Save inputs and comparison (JSON)</button></div>
+      <div class="cost-actions"><button type="button" id="cost-save-comparison" class="small">Save inputs and comparison (BETA file)</button></div>
       <p class="hint">Zero prices are allowed for a fabric-only comparison; enter real prices before you treat the result as a cost decision. Remnants are stock you can reuse, not scrap. Cutting release still needs the mapped-defect check.</p>`;
     result.querySelector<HTMLButtonElement>('#cost-save-comparison')!.onclick = () => {
       const url = URL.createObjectURL(new Blob([JSON.stringify({ format: 'beta-marker.cost-comparison/v1', request: snapshot, comparison }, null, 2)], { type: 'application/json' }));
       const a = document.createElement('a'); a.href = url; a.download = 'width-ratio-cost-comparison.json'; a.click(); setTimeout(() => URL.revokeObjectURL(url), 1000);
     };
   }
-  result.onclick = event => {
+  result.onclick = async event => {
     const button = (event.target as Element).closest<HTMLButtonElement>('[data-use-cost]');
     if (!button || host.busy() || !snapshot || !comparison) return;
     const trial = comparison.trials[Number(button.dataset.useCost)];
     if (!trial?.feasible || !trial.final_evaluated || !trial.plan?.complete) return;
     const job = structuredClone(snapshot.order.job); job.fabric.width = trial.width_mm;
-    host.use(structuredClone(trial.plan), job, snapshot.options.end_allowance_mm ?? 0);
+    try { await host.use(structuredClone(trial.plan), job, snapshot.options.end_allowance_mm ?? 0); } catch(e) { status.textContent=String(e); }
   };
 }

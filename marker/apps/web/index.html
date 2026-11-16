@@ -23,8 +23,10 @@
 // Theme before first paint (same rule as the app: light unless the user chose dark or "same as computer"),
 // then the loading-screen controller used by src/boot.ts.
 (function () {
-  var r = document.documentElement, theme = 'light', tour = location.hash === '#/tour';
-  try { theme = localStorage.getItem('beta-theme') || 'light'; } catch (e) { /* default */ }
+  var r = document.documentElement, theme = 'light', tour = location.hash === '#/tour', shop = /^#\/shop(\/|$)/.test(location.hash);
+  try { shop = shop || (!location.hash && localStorage.getItem('beta-mode') === 'shop' && !/[?&]mode=factory/.test(location.search)) || /[?&]mode=shop/.test(location.search); } catch (e) { /* default */ }
+  // C14-74: follow the computer's light or dark setting until the user chooses a theme.
+  try { theme = localStorage.getItem('beta-theme') || 'system'; } catch (e) { theme = 'system'; }
   r.dataset.theme = theme === 'dark' || theme === 'system' ? theme : 'light';
   var done = false, slow = 0, fail = function (text) {
     var step = document.getElementById('boot-step'); if (!step || done) return;
@@ -37,18 +39,40 @@
     if (bar) bar.setAttribute('aria-valuenow', String(Math.round(percent)));
     if (fill) { fill.style.transitionDuration = percent >= 100 ? '.2s' : percent >= 60 ? '1.5s' : ''; fill.style.transform = 'scaleX(' + Math.min(1, percent / 100) + ')'; }
     if (text && step) step.textContent = text;
-    if (percent >= 100) { done = true; clearTimeout(slow); boot.classList.add('boot-done'); setTimeout(function () { boot.remove(); }, 300); }
+    if (percent >= 100) { done = true; clearTimeout(slow); try { sessionStorage.removeItem('beta-boot-retry'); } catch (x) { /* storage blocked */ } boot.inert = true; boot.setAttribute('aria-hidden', 'true'); boot.classList.add('boot-done'); setTimeout(function () { boot.remove(); }, 300); }
   };
+  // C15-02, C15-12: a page from a BETA server (serve marks it) says where the data is, and a file that did not arrive
+  // is fetched again (the page reloads, at most twice) before it says the server did not answer.
+  var server = !!document.querySelector('meta[name="beta-server"]');
+  document.addEventListener('DOMContentLoaded', function () {
+    var line = document.querySelector('.boot-line');
+    if (server && line) line.textContent = 'Free, open-source software for garment cutting rooms. This factory\u2019s BETA server keeps the shared job database; drawing and nesting run in this browser.';
+  });
+  var retry = function () {
+    if (done) return;
+    var n = 0; try { n = Number(sessionStorage.getItem('beta-boot-retry') || 0); } catch (x) { n = 2; }
+    var step = document.getElementById('boot-step');
+    if (n < 2) {
+      try { sessionStorage.setItem('beta-boot-retry', String(n + 1)); } catch (x) { /* storage blocked */ }
+      if (step) step.textContent = 'A file of the app did not arrive. Trying again\u2026';
+      setTimeout(function () { location.reload(); }, 1500 * (n + 1));
+      return;
+    }
+    try { sessionStorage.removeItem('beta-boot-retry'); } catch (x) { /* storage blocked */ }
+    fail(server ? 'The server did not answer. Check the network, then try again.' : 'A file of the app did not load. Check the connection, then try again.');
+  };
+  window.addEventListener('error', function (e) { var t = e && e.target; if (t && (t.tagName === 'SCRIPT' || t.tagName === 'LINK')) retry(); }, true);
+  window.addEventListener('unhandledrejection', function (e) { var r = e && e.reason; if (/dynamically imported module|Importing a module script failed|error loading dynamically/i.test(String(r && r.message || r))) retry(); });
   // A visitor who comes for the sample tour (#/tour, the website's "Try it now") waits for the pattern and marker
   // engines: start both downloads now, next to the app script, instead of after start-up.
   if (tour) ['beta_pattern_wasm_bg.wasm', 'beta_marker_wasm_bg.wasm'].forEach(function (f) {
     var l = document.createElement('link'); l.rel = 'preload'; l.as = 'fetch'; l.crossOrigin = 'anonymous'; l.fetchPriority = 'low'; l.href = 'wasm/' + f; document.head.appendChild(l);
   });
-  slow = setTimeout(function () { var s = document.getElementById('boot-step'); if (s && !done) s.textContent = 'Still loading. The first visit on a slow connection takes longer; later visits are faster.'; }, 20000);
+  slow = setTimeout(function () { var s = document.getElementById('boot-step'); if (s && !done) s.textContent = server ? 'Still loading. The server is answering slowly; BETA keeps waiting.' : 'Still loading. The first visit on a slow connection takes longer; later visits are faster.'; }, 20000);
   window.addEventListener('error', function (e) { if (!done && e && /\.js|module|import/i.test(String(e.message || e.filename || ''))) fail('The app could not start.'); });
   // While the app script downloads, the bar creeps towards 55 % (a slow compositor transition: it moves even while the
   // page is busy). The app sets the real steps: starting, then ready.
-  var creep = function () { if (document.getElementById('boot')) { window.__boot(55, tour ? 'Downloading the app and the sample engine (about 2.7 MB, only the first time)…' : 'Downloading the app (about 300 KB)…'); } else requestAnimationFrame(creep); };
+  var creep = function () { if (document.getElementById('boot')) { window.__boot(55, tour ? 'Downloading the app and the sample engine (about 2.7 MB, only the first time)…' : shop ? 'Opening BETA Shop (about 40 KB)…' : 'Downloading the app (about 300 KB)…'); } else requestAnimationFrame(creep); };
   requestAnimationFrame(function () { requestAnimationFrame(creep); });
 })();
 </script></head>

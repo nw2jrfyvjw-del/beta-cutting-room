@@ -1,3 +1,4 @@
+import { engineUrl } from './assets';
 import type { NestProgress, NestWorkerRequest, NestWorkerResponse } from './nest-types';
 
 export interface RawNestSession { step(): string; step_with_progress?(callback: (json: string) => void): string; cancel(): void; free(): void }
@@ -13,7 +14,7 @@ interface ActiveSearch { id: number; cancelled: boolean; round?: number; resume?
 export async function loadNestRuntime(url: string): Promise<NestRuntime> {
   const raw = await import(/* @vite-ignore */ url);
   if (typeof raw.NestSession !== 'function') throw new Error('This WASM build has no browser nester.');
-  const wasm = await raw.default({ module_or_path: new URL('./beta_marker_wasm_bg.wasm', url) });
+  const wasm = await raw.default({ module_or_path: engineUrl('./beta_marker_wasm_bg.wasm', url) });
   return { NestSession: raw.NestSession, memory: wasm.memory };
 }
 

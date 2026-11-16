@@ -699,7 +699,8 @@ mod mixed_tests {
             policy,
             &[],
             &NestOptions {
-                time_limit_s: 0.2,
+                // 0.2 s failed on a loaded laptop (round09 findings); allow headroom.
+                time_limit_s: 1.0,
                 seed: Some(1),
                 ..Default::default()
             },

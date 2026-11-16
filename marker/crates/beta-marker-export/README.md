@@ -189,12 +189,12 @@ gap, width and maximum length checks use the effective cut boundary, including
 the physical block rectangle when present. Margin is in millimetres after
 shrinkage, as specified by the contract.
 
-Shared-contract follow-up requested from the lead: move the public helper
+Shared-contract follow-up requested from the maintainer: move the public helper
 `validate::cut_outline` to a shared geometry/rules location when convenient, and
 use it for block-aware marker length in `compute_metrics` (retain actual outline
-area for efficiency). This branch keeps the helper in the owned validator files
+area for efficiency). The helper stays in the validator files
 and uses it from exports. No model or rules files were changed. After merging,
-re-test nest2's block origin/rotation and fold clipping, match's bundle allocation
+re-test the nesting engine's block origin/rotation and fold clipping, match's bundle allocation
 and phase conventions, plan's garment/ply table adapter, and dxf2's generic import.
 
 ## Version 0.2 verification (19 October 2026)
@@ -234,8 +234,8 @@ images were visually checked. Physical cutters, plotters and sticker stock have
 not been calibrated. Base-font PDF/PLT Unicode replacement and the generic ISO
 profile limits described above remain intentional.
 
-No TypeScript files changed. No other agent branches were merged. `Cargo.lock`
-is excluded from the commit so the lead can regenerate it after integration.
+`Cargo.lock`
+is excluded from the commit so the maintainer can regenerate it after integration.
 
 ## Unified byte export for servers
 

@@ -81,6 +81,10 @@ pub(super) fn nest_controlled(
     tuning: &super::SearchTuning,
     cancel: Option<&std::sync::atomic::AtomicBool>,
 ) -> Result<MarkerResult> {
+    anyhow::ensure!(
+        !crate::control::stop_requested(None),
+        "Search stopped before construction"
+    );
     let started = Instant::now();
     let input_phase = crate::profile::Phase::new("input_and_fixed_checks");
     check_input(input, opts)?;

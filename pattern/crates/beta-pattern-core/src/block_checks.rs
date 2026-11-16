@@ -553,7 +553,9 @@ pub fn spec_sheet(doc: &Document) -> Result<SpecSheet> {
         "Design-only dimensions have no body/ease target and pass is null. An elastic casing is reported extended; relaxed elastic length is not specified.".into(),
         "Blocks require a sewn sample and pattern-master review of balance, closures, collar shaping and fabric behaviour.".into()]})
 }
-#[allow(clippy::too_many_arguments)] fn add( // 0.7.0: tested code kept; group arguments next round.
+#[allow(clippy::too_many_arguments)]
+fn add(
+    // 0.7.0: tested code kept; group arguments next round.
     out: &mut Vec<CheckValue>,
     id: impl Into<String>,
     cat: &str,
@@ -1206,7 +1208,8 @@ fn size_checks(doc: &Document, size: &str, k: BlockKind) -> Result<Vec<CheckValu
                     let expected = e.value(d)?;
                     let mut nearest = f64::INFINITY;
                     for actual in &source.annotations {
-                        #[allow(clippy::collapsible_if)] if let Annotation::Notch {
+                        #[allow(clippy::collapsible_if)]
+                        if let Annotation::Notch {
                             edge: ae,
                             distance: ad,
                             ..

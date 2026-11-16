@@ -287,6 +287,7 @@ fn fixed_seed_repeats_initial_construction() -> Result<()> {
 fn check_placements(job: &Job, placements: &[Placement]) -> Result<()> {
     let metrics = compute_metrics(job, placements);
     let result = MarkerResult {
+        search: None,
         format: RESULT_FORMAT.into(),
         job_name: job.name.clone(),
         width: job.fabric.width,
@@ -391,6 +392,7 @@ fn zero_gap_f32_rounding_must_not_shrink_the_collision_outline() -> Result<()> {
     assert!(cd.covers(&cut));
     let m = compute_metrics(&job, &[a.clone(), b.clone()]);
     let mut result = MarkerResult {
+        search: None,
         format: RESULT_FORMAT.into(),
         job_name: job.name.clone(),
         width: job.fabric.width,
@@ -463,6 +465,7 @@ fn repair_can_separate_coincident_copies_and_cannot_ignore_max_length() -> Resul
     let mut b = a.clone();
     b.copy = 1;
     let mut result = MarkerResult {
+        search: None,
         format: RESULT_FORMAT.into(),
         job_name: job.name.clone(),
         width: job.fabric.width,
@@ -558,4 +561,186 @@ fn each_piece_gets_its_own_tilt_samples() {
     };
     assert!(tilted.len() > exact.len());
     assert!(tilted.contains(&3.0) && tilted.contains(&357.0));
+}
+
+#[cfg(not(target_arch = "wasm32"))]
+#[test]
+fn worker_panic_retains_only_a_complete_independently_checked_marker() -> Result<()> {
+    let mut job = small_job();
+    job.order = None;
+    job.pieces[0].quantity = 1;
+    job.pieces[0].mirror_quantity = 0;
+    job.pieces[0].grain = Some([[10., 20.], [90., 20.]]);
+    let placements = vec![Placement {
+        piece_id: job.pieces[0].id.clone(),
+        translate: [20., 20.],
+        ..Default::default()
+    }];
+    let metrics = beta_marker_core::compute_metrics(&job, &placements);
+    let result = MarkerResult {
+        search: None,
+        format: RESULT_FORMAT.into(),
+        job_name: job.name.clone(),
+        width: job.fabric.width,
+        length: metrics.length,
+        piece_area: metrics.piece_area,
+        efficiency: metrics.efficiency,
+        useful_piece_area: metrics.useful_piece_area,
+        useful_yield: metrics.useful_yield,
+        surplus_copies: metrics.surplus_copies,
+        engine: "test incumbent".into(),
+        seed: None,
+        runtime_s: 0.,
+        placements,
+        warnings: vec![],
+    };
+    let checked = beta_marker_core::validate(&job, &result);
+    assert!(checked.ok, "{:?}", checked.errors);
+    let mapping = demands(&job);
+    for mode in ["checked", "pending", "missing", "invalid"] {
+        let mut callback = |_| {};
+        let mut listener = ProgressListener {
+            job: &job,
+            mapping: &mapping,
+            shift: 0.,
+            started: Instant::now(),
+            best: result.length,
+            candidate: None,
+            callback: &mut callback,
+            checked_s: 0.,
+            pending: None,
+        };
+        match mode {
+            "checked" => listener.candidate = Some(result.clone()),
+            "pending" => listener.pending = Some(result.clone()),
+            "invalid" => {
+                let mut invalid = result.clone();
+                invalid.placements.clear();
+                listener.candidate = Some(invalid);
+            }
+            _ => {}
+        }
+        let outcome: Result<OptimizerOutcome<()>> = guarded_optimizer(&mut listener, |_| {
+            panic!("injected upstream worker failure")
+        });
+        if matches!(mode, "checked" | "pending") {
+            let OptimizerOutcome::Checked(kept) = outcome? else {
+                panic!("expected checked fallback")
+            };
+            assert!(beta_marker_core::validate(&job, &kept).ok);
+            assert_eq!(kept.placements, result.placements);
+            assert!(kept.warnings.iter().any(|w| w.contains("checked marker")));
+        } else {
+            assert!(
+                outcome.is_err(),
+                "{mode}: must not fabricate a marker after a panic"
+            );
+        }
+    }
+    Ok(())
+}
+
+// A fault in an unmodified optimizer must not discard checked progress or let
+// an unchecked partial layout reach a caller.
+fn optimizer_fault_fixture() -> Result<(Job, MarkerResult)> {
+    let mut job = small_job();
+    job.order = None;
+    job.pieces[0].quantity = 1;
+    job.pieces[0].mirror_quantity = 0;
+    let result = nest(
+        &job,
+        &NestOptions {
+            time_limit_s: 1.0,
+            seed: Some(42),
+            workers: Some(1),
+            ..Default::default()
+        },
+    )?;
+    assert!(beta_marker_core::validate(&job, &result).ok);
+    Ok((job, result))
+}
+
+fn fault_listener<'a>(
+    job: &'a Job,
+    pending: Option<MarkerResult>,
+    callback: &'a mut dyn FnMut(NestProgress),
+) -> ProgressListener<'a> {
+    ProgressListener {
+        job,
+        mapping: &[],
+        shift: 0.0,
+        started: Instant::now(),
+        best: f64::INFINITY,
+        candidate: None,
+        callback,
+        checked_s: 0.0,
+        pending,
+    }
+}
+
+#[test]
+fn optimizer_fault_keeps_only_independently_checked_progress() -> Result<()> {
+    let (job, saved) = optimizer_fault_fixture()?;
+    for already_checked in [false, true] {
+        let mut published = 0;
+        {
+            let mut callback = |_| published += 1;
+            let pending = (!already_checked).then(|| saved.clone());
+            let mut listener = fault_listener(&job, pending, &mut callback);
+            if already_checked {
+                listener.candidate = Some(saved.clone());
+            }
+            let outcome: OptimizerOutcome<()> =
+                guarded_optimizer(&mut listener, |_| panic!("injected optimizer fault"))?;
+            let OptimizerOutcome::Checked(result) = outcome else {
+                anyhow::bail!("No checked marker retained");
+            };
+            assert!(beta_marker_core::validate(&job, &result).ok);
+            assert_eq!(result.placements, saved.placements);
+            assert_eq!(result.warnings.len(), saved.warnings.len() + 1);
+            assert!(
+                result
+                    .warnings
+                    .iter()
+                    .any(|w| w.contains("stopped unexpectedly"))
+            );
+        }
+        assert_eq!(published, usize::from(!already_checked));
+    }
+    Ok(())
+}
+
+#[test]
+fn optimizer_fault_refuses_unchecked_partial_progress() -> Result<()> {
+    let (job, mut invalid) = optimizer_fault_fixture()?;
+    invalid.placements.clear();
+    let mut callback = |_| {};
+    let mut listener = fault_listener(&job, Some(invalid), &mut callback);
+    let outcome: Result<OptimizerOutcome<()>> =
+        guarded_optimizer(&mut listener, |_| panic!("injected optimizer fault"));
+    assert!(outcome.is_err());
+    assert!(
+        outcome
+            .err()
+            .unwrap()
+            .to_string()
+            .contains("checked marker")
+    );
+    Ok(())
+}
+
+#[test]
+fn optimizer_input_error_is_not_hidden_by_a_previous_marker() -> Result<()> {
+    let (job, saved) = optimizer_fault_fixture()?;
+    let mut callback = |_| {};
+    let mut listener = fault_listener(&job, Some(saved), &mut callback);
+    let outcome: Result<OptimizerOutcome<()>> =
+        guarded_optimizer(&mut listener, |_| anyhow::bail!("Invalid search options"));
+    assert_eq!(
+        outcome
+            .expect_err("Input errors must be preserved")
+            .to_string(),
+        "Invalid search options"
+    );
+    Ok(())
 }

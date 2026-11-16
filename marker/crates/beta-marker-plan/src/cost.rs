@@ -207,10 +207,14 @@ pub fn price_plan(
         .iter()
         .map(|l| l.marker_length_mm * f64::from(l.passes) / 1000.0)
         .sum();
+    // End allowances, and on striped fabric the alignment to whole repeats (C16-03).
     let ends: f64 = plan
         .lays
         .iter()
-        .map(|l| 2.0 * plan.options.end_allowance_mm * f64::from(l.passes) / 1000.0)
+        .map(|l| {
+            (plan.options.pass_mm(l.marker_length_mm) - l.marker_length_mm) * f64::from(l.passes)
+                / 1000.0
+        })
         .sum();
     ensure!(
         (plan.total_fabric_m - net - ends).abs() <= 1e-6 * (1.0 + net + ends),
@@ -592,4 +596,39 @@ pub fn compare_with_engine(
         chosen,
         reason,
     })
+}
+
+/// Marker-area-weighted efficiency across all lays, excluding end allowances.
+/// Physical plies weight each marker; one job uses one consistent fabric layout.
+pub fn marker_efficiency(job: &beta_marker_core::Job, plan: &CutPlan) -> Result<Option<f64>> {
+    let mut occupied = 0.;
+    let mut area = 0.;
+    for lay in &plan.lays {
+        let mut job = job.clone();
+        job.order = Some(beta_marker_core::Order {
+            sizes: lay.ratio.clone(),
+        });
+        let result = lay
+            .result
+            .as_ref()
+            .ok_or_else(|| anyhow::anyhow!("Costing needs every marker result."))?;
+        ensure!(
+            beta_marker_core::validate(&job, result).ok,
+            "Costing marker failed validation."
+        );
+        let effective = beta_marker_core::rules::effective_job(&job);
+        let m = beta_marker_core::compute_metrics(&effective, &result.placements);
+        occupied += m.piece_area * lay.plies as f64;
+        area += effective.fabric.width * m.length * lay.plies as f64;
+    }
+    ensure!(
+        occupied.is_finite() && area.is_finite(),
+        "Costing marker area overflow."
+    );
+    Ok((area > 0.).then(|| occupied / area))
+}
+/// Shared wording for PDF, Excel and CSV report notes.
+pub fn marker_efficiency_note(efficiency: Option<f64>) -> String {
+    efficiency.map(|v|format!("Marker efficiency: {:.6}% (weighted by net marker area across lays; end allowance excluded).",v*100.))
+        .unwrap_or_else(||"Marker efficiency: unavailable (no net marker area).".into())
 }

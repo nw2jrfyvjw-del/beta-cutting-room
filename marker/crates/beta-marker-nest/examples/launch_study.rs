@@ -580,8 +580,13 @@ fn main() -> Result<()> {
     let args: Vec<_> = std::env::args().skip(1).collect();
     match args.first().map(String::as_str) {
         Some("fold-matrix") if args.len() == 8 => fold_study::matrix(
-            Path::new(&args[1]), Path::new(&args[2]), Path::new(&args[3]),
-            Path::new(&args[4]), Path::new(&args[5]), args[6].parse()?, args[7].parse()?,
+            Path::new(&args[1]),
+            Path::new(&args[2]),
+            Path::new(&args[3]),
+            Path::new(&args[4]),
+            Path::new(&args[5]),
+            args[6].parse()?,
+            args[7].parse()?,
         ),
         Some("fold-summary") if args.len() == 3 => {
             fold_study::summarize(Path::new(&args[1]), Path::new(&args[2]))

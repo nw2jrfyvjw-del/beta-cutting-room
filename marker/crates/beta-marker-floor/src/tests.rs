@@ -265,7 +265,33 @@ fn shrinkage_and_defects_block_release() {
         serde_json::from_value(fixture()["register"]["rolls"][0]["defects"].clone())
             .expect("defect");
     s.register.rolls[0].defects[0].along_m = 0.01;
-    assert!(s.prepare(prepare()).is_err());
+    // fix13a (C13-04): the flaw is cut out at spreading (the pass skips it) and the lost cloth
+    // is planned; it no longer blocks the release. Too little cloth after the skip is named.
+    let flawed = s.prepare(prepare());
+    match &flawed {
+        Ok(()) => {
+            let spread = &s.lays[0].spread;
+            assert!(!spread.lays[0].skips.is_empty(), "the flaw is skipped");
+            assert!(spread.defect_skip_waste_m > 0.0);
+        }
+        Err(e) => assert!(
+            e.to_string()
+                .contains("after cutting out the recorded flaws"),
+            "{e}"
+        ),
+    }
+    // Accepted in the cloth: spread over it, nothing skipped.
+    let mut s = state();
+    s.register.rolls[0].defects =
+        serde_json::from_value(fixture()["register"]["rolls"][0]["defects"].clone())
+            .expect("defect");
+    s.register.rolls[0].defects[0].along_m = 0.01;
+    for d in &mut s.register.rolls[0].defects {
+        d.action = beta_marker_roll::DefectAction::Ignore;
+    }
+    s.prepare(prepare())
+        .expect("accepted flaws are spread over");
+    assert!(s.lays[0].spread.lays[0].skips.is_empty());
 }
 #[test]
 fn splice_zone_cannot_cross_a_piece() {
@@ -507,8 +533,63 @@ fn json_api_complete_import_to_sewing_and_exports() {
     ] {
         let v = call(&mut s, "export", json!({"kind":kind,"lay":"LAY-01"}));
         assert!(!v["download"]["bytes"].as_array().expect("bytes").is_empty());
+        // C14-69: release files name the lay and the order; CSVs for people start with a BOM.
+        let name = v["download"]["name"].as_str().expect("name");
+        if !["wip", "consumption", "backup"].contains(&kind) {
+            assert!(name.starts_with("LAY-01-"), "{name}");
+            assert!(name.contains(&s.lays[0].order), "{name}");
+        }
+        let bytes: Vec<u8> = serde_json::from_value(v["download"]["bytes"].clone()).expect("bytes");
+        assert_eq!(
+            bytes.starts_with(&[0xEF, 0xBB, 0xBF]),
+            ["sticker_order", "consumption"].contains(&kind),
+            "{kind}"
+        );
+        assert!(
+            v["data"]["text_needed"]
+                .as_array()
+                .expect("list")
+                .is_empty()
+        );
     }
     assert_eq!(s.issues.len(), 1);
+}
+#[test]
+fn c14_29_floor_tickets_report_and_draw_names_in_other_scripts() {
+    let mut s = state();
+    let mut p = prepare();
+    p.colour = "नीला".into();
+    s.prepare(p).expect("prepare");
+    let export = |s: &FloorState, kind: &str, pictures: Value| -> Value {
+        let raw = crate::dispatch(
+            &json!({"op":"export","state":s,"data":{"kind":kind,"lay":"LAY-01","text_images":pictures}})
+                .to_string(),
+        )
+        .expect("export");
+        serde_json::from_str(&raw).expect("reply")
+    };
+    let first = export(&s, "tickets", Value::Null);
+    let needed: Vec<String> =
+        serde_json::from_value(first["data"]["text_needed"].clone()).expect("needed");
+    assert_eq!(needed, vec!["नीला".to_string()]);
+    let pictures = json!([{"text":"नीला","width":8,"height":2,"ascent":1.5,"em":2.0,"advance":8.0,"bits":"/wA="}]);
+    for kind in ["tickets", "stickers"] {
+        let second = export(&s, kind, pictures.clone());
+        assert!(
+            second["data"]["text_needed"]
+                .as_array()
+                .expect("list")
+                .is_empty()
+        );
+        let bytes: Vec<u8> =
+            serde_json::from_value(second["download"]["bytes"].clone()).expect("bytes");
+        assert_eq!(
+            String::from_utf8_lossy(&bytes)
+                .matches("/ImageMask true")
+                .count(),
+            1
+        );
+    }
 }
 
 #[test]
@@ -611,4 +692,340 @@ fn negative_variance_remains_numeric_while_identifier_formulas_are_escaped() {
     let row = reader.records().next().expect("row").expect("record");
     assert_eq!(&row[1], "'=PO1");
     assert!((row[8].parse::<f64>().expect("numeric variance") + 0.012).abs() < 1e-8);
+}
+#[test]
+fn c14_79_lay_sheet_groups_identical_passes_and_hides_empty_tables() {
+    let mut s = state();
+    s.prepare(prepare()).expect("prepare");
+    let l = &s.lays[0];
+    let passes = l.spread.lays[0].allocated_plies;
+    let html = String::from_utf8(sheets::lay_html(l).expect("html")).expect("utf8");
+    // fix16a: count the execution table only (the sheet now starts with a table of facts).
+    let sequence = html
+        .split("<h2>Execution sequence</h2>")
+        .nth(1)
+        .and_then(|t| t.split("</table>").next())
+        .expect("execution table");
+    let body_rows = sequence.matches("<tr>").count();
+    // Header row + grouped pass rows: far fewer rows than passes.
+    assert!(passes > 1);
+    assert!(html.contains("1\u{2013}"), "no pass range");
+    assert!(
+        body_rows < passes as usize + 3,
+        "{body_rows} rows for {passes} passes"
+    );
+    if l.spread.lays[0].splices.is_empty() {
+        assert!(!html.contains("<h2>Splices</h2>"));
+    }
+    assert!(!html.contains("landscape"));
+}
+#[test]
+fn c14_35_export_file_returns_the_bytes_without_the_state() {
+    let mut s = state();
+    s.prepare(prepare()).expect("prepare");
+    let input =
+        json!({"op":"export","state":s,"data":{"kind":"stickers","lay":"LAY-01"}}).to_string();
+    let (file, needed) = crate::export_file(&input).expect("export");
+    assert!(file.bytes.starts_with(b"%PDF-1.4"));
+    assert!(file.name.ends_with("piece-stickers.pdf"));
+    assert!(needed.is_empty());
+    // The same file as the JSON request gives.
+    let reply: Value =
+        serde_json::from_str(&crate::dispatch(&input).expect("dispatch")).expect("json");
+    let bytes: Vec<u8> = serde_json::from_value(reply["download"]["bytes"].clone()).expect("bytes");
+    assert_eq!(bytes, file.bytes);
+    // Other operations do not return a file here.
+    let bad = json!({"op":"dashboard","state":s,"data":{"date":"2026-10-19"}}).to_string();
+    assert!(crate::export_file(&bad).is_err());
+}
+#[test]
+fn c14_66_tickets_print_the_style_name_and_keep_the_scan_identity() {
+    let mut s = state();
+    s.prepare(prepare()).expect("prepare");
+    let style = s.lays[0].bundles[0].style.clone();
+    let raw = crate::dispatch(
+        &json!({"op":"export","state":s,"data":{"kind":"tickets","lay":"LAY-01","style_label":"TS-101 Crew neck tee"}}).to_string(),
+    )
+    .expect("export");
+    let v: Value = serde_json::from_str(&raw).expect("reply");
+    let bytes: Vec<u8> = serde_json::from_value(v["download"]["bytes"].clone()).expect("bytes");
+    let mut text = String::new();
+    let mut at = 0;
+    while let Some(p) = bytes[at..].windows(10).position(|w| w == b">>\nstream\n") {
+        let start = at + p + 10;
+        let head = String::from_utf8_lossy(&bytes[at..start]).into_owned();
+        let len: usize = head
+            .rsplit("/Length ")
+            .next()
+            .unwrap()
+            .split_whitespace()
+            .next()
+            .unwrap()
+            .parse()
+            .unwrap();
+        if head.contains("/FlateDecode") {
+            let mut page = Vec::new();
+            std::io::Read::read_to_end(
+                &mut flate2::read::ZlibDecoder::new(&bytes[start..start + len]),
+                &mut page,
+            )
+            .unwrap();
+            text.push_str(&String::from_utf8_lossy(&page));
+        }
+        at = start + len;
+    }
+    assert!(
+        text.contains("(Style: TS-101 Crew neck tee) Tj"),
+        "style name not printed"
+    );
+    // The scan payload keeps the bundle's own style, so issue-to-sewing scans still match.
+    let qr = ScanPayload::bundle(&s.lays[0].bundles[0]).expect("payload");
+    assert_eq!(qr.s, style);
+}
+#[test]
+fn c14_64_mapping_errors_name_fields_in_words() {
+    assert_eq!(
+        crate::intake::field_words("external_id"),
+        "the order line ID"
+    );
+    assert_eq!(
+        crate::intake::field_words("usable_width_mm"),
+        "the usable width (mm)"
+    );
+    assert_eq!(crate::intake::field_words("colour"), "the colour");
+}
+
+/// fix16a (C16-08): enough cloth in two shade groups, but not in one: the refusal names the rule
+/// (one shade group per lay), what each shade holds, and the way out; not "too short".
+#[test]
+fn c16_08_two_shades_are_refused_by_the_shade_rule_in_words() {
+    let mut s = state();
+    let p = prepare();
+    let pass_m = (p.marker.length + 2.0 * p.end_allowance_mm) / 1000.0;
+    let base = s.register.rolls[0].clone();
+    s.register.rolls.clear();
+    for (id, shade) in [("VL-A1", "A"), ("VL-B1", "B"), ("VL-A2", "A")] {
+        let mut r = base.clone();
+        r.id = id.into();
+        r.shade_group = shade.into();
+        r.dye_lot = format!("D-{shade}");
+        r.measured_length_m = pass_m * 10.0 + 0.001;
+        r.ticket_length_m = r.measured_length_m;
+        s.register.rolls.push(r);
+    }
+    let mut p = prepare();
+    p.plies = 30;
+    p.roll_ids = vec!["VL-A1".into(), "VL-B1".into(), "VL-A2".into()];
+    let e = s.prepare(p.clone()).unwrap_err().to_string();
+    assert!(
+        e.starts_with("Not prepared: one lay takes one shade group"),
+        "{e}"
+    );
+    assert!(
+        e.contains("shade A") && e.contains("cloth for 20 passes"),
+        "{e}"
+    );
+    assert!(
+        e.contains("shade B") && e.contains("cloth for 10 passes"),
+        "{e}"
+    );
+    assert!(e.contains("Shorten LAY-01 to 20 passes"), "{e}");
+    assert!(!e.contains("too short"), "{e}");
+    // 20 passes from shade A alone: prepared.
+    p.plies = 20;
+    p.roll_ids = vec!["VL-A1".into(), "VL-A2".into()];
+    s.prepare(p.clone())
+        .expect("one shade group fills 20 passes");
+    // Really too little cloth: says how much the rolls hold.
+    let mut t = state();
+    t.register.rolls[0].measured_length_m = pass_m * 3.0 + 0.001;
+    let mut q = prepare();
+    q.plies = 10;
+    let e = t.prepare(q).unwrap_err().to_string();
+    assert!(
+        e.contains("hold cloth for 3 passes") && e.contains("needs 10 passes"),
+        "{e}"
+    );
+}
+
+/// fix16a (C16-03): a striped lay: every pass is a whole number of stripe repeats (the roll
+/// positions keep each ply on the stripe), and the lay sheet and spreader files say where the
+/// stripe lies and that every ply goes on the stripe.
+#[test]
+fn c16_03_striped_lay_keeps_every_pass_on_the_stripe() {
+    let mut s = state();
+    let mut p = prepare();
+    p.job.fabric.repeat = Some(beta_marker_core::Repeat {
+        period_x: Some(25.0),
+        offset_x: 3.0,
+        tolerance_mm: 0.2,
+        ..Default::default()
+    });
+    s.register.rolls[0].measured_length_m = 5.0;
+    s.register.rolls[0].ticket_length_m = 5.0;
+    s.prepare(p).expect("striped lay");
+    s.validate().expect("the rounded pass length is valid");
+    let l = &s.lays[0];
+    let pass_mm = l.spread.lays[0].lay.marker_length_m * 1000.0;
+    assert!(
+        (pass_mm / 25.0 - (pass_mm / 25.0).round()).abs() < 1e-6,
+        "{pass_mm}"
+    );
+    let m = sheets::machine(l).expect("machine");
+    let step = (m.rows[1].roll_start_m - m.rows[0].roll_start_m) * 1000.0;
+    assert!((step / 25.0 - (step / 25.0).round()).abs() < 1e-6, "{step}");
+    let f = m.fabric.as_ref().expect("fabric facts");
+    assert_eq!(f.stripe_repeat_mm, Some(25.0));
+    assert_eq!(f.first_stripe_from_table_head_mm, Some(13.0));
+    let html = String::from_utf8(sheets::lay_html(l).expect("html")).expect("utf8");
+    assert!(
+        html.contains("Stripes: lay every ply on the stripe"),
+        "{html}"
+    );
+    assert!(html.contains("Repeat along the table: 25.0 mm"), "{html}");
+    assert!(
+        html.contains("Put a stripe 13.0 mm from the table head"),
+        "{html}"
+    );
+    assert!(html.contains("to the next stripe"), "{html}");
+    let csv = String::from_utf8(sheets::machine_csv(l).expect("csv")).expect("utf8");
+    let mut lines = csv.lines();
+    let head = lines.next().unwrap();
+    assert!(
+        head.ends_with("stripe_repeat_mm,stripe_from_table_head_mm,nap"),
+        "{head}"
+    );
+    assert!(lines.next().unwrap().ends_with(",25.0,13.0,none"), "{csv}");
+}
+
+/// fix16a (C16-03): one-way fabric reaches the table: the sheet and spreader file say every ply
+/// runs the same way.
+#[test]
+fn c16_03_one_way_nap_is_on_the_lay_sheet() {
+    let mut s = state();
+    s.prepare(prepare()).expect("lay");
+    let mut l = s.lays[0].clone();
+    l.job.fabric.nap = beta_marker_core::Nap::OneWay;
+    let html = String::from_utf8(sheets::lay_html(&l).expect("html")).expect("utf8");
+    assert!(html.contains("Nap: every ply the same way"), "{html}");
+    assert!(html.contains("Never turn a roll round"), "{html}");
+    let csv = String::from_utf8(sheets::machine_csv(&l).expect("csv")).expect("utf8");
+    assert!(csv.lines().nth(1).unwrap().ends_with(",one_way"), "{csv}");
+    // Plain fabric: no stripe or nap block.
+    let plain = String::from_utf8(sheets::lay_html(&s.lays[0]).expect("html")).expect("utf8");
+    assert!(!plain.contains("Nap: every ply") && !plain.contains("on the stripe"));
+}
+
+/// fix16a (C16-04): the lay sheet names the style, the marker and its version, the fabric, the
+/// size ratio and garments per size; no duplicate columns, no machine note, real page names.
+#[test]
+fn c16_04_lay_sheet_names_style_marker_and_sizes() {
+    let mut s = state();
+    s.prepare(prepare()).expect("lay");
+    let l = &s.lays[0];
+    let ctx = sheets::SheetContext {
+        style: "Stripe Oxford shirt SH-501".into(),
+        marker: "poplin-S1-M2-150cm".into(),
+        marker_version: Some(3),
+        fabric: "Yarn-dyed poplin".into(),
+    };
+    let html = String::from_utf8(sheets::lay_html_with(l, &ctx).expect("html")).expect("utf8");
+    for want in [
+        "Stripe Oxford shirt SH-501",
+        "poplin-S1-M2-150cm version 3",
+        "Yarn-dyed poplin · Blue",
+        "Size ratio per pass",
+        "Garments",
+        "Cutting floor › Cut tracking",
+    ] {
+        assert!(html.contains(want), "missing {want}: {html}");
+    }
+    for gone in [
+        "Contributing plies",
+        "Whole plies",
+        "Floor → Tracking",
+        "Generic exchange only",
+        "<th scope=\"col\">Seq</th>",
+        "Table start m",
+    ] {
+        assert!(!html.contains(gone), "still has {gone}");
+    }
+}
+
+/// fix16a (C16-06): on a folded or tube lay a pass is two plies: the sheet, tickets, stickers and
+/// sticker CSV say passes and plies apart.
+#[test]
+fn c16_06_folded_lay_prints_passes_and_plies() {
+    let mut s = state();
+    s.prepare(prepare()).expect("lay");
+    let mut l = s.lays[0].clone();
+    l.job.fabric.layout = beta_marker_core::Layout::Folded;
+    assert_eq!(sheets::layers(&l), 2);
+    let html = String::from_utf8(sheets::lay_html(&l).expect("html")).expect("utf8");
+    assert!(html.contains("2 passes = 4 plies"), "{html}");
+    assert!(
+        html.contains("Actual passes: ______ (plies: ______)"),
+        "{html}"
+    );
+    assert!(html.contains("<th scope=\"col\">Plies</th>"), "{html}");
+    let csv = String::from_utf8(sheets::stickers_csv(&l).expect("csv")).expect("utf8");
+    assert!(
+        csv.lines()
+            .next()
+            .unwrap()
+            .contains(",bundle,pass,plies,size,"),
+        "{csv}"
+    );
+    let rows: Vec<_> = csv
+        .lines()
+        .map(|r| r.split(',').collect::<Vec<_>>())
+        .collect();
+    let key = rows[0].iter().position(|x| *x == "garment").unwrap();
+    let operator = rows[0]
+        .iter()
+        .position(|x| *x == "operator_garment_1_based")
+        .unwrap();
+    for row in rows.iter().skip(1) {
+        assert_eq!(
+            row[operator].parse::<u32>().unwrap(),
+            row[key].parse::<u32>().unwrap() + 1
+        );
+    }
+    assert!(csv.lines().nth(1).unwrap().contains(",1,1-2,"), "{csv}");
+    assert_eq!(
+        crate::tickets::ply_range(21, 25, 2),
+        "Passes: 21-25 (plies 41-50)"
+    );
+    assert_eq!(crate::tickets::ply_range(1, 20, 1), "Plies: 1-20");
+    let pdf =
+        crate::tickets::ticket_pdf_layered(&l.bundles, crate::tickets::TicketPaper::A4, None, 2)
+            .expect("tickets");
+    // The page streams are compressed: read each one.
+    let mut text = String::new();
+    let mut at = 0;
+    while let Some(i) = pdf[at..].windows(7).position(|w| w == b"stream\n") {
+        let start = at + i + 7;
+        let end = start
+            + pdf[start..]
+                .windows(9)
+                .position(|w| w == b"endstream")
+                .expect("endstream");
+        let mut page = String::new();
+        if std::io::Read::read_to_string(
+            &mut flate2::read::ZlibDecoder::new(&pdf[start..end]),
+            &mut page,
+        )
+        .is_ok()
+        {
+            text.push_str(&page);
+        }
+        at = end + 9;
+    }
+    assert!(text.contains("Passes: 1-2"), "no pass range on the ticket");
+    // An open lay keeps its words.
+    let open = String::from_utf8(sheets::stickers_csv(&s.lays[0]).expect("csv")).expect("utf8");
+    assert!(
+        open.lines().next().unwrap().contains(",bundle,ply,size,"),
+        "{open}"
+    );
 }

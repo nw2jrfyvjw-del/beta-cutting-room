@@ -3,6 +3,31 @@ import { bindStyleCore, type StyleOperation, type StyleEditOperation, type Style
 import type { PatternDocument } from '../src/pattern';
 import type { Job, MarkerResult } from '../src/types';
 
+describe('int15 (C15-16): spec sheet names in other scripts', () => {
+  const document = { format: 'beta-pattern.doc/v1', name: 'कुर्ता 長袖 قميص K-77', sizes: ['M'], base_size: 'M',
+    measurements: {}, variables: {}, drawing: {}, pieces: [] } satisfies PatternDocument;
+  it('a sheet that reports names without pictures is made again with pictures of those names', () => {
+    const requests: Array<Record<string, unknown>> = [];
+    const core = bindStyleCore({ style_command(raw) {
+      const r = JSON.parse(raw) as Record<string, unknown>; requests.push(r);
+      const drawn = Array.isArray(r.text_images) && r.text_images.length > 0;
+      return JSON.stringify({ filename: 'spec.pdf', mime: 'application/pdf', bytes: [37], text_needed: drawn ? [] : ['कुर्ता', '長袖', 'قميص'] });
+    } });
+    const file = core.export_spec_sheet(document, 'pdf');
+    expect(requests[0]).toEqual({ action: 'export_spec_sheet', document, format: 'pdf' });
+    // Node has no canvas: no pictures can be drawn, so the second run reports the same names (they print as code
+    // points, and the screen says so). In a browser the second request carries `text_images`.
+    expect(requests).toHaveLength(2);
+    expect(file.text_needed).toEqual(['कुर्ता', '長袖', 'قميص']);
+  });
+  it('a Latin sheet is made once', () => {
+    let calls = 0;
+    const core = bindStyleCore({ style_command() { calls++; return JSON.stringify({ filename: 'spec.csv', mime: 'text/csv', bytes: [65], text_needed: [] }); } });
+    expect(core.export_spec_sheet({ ...document, name: 'Kurta' }, 'csv').bytes).toEqual([65]);
+    expect(calls).toBe(1);
+  });
+});
+
 describe('style loader wire contract', () => {
   const document = { format: 'beta-pattern.doc/v1', name: 'Test', sizes: ['M'], base_size: 'M',
     measurements: {}, variables: {}, drawing: {}, pieces: [] } satisfies PatternDocument;

@@ -14,6 +14,9 @@ export interface LaySetup {
   /** Flat spread width in mm (folded: the folded width). */
   widthMm: number; widthUnit: LengthUnit;
   plies: number; endAllowanceMm: number;
+  /** fix15a (C14-08): the fabric's tested shrinkage in percent; the engine enlarges the pieces by it, so the floor
+   * accepts rolls with that shrinkage. Older saved sessions have none (0 %). */
+  shrinkage?: { lengthPct: number; widthPct: number };
   /** Garments of each size in one marker. */
   ratio: Record<string, number>;
   /** Garments ordered per size (for the cut plan). */
@@ -42,6 +45,8 @@ export interface Session {
   info: StyleInfo; unit: LengthUnit;
   doc: PatternDocument | null; start: { kind: 'block'; block: BlockKind } | { kind: 'blank' } | { kind: 'open' } | null;
   lay: LaySetup; gaps: GapSetup; repeat: RepeatSetup; marker: MarkerState;
+  /** The style record in the job database (fix12, C12-01); set when the style is first saved there. */
+  jobStyleId?: string;
 }
 
 export function initialSession(): Session {
@@ -64,7 +69,7 @@ export function blocker(s: Session, step: Step): Blocker | null {
   if (at >= 1) { if (!s.info.name.trim()) return 'no_name'; if (!s.doc) return 'no_start'; }
   if (at >= 2 && !(s.doc?.pieces.length)) return 'no_piece';
   if (at >= 6) { const lay = layProblem(s.lay); if (lay) return lay; if (repeatProblem(s.repeat)) return 'repeat'; }
-  if (at >= 7 && (s.marker.status !== 'done' || !s.marker.result)) return 'no_marker';
+  if (at >= 7 && (s.marker.status !== 'done' || !s.marker.job || !s.marker.result || s.marker.stale || s.marker.report?.ok !== true)) return 'no_marker';
   return null;
 }
 export const MAX_PLIES = 500;
@@ -136,6 +141,7 @@ export function jobSettings(s: Session): JobSettings {
   return {
     fabric: {
       width: s.lay.widthMm, layout: s.lay.layout, nap: s.lay.nap, allow_flip: s.lay.allowFlip,
+      shrinkage: { length_pct: s.lay.shrinkage?.lengthPct ?? 0, width_pct: s.lay.shrinkage?.widthPct ?? 0 },
       repeat: r.kind === 'none' ? null : { period_x: useX ? r.periodX : null, period_y: useY ? r.periodY : null, offset_x: useX ? r.offsetX : 0, offset_y: useY ? r.offsetY : 0, tolerance_mm: r.tolerance },
     },
     spacing: { piece_gap: s.gaps.pieceGap, edge_gap: s.gaps.edgeGap },
@@ -147,11 +153,11 @@ export function jobSettings(s: Session): JobSettings {
     ...(s.lay.material ? { material: s.lay.material } : {}),
   };
 }
-/** Spread length per ply (cut extent plus waste at each end) and total fabric for the lay.
+/** Fabric totals from the Rust overlay pass length (including repeats and ends) and total fabric for the lay.
  * One meaning (marker/docs/PLIES.md): a ply is one fabric layer; a pass is one length laid from the roll.
  * Open: one ply per pass. Folded and tube: two plies per pass, so fabric = length per pass x passes. */
-export function layFabric(markerLengthMm: number, lay: Pick<LaySetup, 'endAllowanceMm' | 'plies' | 'layout'>): { perPlyMm: number; totalMm: number; passes: number } {
-  const perPlyMm = markerLengthMm + 2 * lay.endAllowanceMm;
+export function layFabric(passLengthMm: number, lay: Pick<LaySetup, 'endAllowanceMm' | 'plies' | 'layout'>): { perPlyMm: number; totalMm: number; passes: number } {
+  const perPlyMm = passLengthMm;
   const passes = lay.layout === 'open' ? lay.plies : Math.ceil(lay.plies / 2);
   return { perPlyMm, totalMm: perPlyMm * passes, passes };
 }
@@ -162,7 +168,8 @@ export function cutPlanHandoff(lay: Pick<LaySetup, 'plies' | 'endAllowanceMm' | 
 }
 
 const KEY = 'beta-style-v1';
-/** Keep the session on this computer between visits (browser storage). Markers are not stored. */
+/** Keep the session on this computer between visits (browser storage). The marker is kept apart, in IndexedDB
+ * (style/ui.ts), because it is large; the session always restores as "no marker" and the screen puts it back. */
 export function save(s: Session, storage: Pick<Storage, 'setItem'> | undefined = globalThis.localStorage): boolean {
   try { storage?.setItem(KEY, JSON.stringify({ ...s, marker: { status: 'idle', stale: false } })); return true; } catch { return false; }
 }

@@ -151,7 +151,7 @@ width ratio, convexity (outline area / convex-hull area), and rotation freedom.
 `fit` uses a six-coefficient ridge regression (five features plus intercept).
 Features are scaled as documented in the Rust type. Prediction is clamped to
 20-95%. `EfficiencyModel::default` is an explicitly uncalibrated heuristic;
-load `calibration/model.json` for this branch's experimental fitted model. Keep
+load `calibration/model.json` for the experimental fitted model. Keep
 its provenance and held-out error with it. Refit on representative factory jobs
 before using it for a commercial quotation.
 
@@ -170,10 +170,10 @@ summary for real measured results and limitations. The calibration example holds
 out whole source patterns/tasks across both widths and ratios, avoiding leakage
 from the same geometry into training and evaluation.
 
-## Examples and proposed CLI (lead wiring)
+## Examples and proposed CLI (to be wired)
 
 Run cargo commands from the marker workspace, with `CARGO_BUILD_JOBS=2` and a
-worktree-specific `CARGO_TARGET_DIR`. Set `BETA_DATA_DIR` to enable the optional
+separate `CARGO_TARGET_DIR`. Set `BETA_DATA_DIR` to enable the optional
 Lectra sample reader. Keep generated labels out of git.
 
 ```sh
@@ -194,7 +194,7 @@ beta-marker consumption job.json --width 1500 --garments 4 --model model.json
 beta-marker consumption job.json --width 1500 --garments 4 --accurate --time 5 --workers 2
 ```
 
-The lead should design atomic ledger persistence around the re-cut command.
+The maintainer should design atomic ledger persistence around the re-cut command.
 No core contract change is required. Future adapters need an inventory shade id,
 physical layers, actual fabric withdrawals/returns, and actual piece counts/area.
 

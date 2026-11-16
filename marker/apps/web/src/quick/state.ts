@@ -1,5 +1,5 @@
-import type { Job, Layout, MarkerResult, Pt, TapeReport } from '@beta/marker-wasm';
-import type { QuickPiece, QuickScan, QuickSession, QuickWarning } from '@beta/marker-wasm';
+import type { Job, Layout, MarkerResult, Pt } from '@beta/marker-wasm';
+import type { QuickGate, QuickGeometryStatus, QuickPiece, QuickScan, QuickSession, QuickSheet, QuickWarning } from '@beta/marker-wasm';
 import { longAxis, turnLine } from './geometry';
 import { widthProblem, type WidthUnit } from './units';
 
@@ -21,7 +21,12 @@ export interface QuickState {
   setName: string;
   material: string;
   fabricProfiles: Record<string, PaperFabric>;
-  tapeChecks: Record<string, { outline: string; report: TapeReport }>;
+  /** Paper reference for new photos (A4, A3, Letter or the printed BETA sheet). */
+  sheet: QuickSheet;
+  /** Agreed tape-check tolerance in mm, the same for every check. */
+  tolerance: number;
+  /** Rust gate result and the exact inputs it was computed for. */
+  gate: { key: string; result: QuickGate } | null;
   /** Practice is explicit and must survive saving a sample set. */
   practice: boolean;
   step: Step; reference: Reference;
@@ -42,7 +47,7 @@ export const defaultFabric = (): PaperFabric => ({ widthMm: 44 * 25.4, unit: 'in
 export const SIZE_PRESETS = ['FREE', 'S', 'M', 'L', 'XL', 'XXL'];
 export function initialState(): QuickState {
   return {
-    setName: '', material: 'main', fabricProfiles: {}, tapeChecks: {}, practice: false,
+    setName: '', material: 'main', fabricProfiles: {}, sheet: 'a4', tolerance: 2, gate: null, practice: false,
     step: 'start', reference: 'a4-sheet', photos: [], pieces: [], duplicates: [], warnings: [], selected: null,
     defaultSize: 'FREE',
     fabric: defaultFabric(),
@@ -53,7 +58,7 @@ export function initialState(): QuickState {
 }
 
 // ---------- Steps and guards ----------
-export type Blocker = 'no_photo' | 'reading' | 'no_pieces' | 'pending' | 'width' | 'no_garments' | 'size_without_pieces' | 'no_result' | 'tape_check' | 'fabric_details';
+export type Blocker = 'no_photo' | 'reading' | 'no_pieces' | 'pending' | 'width' | 'no_garments' | 'size_without_pieces' | 'no_result' | 'tape_check' | 'checking' | 'fabric_details';
 export function accepted(state: QuickState): ReviewPiece[] { return state.pieces.filter(p => p.status === 'accepted'); }
 export function pending(state: QuickState): ReviewPiece[] { return state.pieces.filter(p => p.status === 'pending'); }
 /** Sizes that have accepted pieces, in a stable shop order (FREE, S, M, L, XL, XXL, then others A–Z). */
@@ -82,7 +87,11 @@ export function blocker(state: QuickState, step: Step): Blocker | null {
   if (widthProblem(state.fabric.widthMm)) return 'width';
   if (!totalGarments(state)) return 'no_garments';
   if (fabricProblem(state.fabric)) return 'fabric_details';
-  if (!state.practice && uncheckedPhotos(state).length) return 'tape_check';
+  if (!state.practice) {
+    const gate = currentGate(state);
+    if (!gate) return 'checking';
+    if (!gate.allowed) return 'tape_check';
+  }
   if (step === 'nest') return null;
   return state.nest.result ? null : 'no_result';
 }
@@ -267,21 +276,40 @@ export function fabricProblem(f: PaperFabric): boolean {
   return (f.gsm != null && (!Number.isFinite(f.gsm) || f.gsm <= 0 || f.gsm > 5000))
     || [f.pieceGap, f.edgeGap].some(n => !Number.isFinite(n) || n < 0 || n > 100);
 }
-export function recordTape(state: QuickState, id: string, report: TapeReport): QuickState {
-  const piece = state.pieces.find(p => p.piece.id === id)?.piece;
-  if (!piece) return state;
-  return clearNest({ ...state, tapeChecks: { ...state.tapeChecks, [id]: { outline: JSON.stringify(piece.outline), report } } });
+// ---------- Measurement gate (decided in Rust) ----------
+/** Pieces the gate covers: every accepted piece, of every fabric group. */
+export function gatePieces(state: QuickState): QuickPiece[] { return accepted(state).map(p => p.piece); }
+/** Everything the gate depends on. A stored result counts only while this key is unchanged. */
+export function gateKey(state: QuickState): string {
+  return JSON.stringify([state.tolerance, gatePieces(state).map(p => [p.id, p.photoId, p.size ?? null, p.outline, p.marks ?? [], p.grain ?? null, p.fold_line ?? null,
+    p.provenance?.checks ?? [], p.provenance?.points ?? [], p.provenance?.source?.verdict ?? null])]);
 }
-export function tapeOf(state: QuickState, piece: QuickPiece): TapeReport | undefined {
-  const check = state.tapeChecks[piece.id];
-  return check?.outline === JSON.stringify(piece.outline) ? check.report : undefined;
+export function setGate(state: QuickState, result: QuickGate): QuickState { return { ...state, gate: { key: gateKey(state), result } }; }
+export function currentGate(state: QuickState): QuickGate | null { return state.gate && state.gate.key === gateKey(state) ? state.gate.result : null; }
+export const TOLERANCES = [0.5, 1, 1.5, 2, 2.5, 3, 4, 5];
+export function setTolerance(state: QuickState, mm: number): QuickState {
+  const v = TOLERANCES.reduce((a, b) => Math.abs(b - mm) < Math.abs(a - mm) ? b : a);
+  return clearNest({ ...state, tolerance: v });
 }
-/** One independent distance per source photo used by this marker. No global accuracy claim. */
-export function uncheckedPhotos(state: QuickState): string[] {
-  const pieces = jobPieces(state), photos = [...new Set(pieces.map(p => p.photoId))];
-  return photos.filter(photo => !pieces.some(p => p.photoId === photo && tapeOf(state, p)?.pass)
-    || pieces.some(p => p.photoId === photo && tapeOf(state,p)?.pass === false));
+/** Detected, corrected or approved: Rust's latest word for this geometry. */
+export function statusOf(state: QuickState, piece: QuickPiece): QuickGeometryStatus {
+  return currentGate(state)?.pieces.find(g => g.pieceId === piece.id)?.status ?? piece.provenance?.status ?? 'detected';
 }
+/** A piece returned by a Rust edit replaces the old one; its review status stays. */
+export function pieceEdited(state: QuickState, piece: QuickPiece): QuickState {
+  return clearNest(edit(state, piece.id, p => ({ ...p, piece: { ...piece, size: p.piece.size, name: p.piece.name, material: p.piece.material, quantity: p.piece.quantity, mirror_quantity: p.piece.mirror_quantity } })));
+}
+/** Approval stamps from Rust (same ids, same geometry). */
+export function piecesApproved(state: QuickState, pieces: QuickPiece[]): QuickState {
+  const byId = new Map(pieces.map(p => [p.id, p]));
+  return { ...state, pieces: state.pieces.map(r => byId.has(r.piece.id) ? { ...r, piece: { ...r.piece, provenance: byId.get(r.piece.id)!.provenance } } : r) };
+}
+/** A photo read again (for example with corrected sheet corners) replaces its pieces. */
+export function photoRescanned(state: QuickState, id: string, scan: QuickScan): QuickState {
+  return normalizeMaterial(clearNest({ ...state, photos: state.photos.map(p => p.id === id ? { ...p, status: 'done', scan, error: undefined } : p),
+    pieces: state.pieces.filter(p => p.piece.photoId !== id), selected: null }));
+}
+export function setSheet(state: QuickState, sheet: QuickSheet): QuickState { return { ...state, sheet }; }
 export function patternGroups(state: QuickState): Array<{ material: string; size: string; pieces: ReviewPiece[] }> {
   const groups = new Map<string, { material: string; size: string; pieces: ReviewPiece[] }>();
   for (const p of state.pieces.filter(p => p.status !== 'deleted')) {

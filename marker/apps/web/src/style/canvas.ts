@@ -2,7 +2,7 @@ import type { Annotation, Hit, PatternDocument, PatternEdge, PatternInspection, 
 import { icon } from '../icons';
 import type { StyleEngine } from './adapter';
 import { has, t, type StyleKey } from './i18n';
-import { chordWidth, edgeDistance, isProductionLabel, planLabel, shorten } from './labels';
+import { chordWidth, edgeDistance, fitLabel, isProductionLabel, planLabel, shorten } from './labels';
 import { chainLoop, inBox, snapPoint, type EdgeHit, type Guide, type SnapResult, type SnapTarget } from './snap';
 import { boundsOf, fitView, pan, rulerTicks, toScreen, toWorld, viewBox, zoomAt, type View } from './view';
 import { formatAngle, formatLength, fromMm, normaliseAngle, parseLength, step, type LengthUnit } from './units';
@@ -511,6 +511,14 @@ export function installCanvas(root: HTMLElement, host: CanvasHost) {
     if (showAll && Object.keys(allSizes).length) {
       d?.sizes.forEach((s, i) => { if (s === size) return; for (const o of allSizes[s] ?? []) out += `<polygon class="sc-size-ghost" points="${pts(o)}" style="stroke:var(--size-${i % 6})"/>`; });
     }
+    // C14-45: construction lines go under the pieces, and piece names above the points, so a draft line or a point
+    // never hides a piece's fill or name.
+    const objects = Object.entries(g?.objects ?? {});
+    for (const [id, o] of objects) if (o.kind === 'path') {
+      const sel = selection.has(`path:${id}`);
+      out += `<polyline class="sc-path${sel ? ' selected' : ''}" points="${pts(o.points)}"><title>${esc(id)}</title></polyline>`;
+    }
+    let labels = '';
     (g?.pieces ?? []).forEach((p, i) => {
       const gp = p.graded; if (!gp) return;
       const sel = selection.has(`piece:${p.id}`), info = d?.pieces.find(q => q.id === p.id);
@@ -523,14 +531,9 @@ export function installCanvas(root: HTMLElement, host: CanvasHost) {
         else if (m.points.length === 1) out += `<circle class="sc-drill" cx="${m.points[0]![0]}" cy="${-m.points[0]![1]}" r="${px(3.5)}"/>`;
         else out += `<polyline class="sc-mark" points="${pts(m.points)}"/>`;
       }
-      if (showNames) out += pieceLabel(gp.piece.outline, name, info);
+      if (showNames) labels += pieceLabel(gp.piece.outline, name, info);
       out += `<title>${esc(name)}</title></g>`;
     });
-    const objects = Object.entries(g?.objects ?? {});
-    for (const [id, o] of objects) if (o.kind === 'path') {
-      const sel = selection.has(`path:${id}`);
-      out += `<polyline class="sc-path${sel ? ' selected' : ''}" points="${pts(o.points)}"><title>${esc(id)}</title></polyline>`;
-    }
     // Curve handles for selected curves.
     for (const [id, o] of Object.entries(d?.drawing ?? {})) if (o.kind === 'cubic' && handles.has(o.points[1])) {
       const at = (k: string) => g?.objects[k]?.points[0];
@@ -544,6 +547,7 @@ export function installCanvas(root: HTMLElement, host: CanvasHost) {
       out += handle ? `<rect class="sc-handle${sel ? ' selected' : ''}" x="${x - r * 1.2}" y="${-y - r * 1.2}" width="${r * 2.4}" height="${r * 2.4}"><title>${esc(id)}</title></rect>`
         : `<circle class="sc-point${sel ? ' selected' : ''}" cx="${x}" cy="${-y}" r="${sel ? r * 1.5 : r}"><title>${esc(id)}</title></circle>`;
     }
+    out += labels;
     $('#sc-static').innerHTML = out;
     renderLive(); renderInspector();
   }
@@ -552,14 +556,24 @@ export function installCanvas(root: HTMLElement, host: CanvasHost) {
   function pieceLabel(outline: Pt[], name: string, info: PatternPiece | undefined): string {
     const material = info?.material && info.material !== 'shell' ? ` · ${has(`material_${info.material}`) ? t(`material_${info.material}` as StyleKey) : info.material}` : '';
     const detail = `${size} · ${t('cut_n', { n: info?.quantity ?? 1 })}${info?.mirror_quantity ? ` + ${t('mirror_n', { n: info.mirror_quantity })}` : ''}${material}`;
-    const plan = planLabel(outline, name, detail, view.scale); if (!plan) return '';
+    const plan = planLabel(outline, name, detail, view.scale);
+    if (!plan) {
+      // C14-45: a tall narrow piece (front placket) gets its name along its length instead of no name.
+      const xs = outline.map(p => p[0]), ys = outline.map(p => p[1]);
+      const w = Math.max(...xs) - Math.min(...xs), h = Math.max(...ys) - Math.min(...ys);
+      if (!(h > w * 2.5)) return '';
+      const turned = fitLabel([(Math.max(...xs) + Math.min(...xs)) / 2, (Math.max(...ys) + Math.min(...ys)) / 2], name, '', h * view.scale * 0.8, w * view.scale * 0.9);
+      if (!turned) return '';
+      const [tx2, ty2] = turned.at;
+      return `<text class="sc-piece-name" x="${tx2}" y="${-ty2}" font-size="${px(turned.name)}" text-anchor="middle" dominant-baseline="middle" transform="rotate(-90 ${tx2} ${-ty2})">${esc(turned.text)}</text>`;
+    }
     const [x, y] = plan.at, lift = plan.showDetail ? px(plan.detail * 0.62) : 0;
     return `<text class="sc-piece-name" x="${x}" y="${-y - lift}" font-size="${px(plan.name)}" text-anchor="middle" dominant-baseline="middle">${esc(plan.text)}${plan.showDetail ? `<tspan class="sc-piece-detail" x="${x}" dy="${px(plan.name * 0.62 + plan.detail * 0.72)}" font-size="${px(plan.detail)}">${esc(detail)}</tspan>` : ''}</text>`;
   }
   /** A text mark placed by the user: small, shortened to the piece width, hidden when the piece is small on screen. */
   function markText(text: string, at: Pt, outline: Pt[]): string {
     const room = chordWidth(outline, at) * view.scale * 0.9, fit = shorten(text, room / 11);
-    return fit && view.scale * edgeDistance(outline, at) > 6 ? `<text class="sc-mark-text" x="${at[0]}" y="${-at[1]}" font-size="${px(11)}" text-anchor="middle" dominant-baseline="middle">${esc(fit)}</text>` : '';
+    return fit && view.scale * edgeDistance(outline, at) > 9 ? `<text class="sc-mark-text" x="${at[0]}" y="${-at[1]}" font-size="${px(11)}" text-anchor="middle" dominant-baseline="middle">${esc(fit)}</text>` : '';
   }
   function arrow(a: Pt, b: Pt, cls: string): string {
     const ang = Math.atan2(b[1] - a[1], b[0] - a[0]), h = px(9), w = px(5);
@@ -648,7 +662,7 @@ export function installCanvas(root: HTMLElement, host: CanvasHost) {
       box.innerHTML = `<p class="hint">${tx('pieces_hint')}</p><ul class="sc-piece-list">${d.pieces.map((p, i) => {
         const ok = g?.pieces.find(q => q.id === p.id)?.ok;
         const construction = (p.quantity ?? 1) === 0 && (p.mirror_quantity ?? 0) === 0;
-        return `<li class="${selection.has(`piece:${p.id}`) ? 'selected' : ''}${construction ? ' construction' : ''}">${construction ? `<span class="chip sc-construction">${tx('construction_only')}</span>` : ''}<button type="button" class="sc-piece-pick" data-pick-piece="${esc(p.id)}"><i class="swatch" style="background:var(--fill-${i % 6})"></i><strong>${esc(p.name)}</strong><span class="chip ${ok ? 'ok' : 'bad'}">${ok ? tx('closed') : tx('not_closed')}</span></button>
+        return `<li class="${selection.has(`piece:${p.id}`) ? 'selected' : ''}${construction ? ' construction' : ''}">${construction ? `<span class="chip sc-construction">${tx('construction_only')}</span>` : ''}<button type="button" class="sc-piece-pick" data-pick-piece="${esc(p.id)}"><i class="swatch" style="background:var(--fill-${i % 6})"></i><strong title="${esc(p.name)}">${esc(p.name)}</strong><span class="chip ${ok ? 'ok' : 'bad'}">${ok ? tx('closed') : tx('not_closed')}</span></button>
           <div class="sc-piece-row"><span class="sc-stepper"><button type="button" class="icon-btn small" data-qty="${esc(p.id)}" data-delta="-1" aria-label="${tx('fewer', { name: p.name })}">${icon('minus')}</button><output aria-label="${tx('quantity')}">${p.quantity ?? 1}</output><button type="button" class="icon-btn small" data-qty="${esc(p.id)}" data-delta="1" aria-label="${tx('more', { name: p.name })}">${icon('plus')}</button></span>
           <label class="check sc-pair"><input type="checkbox" data-pair="${esc(p.id)}" ${p.mirror_quantity ? 'checked' : ''}>${tx('pair')}</label>
           <select data-material="${esc(p.id)}" aria-label="${tx('fabric_of', { name: p.name })}">${MATERIALS.map(m => `<option value="${m}" ${(p.material ?? 'shell') === m ? 'selected' : ''}>${tx(`material_${m}` as StyleKey)}</option>`).join('')}</select></div></li>`;

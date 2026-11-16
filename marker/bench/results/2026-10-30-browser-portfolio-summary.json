@@ -1,0 +1,157 @@
+{
+  "schema": "beta-browser-portfolio-pilot/1",
+  "status": "partial",
+  "date": "2026-10-30",
+  "code_revision": "e08fb9cc5e4936047e26c2d596f73cf9b9f7cb16",
+  "source_sample_sha256": "d93776b94277eb3095d93d08978407e1fcdce62a360adb6b0e750a96bb5347b0",
+  "cases_sha256": "b7d6f8b52915f08212eef0359fa9e32eafa65a8059d4ad3ddb0dd12795226847",
+  "wasm_sha256": "b6300c23b850ea479f9e81103ec076dc0663692584ccd049fe31b0451eab5d90",
+  "browser": {
+    "protocolVersion": "1.3",
+    "product": "Chrome/156.0.8078.79",
+    "revision": "@a21ce95c24ce3964416f09ae1862f53f319eb4d0",
+    "userAgent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/156.0.0.0 Safari/537.36",
+    "jsVersion": "15.6.75.27"
+  },
+  "device": {
+    "hardwareConcurrency": 16,
+    "deviceMemory": 32
+  },
+  "cpu_throttle_rate": 1,
+  "base_seed": 1,
+  "round_time_s": 2,
+  "tie_tolerance_pp": 0.01,
+  "trial_order": [
+    "teagan:1",
+    "teagan:8",
+    "33718:8",
+    "33718:1"
+  ],
+  "pairs": [
+    {
+      "id": "freesewing-teagan-M",
+      "pieces": 4,
+      "one": {
+        "id": "freesewing-teagan-M",
+        "cores": 1,
+        "budget_s": 60,
+        "wall_s": 57.613,
+        "efficiency_pct": 79.80152337204358,
+        "length_mm": 719.6483154296875,
+        "pieces": 4,
+        "watchdog": false,
+        "wasm_memory_bytes": 3670016,
+        "valid": true,
+        "seed": 1
+      },
+      "eight": {
+        "id": "freesewing-teagan-M",
+        "cores": 8,
+        "budget_s": 60,
+        "wall_s": 60.64989999997616,
+        "efficiency_pct": 79.8014679489336,
+        "length_mm": 719.648815234375,
+        "pieces": 4,
+        "watchdog": false,
+        "wasm_memory_bytes": 30343168,
+        "valid": true,
+        "seed": 13272178806
+      },
+      "diff_pp": -5.5423109969865436e-05,
+      "length_saved_mm": -0.0004998046874788997
+    },
+    {
+      "id": "lectra-33718",
+      "pieces": 508,
+      "one": {
+        "id": "lectra-33718",
+        "cores": 1,
+        "budget_s": 60,
+        "wall_s": 65.0122424,
+        "efficiency_pct": 71.64955565311428,
+        "length_mm": 6349.33525390625,
+        "pieces": 508,
+        "watchdog": true,
+        "wasm_memory_bytes": 12386304,
+        "valid": true,
+        "seed": 1
+      },
+      "eight": {
+        "id": "lectra-33718",
+        "cores": 8,
+        "budget_s": 60,
+        "wall_s": 65.0049736,
+        "efficiency_pct": 72.47082307450721,
+        "length_mm": 6277.38212890625,
+        "pieces": 508,
+        "watchdog": true,
+        "wasm_memory_bytes": 108331008,
+        "valid": true,
+        "seed": 15926614567
+      },
+      "diff_pp": 0.8212674213929319,
+      "length_saved_mm": 71.953125
+    }
+  ],
+  "groups": [
+    {
+      "label": "pilot only",
+      "attempts": 2,
+      "valid": 2,
+      "mean_diff_pp": 0.410605999141481,
+      "median_diff_pp": 0.410605999141481,
+      "win": 1,
+      "tie": 1,
+      "loss": 0
+    },
+    {
+      "label": "1-25 pieces",
+      "attempts": 1,
+      "valid": 1,
+      "mean_diff_pp": -5.5423109969865436e-05,
+      "median_diff_pp": -5.5423109969865436e-05,
+      "win": 0,
+      "tie": 1,
+      "loss": 0
+    },
+    {
+      "label": "151+ pieces",
+      "attempts": 1,
+      "valid": 1,
+      "mean_diff_pp": 0.8212674213929319,
+      "median_diff_pp": 0.8212674213929319,
+      "win": 1,
+      "tie": 0,
+      "loss": 0
+    }
+  ],
+  "lectra_record": {
+    "id": "33718",
+    "efficiency_pct": 84.59275257254045,
+    "duration_s": 305,
+    "same_hardware": false
+  },
+  "tests": {
+    "vitest": {
+      "passed": 530,
+      "skipped": 5
+    },
+    "worker_tests": 20,
+    "worker_browser_smoke": 13,
+    "fresh_wasm_replay": 4,
+    "rust_non_desktop_workspace": {
+      "passed": 459,
+      "failed": 2,
+      "ignored": 9
+    }
+  },
+  "native_matrix": null,
+  "limitations": [
+    "One seed and two development jobs only.",
+    "Both dense trials retained watchdog checkpoints.",
+    "Eight workers use more CPU and memory.",
+    "No native 0.9/server matrix, Production 120-second trial, or complete garment suite.",
+    "The local public sample hash differs from the frozen 0.8 report input hash.",
+    "Native presets/core defaults and server Stop are not implemented."
+  ]
+}

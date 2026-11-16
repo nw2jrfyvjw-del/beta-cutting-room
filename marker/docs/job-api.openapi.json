@@ -1,0 +1,964 @@
+{
+  "openapi": "3.0.3",
+  "info": {
+    "title": "BETA factory job API",
+    "version": "1.0.0",
+    "description": "The shorten_lay command takes lay_id, plies, by and reason. Cutting or Admin can shorten a planned lay. Admin can correct actual plies on cut or bundled lays, or set reverse_cut:true to return them to spread before issue. Issued bundles, damage and recuts block corrections; measured cloth use stays recorded. Startup and jobdb check refuse a journal missing confirmed changes; restore a checked backup or review jobdb repair loss. Pages warn after restore and require reload."
+  },
+  "paths": {
+    "/api/jobdb/orders": {
+      "get": {
+        "summary": "Read orders",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "JSON records from current project",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/OrderRecord"
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Invalid token",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Project not configured or invalid",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/jobdb/consumption": {
+      "get": {
+        "summary": "Read consumption",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "JSON records from current project",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/Consumption"
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Invalid token",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Project not configured or invalid",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/jobdb/cut-status": {
+      "get": {
+        "summary": "Read cut-status",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "JSON records from current project",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/OrderProgress"
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Invalid token",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Project not configured or invalid",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/jobdb/bundles": {
+      "get": {
+        "summary": "Read bundles",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "JSON records from current project",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/BundleRecord"
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Invalid token",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Project not configured or invalid",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/jobdb/request": {
+      "post": {
+        "summary": "Execute the shared Rust job command",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "project",
+                  "command",
+                  "user",
+                  "now"
+                ],
+                "properties": {
+                  "project": {
+                    "type": "object"
+                  },
+                  "command": {
+                    "oneOf": [
+                      {
+                        "type": "object",
+                        "required": [
+                          "op"
+                        ],
+                        "properties": {
+                          "op": {
+                            "type": "string",
+                            "enum": [
+                              "put",
+                              "search",
+                              "progress",
+                              "totals",
+                              "alerts",
+                              "statuses",
+                              "next_version",
+                              "overview",
+                              "stock_suggest",
+                              "stock_list",
+                              "stock_ticket",
+                              "reconcile",
+                              "revision_history",
+                              "compare_revisions",
+                              "migration_preview",
+                              "plan_markers",
+                              "roll_register",
+                              "validate",
+                              "order_surplus",
+                              "set_order_quantity",
+                              "import_orders",
+                              "save_style",
+                              "approve_pattern_revision",
+                              "add_sample_note",
+                              "save_production_plan",
+                              "plan_colours",
+                              "floor",
+                              "migrate_floor",
+                              "receive_rolls",
+                              "roll_add_defect",
+                              "roll_defect_decision",
+                              "correct_roll",
+                              "stock_issue",
+                              "stock_return",
+                              "stock_verify",
+                              "stock_allocate",
+                              "approve_overcut",
+                              "cancel_lay",
+                              "cancel_order",
+                              "withdraw_approval",
+                              "delete",
+                              "open_sample",
+                              "open_project",
+                              "migration_commit"
+                            ]
+                          },
+                          "id": {
+                            "type": "string",
+                            "description": "Record id for put."
+                          },
+                          "status": {
+                            "type": "string",
+                            "description": "Record status for put."
+                          },
+                          "entity": {
+                            "$ref": "#/components/schemas/PutEntity"
+                          }
+                        }
+                      },
+                      {
+                        "$ref": "#/components/schemas/ShortenLay"
+                      }
+                    ]
+                  },
+                  "user": {
+                    "type": "string"
+                  },
+                  "now": {
+                    "type": "integer",
+                    "format": "int64"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Project and command result"
+          },
+          "400": {
+            "description": "Validation, revision or storage error"
+          },
+          "401": {
+            "description": "Invalid token"
+          },
+          "403": {
+            "description": "Role cannot execute command"
+          },
+          "507": {
+            "description": "The disk refused the write. If cutting back the journal or flushing the final directory change fails, the save outcome is unknown. Reload and check the latest project before another write."
+          }
+        },
+        "description": "For put, entity.kind and required role: style (Pattern or Admin), order (Admin), marker_order and marker (Marker or Admin), cut_plan, lay, bundle and floor_record (Cutting or Admin), roll (Store or Admin). Production locks and flaw decisions also apply. In a shared job, a whole-project replacement is a barrier: older writes must reload, even if they add a new record. Recent request IDs remain available without listing every record in the replacement log entry."
+      }
+    },
+    "/api/jobdb/command": {
+      "post": {
+        "summary": "Execute a command against the shared job file",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "command",
+                  "base_revision"
+                ],
+                "properties": {
+                  "command": {
+                    "oneOf": [
+                      {
+                        "type": "object",
+                        "required": [
+                          "op"
+                        ],
+                        "properties": {
+                          "op": {
+                            "type": "string",
+                            "enum": [
+                              "put",
+                              "search",
+                              "progress",
+                              "totals",
+                              "alerts",
+                              "statuses",
+                              "next_version",
+                              "overview",
+                              "stock_suggest",
+                              "stock_list",
+                              "stock_ticket",
+                              "reconcile",
+                              "revision_history",
+                              "compare_revisions",
+                              "migration_preview",
+                              "plan_markers",
+                              "roll_register",
+                              "validate",
+                              "order_surplus",
+                              "set_order_quantity",
+                              "import_orders",
+                              "save_style",
+                              "approve_pattern_revision",
+                              "add_sample_note",
+                              "save_production_plan",
+                              "plan_colours",
+                              "floor",
+                              "migrate_floor",
+                              "receive_rolls",
+                              "roll_add_defect",
+                              "roll_defect_decision",
+                              "correct_roll",
+                              "stock_issue",
+                              "stock_return",
+                              "stock_verify",
+                              "stock_allocate",
+                              "approve_overcut",
+                              "cancel_lay",
+                              "cancel_order",
+                              "withdraw_approval",
+                              "delete",
+                              "open_sample",
+                              "open_project",
+                              "migration_commit"
+                            ]
+                          },
+                          "id": {
+                            "type": "string",
+                            "description": "Record id for put."
+                          },
+                          "status": {
+                            "type": "string",
+                            "description": "Record status for put."
+                          },
+                          "entity": {
+                            "$ref": "#/components/schemas/PutEntity"
+                          }
+                        }
+                      },
+                      {
+                        "$ref": "#/components/schemas/ShortenLay"
+                      }
+                    ]
+                  },
+                  "base_revision": {
+                    "type": "integer",
+                    "format": "int64"
+                  },
+                  "request_id": {
+                    "type": "string"
+                  },
+                  "client_id": {
+                    "type": "string"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Project and command result"
+          },
+          "400": {
+            "description": "Validation, revision or storage error"
+          },
+          "401": {
+            "description": "Invalid token"
+          },
+          "403": {
+            "description": "Role cannot execute command"
+          },
+          "507": {
+            "description": "The disk refused the write. If cutting back the journal or flushing the final directory change fails, the save outcome is unknown. Reload and check the latest data; resend only with the original request_id so a recovered complete change is not applied twice."
+          }
+        },
+        "description": "For put, entity.kind and required role: style (Pattern or Admin), order (Admin), marker_order and marker (Marker or Admin), cut_plan, lay, bundle and floor_record (Cutting or Admin), roll (Store or Admin). Production locks and flaw decisions also apply. In a shared job, a whole-project replacement is a barrier: older writes must reload, even if they add a new record. Recent request IDs remain available without listing every record in the replacement log entry."
+      }
+    }
+  },
+  "components": {
+    "securitySchemes": {
+      "bearerAuth": {
+        "type": "http",
+        "scheme": "bearer"
+      }
+    },
+    "schemas": {
+      "History": {
+        "type": "object",
+        "properties": {
+          "at": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 0
+          },
+          "user": {
+            "type": "string"
+          },
+          "action": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "at",
+          "user",
+          "action"
+        ]
+      },
+      "RecordMetadata": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "created_at": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 0
+          },
+          "updated_at": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 0
+          },
+          "user": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string"
+          },
+          "history": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/History"
+            }
+          }
+        },
+        "required": [
+          "id",
+          "created_at",
+          "updated_at",
+          "user",
+          "status",
+          "history"
+        ]
+      },
+      "Quantity": {
+        "type": "object",
+        "properties": {
+          "colour": {
+            "type": "string"
+          },
+          "size": {
+            "type": "string"
+          },
+          "quantity": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 0
+          }
+        },
+        "required": [
+          "colour",
+          "size",
+          "quantity"
+        ]
+      },
+      "FabricGroup": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "width_mm": {
+            "type": "number",
+            "format": "double",
+            "minimum": 0
+          },
+          "gsm": {
+            "type": "number",
+            "format": "double",
+            "minimum": 0
+          },
+          "lay_type": {
+            "type": "string",
+            "enum": [
+              "open",
+              "folded",
+              "tube"
+            ]
+          },
+          "price": {
+            "type": "number",
+            "format": "double",
+            "minimum": 0
+          },
+          "price_unit": {
+            "type": "string",
+            "enum": [
+              "per_m",
+              "per_kg"
+            ]
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "width_mm",
+          "gsm",
+          "lay_type",
+          "price",
+          "price_unit"
+        ]
+      },
+      "OrderRecord": {
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/RecordMetadata"
+          },
+          {
+            "type": "object",
+            "properties": {
+              "kind": {
+                "type": "string",
+                "enum": [
+                  "order"
+                ]
+              },
+              "data": {
+                "type": "object",
+                "properties": {
+                  "po_number": {
+                    "type": "string"
+                  },
+                  "buyer_ref": {
+                    "type": "string",
+                    "nullable": true
+                  },
+                  "delivery_date": {
+                    "type": "string",
+                    "format": "date"
+                  },
+                  "style_id": {
+                    "type": "string"
+                  },
+                  "quantities": {
+                    "type": "array",
+                    "items": {
+                      "$ref": "#/components/schemas/Quantity"
+                    }
+                  },
+                  "fabric_groups": {
+                    "type": "array",
+                    "items": {
+                      "$ref": "#/components/schemas/FabricGroup"
+                    }
+                  }
+                },
+                "required": [
+                  "po_number",
+                  "buyer_ref",
+                  "delivery_date",
+                  "style_id",
+                  "quantities",
+                  "fabric_groups"
+                ]
+              }
+            },
+            "required": [
+              "kind",
+              "data"
+            ]
+          }
+        ]
+      },
+      "BundleRecord": {
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/RecordMetadata"
+          },
+          {
+            "type": "object",
+            "properties": {
+              "kind": {
+                "type": "string",
+                "enum": [
+                  "bundle"
+                ]
+              },
+              "data": {
+                "type": "object",
+                "properties": {
+                  "lay_id": {
+                    "type": "string"
+                  },
+                  "size": {
+                    "type": "string"
+                  },
+                  "quantity": {
+                    "type": "integer",
+                    "format": "int64",
+                    "minimum": 0
+                  },
+                  "legacy_bundle": {
+                    "type": "object",
+                    "nullable": true,
+                    "additionalProperties": true,
+                    "description": "Original physical-part bundle. Quantity above counts garment kits."
+                  }
+                },
+                "required": [
+                  "lay_id",
+                  "size",
+                  "quantity",
+                  "legacy_bundle"
+                ]
+              }
+            },
+            "required": [
+              "kind",
+              "data"
+            ]
+          }
+        ]
+      },
+      "Consumption": {
+        "type": "object",
+        "properties": {
+          "order_id": {
+            "type": "string"
+          },
+          "fabric_group_id": {
+            "type": "string"
+          },
+          "allocated_m": {
+            "type": "number",
+            "format": "double",
+            "minimum": 0
+          },
+          "allocated_kg": {
+            "type": "number",
+            "format": "double",
+            "minimum": 0
+          },
+          "allocated_cost": {
+            "type": "number",
+            "format": "double",
+            "minimum": 0
+          },
+          "gsm_set": {
+            "type": "boolean",
+            "description": "False when the fabric group has no GSM yet: allocated_kg is then 0 and not a weight."
+          },
+          "price_set": {
+            "type": "boolean",
+            "description": "False when the fabric group has no price yet: allocated_cost is then 0 and not a cost."
+          }
+        },
+        "required": [
+          "order_id",
+          "fabric_group_id",
+          "allocated_m",
+          "allocated_kg",
+          "allocated_cost"
+        ]
+      },
+      "ProgressRow": {
+        "type": "object",
+        "properties": {
+          "colour": {
+            "type": "string"
+          },
+          "size": {
+            "type": "string"
+          },
+          "ordered": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 0
+          },
+          "planned": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 0
+          },
+          "spread": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 0
+          },
+          "cut": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 0
+          },
+          "issued": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 0
+          }
+        },
+        "required": [
+          "colour",
+          "size",
+          "ordered",
+          "planned",
+          "spread",
+          "cut",
+          "issued"
+        ]
+      },
+      "OrderProgress": {
+        "type": "object",
+        "properties": {
+          "order_id": {
+            "type": "string"
+          },
+          "progress": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ProgressRow"
+            }
+          },
+          "totals": {
+            "$ref": "#/components/schemas/ProgressTotals"
+          }
+        },
+        "required": [
+          "order_id",
+          "progress",
+          "totals"
+        ]
+      },
+      "Error": {
+        "type": "object",
+        "properties": {
+          "error": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "error"
+        ]
+      },
+      "ProgressTotals": {
+        "type": "object",
+        "properties": {
+          "ordered": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 0
+          },
+          "planned": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 0
+          },
+          "spread": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 0
+          },
+          "cut": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 0
+          },
+          "issued": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 0
+          }
+        },
+        "required": [
+          "ordered",
+          "planned",
+          "spread",
+          "cut",
+          "issued"
+        ]
+      },
+      "PutEntity": {
+        "type": "object",
+        "required": [
+          "kind",
+          "data"
+        ],
+        "description": "For put, id, status and entity are required. Admin may write every kind. Other required roles: style Pattern; marker_order and marker Marker; cut_plan, lay, bundle and floor_record Cutting; roll Store; order Admin only. Production locks and flaw decisions also apply. Started production fixes parent style, used colour/size identities, existing fabric identities and sequence, and used fabric facts, including width, layout, GSM and price. Name-only edits, append-only fabric additions and quantity edits under correction/overcut rules remain allowed. Marker-order rules.beta_production_main_fabric is reserved read-only derived metadata, consistent across the order and referring to an existing fabric. Legacy opaque rules are retained under beta_legacy_rules plus beta_legacy_rules_wrapped.",
+        "properties": {
+          "kind": {
+            "type": "string",
+            "enum": [
+              "style",
+              "order",
+              "marker_order",
+              "marker",
+              "cut_plan",
+              "lay",
+              "roll",
+              "bundle",
+              "floor_record"
+            ],
+            "x-required-roles": {
+              "style": [
+                "admin",
+                "pattern"
+              ],
+              "order": [
+                "admin"
+              ],
+              "marker_order": [
+                "admin",
+                "marker"
+              ],
+              "marker": [
+                "admin",
+                "marker"
+              ],
+              "cut_plan": [
+                "admin",
+                "cutting"
+              ],
+              "lay": [
+                "admin",
+                "cutting"
+              ],
+              "roll": [
+                "admin",
+                "store"
+              ],
+              "bundle": [
+                "admin",
+                "cutting"
+              ],
+              "floor_record": [
+                "admin",
+                "cutting"
+              ]
+            }
+          },
+          "data": {
+            "type": "object",
+            "description": "The fields of this entity kind, checked by Rust."
+          }
+        }
+      },
+      "ShortenLay": {
+        "type": "object",
+        "required": [
+          "op",
+          "lay_id",
+          "plies",
+          "reason"
+        ],
+        "description": "Admin or Cutting. Planned: fewer whole-pass plies; clears rolls. Cut/bundled: different actual plies, at most 10000, whole passes; floor-linked count cannot exceed release. No issued bundles, issue records, floor issues, damage or recuts. Increases run overcut checks. reverse_cut returns an unissued cut/bundled lay to spread without changing its count. Corrections are audited and validated.",
+        "properties": {
+          "op": {
+            "type": "string",
+            "enum": [
+              "shorten_lay"
+            ]
+          },
+          "lay_id": {
+            "type": "string"
+          },
+          "plies": {
+            "type": "integer",
+            "minimum": 0,
+            "description": "Required unsigned 32-bit count, including with reverse_cut. Reverse_cut ignores this value, so zero is accepted there. Otherwise at least one whole pass and a multiple of layers per pass. Planned must decrease. Actual correction maximum 10000.",
+            "maximum": 4294967295
+          },
+          "reason": {
+            "type": "string",
+            "minLength": 3,
+            "maxLength": 300,
+            "description": "Limits after trimming."
+          },
+          "by": {
+            "type": "string",
+            "maxLength": 80,
+            "description": "Optional, at most 80 characters after trimming. Server uses signed-in user. Offline must name decision maker."
+          },
+          "reverse_cut": {
+            "type": "boolean",
+            "default": false
+          }
+        }
+      }
+    }
+  }
+}

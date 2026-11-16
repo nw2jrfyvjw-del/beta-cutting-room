@@ -1,13 +1,13 @@
-# Third-party licences: BETA Cutting Room 0.8.0
+# Third-party licences: BETA Cutting Room 1.0.0
 
 Generated from Cargo metadata, local npm package manifests and installed package.json files.
 No network licence service is used. Re-run after lockfile or dependency changes.
-Bundled Droid Sans fonts use Apache-2.0; the site Bricolage Grotesque font uses OFL-1.1.
+The site Bricolage Grotesque font uses OFL-1.1.
 
 ## Scope and decisions
 
 The main inventory covers the Windows GNU/MSVC Rust workspace graphs, Linux CLI,
-Pattern workspace, all three WASM modules, Marker npm workspaces and their installed build
+Pattern workspace, all five WASM modules, Marker npm workspaces and their installed build
 dependencies. It also includes optional GPU and open-pattern tooling when requested.
 The desktop CLI tool is included when BETA_TOOLS_DIR is set. OS libraries and the
 WebView2 Runtime are separately installed prerequisites. The bundled SDK loader
@@ -24,13 +24,11 @@ sparrow 0.3.0 omits a manifest licence; its local upstream LICENSE is MIT and wa
 Original Apache-2.0 dom_query 0.28.0 and option-ext 0.2.0 adapters retain upstream
 version constraints. They are not copies of upstream MPL helper implementations.
 
-Inventoried packages: **524**. Review-required selected packages: **0**.
+Inventoried packages: **522**. Review-required selected packages: **0**.
 
 | Ecosystem | Package | Version | Declared licence | Decision |
 |---|---|---|---|---|
 | Font | Bricolage Grotesque | site/assets/fonts/bricolage-grotesque-latin-wght-normal.woff2 | OFL-1.1 | permissive |
-| Font | Droid Sans Devanagari | export/fonts/DroidSansDevanagari-Regular.ttf | Apache-2.0 | permissive |
-| Font | Droid Sans Tamil | export/fonts/DroidSansTamil-Regular.ttf | Apache-2.0 | permissive |
 | Rust | adler2 | 2.0.1 | 0BSD OR MIT OR Apache-2.0 | permissive |
 | Rust | aho-corasick | 1.1.5 | Unlicense OR MIT | permissive |
 | Rust | alloc-no-stdlib | 3.0.0 | BSD-3-Clause | permissive |
@@ -50,30 +48,31 @@ Inventoried packages: **524**. Review-required selected packages: **0**.
 | Rust | autocfg | 1.5.1 | Apache-2.0 OR MIT | permissive |
 | Rust | base64 | 0.22.1 | MIT OR Apache-2.0 | permissive |
 | Rust | base64 | 0.23.1 | MIT OR Apache-2.0 | permissive |
-| Rust | beta-cutting-room | 0.8.0 | Apache-2.0 | permissive |
-| Rust | beta-marker-api | 0.8.0 | Apache-2.0 | permissive |
-| Rust | beta-marker-cli | 0.8.0 | Apache-2.0 | permissive |
-| Rust | beta-marker-cluster | 0.8.0 | Apache-2.0 | permissive |
-| Rust | beta-marker-core | 0.8.0 | Apache-2.0 | permissive |
-| Rust | beta-marker-cutroom | 0.8.0 | Apache-2.0 | permissive |
-| Rust | beta-marker-cutroom-wasm | 0.8.0 | Apache-2.0 | permissive |
-| Rust | beta-marker-dxf | 0.8.0 | Apache-2.0 | permissive |
-| Rust | beta-marker-edit | 0.8.0 | Apache-2.0 | permissive |
-| Rust | beta-marker-export | 0.8.0 | Apache-2.0 | permissive |
-| Rust | beta-marker-floor | 0.8.0 | Apache-2.0 | permissive |
-| Rust | beta-marker-gpu | 0.8.0 | Apache-2.0 | permissive |
-| Rust | beta-marker-learn | 0.8.0 | Apache-2.0 | permissive |
-| Rust | beta-marker-match | 0.8.0 | Apache-2.0 | permissive |
-| Rust | beta-marker-nest | 0.8.0 | Apache-2.0 | permissive |
-| Rust | beta-marker-plan | 0.8.0 | Apache-2.0 | permissive |
-| Rust | beta-marker-queue | 0.8.0 | Apache-2.0 | permissive |
-| Rust | beta-marker-roll | 0.8.0 | Apache-2.0 | permissive |
-| Rust | beta-marker-wasm | 0.8.0 | Apache-2.0 | permissive |
-| Rust | beta-open-patterns-check | 0.8.0 | Apache-2.0 | permissive |
-| Rust | beta-pattern-core | 0.8.0 | Apache-2.0 | permissive |
-| Rust | beta-pattern-digitize | 0.8.0 | Apache-2.0 | permissive |
-| Rust | beta-pattern-wasm | 0.8.0 | Apache-2.0 | permissive |
-| Rust | beta-public-bench | 0.8.0 | Apache-2.0 | permissive |
+| Rust | beta-cutting-room | 1.0.0 | Apache-2.0 | permissive |
+| Rust | beta-marker-api | 1.0.0 | Apache-2.0 | permissive |
+| Rust | beta-marker-cli | 1.0.0 | Apache-2.0 | permissive |
+| Rust | beta-marker-cluster | 1.0.0 | Apache-2.0 | permissive |
+| Rust | beta-marker-core | 1.0.0 | Apache-2.0 | permissive |
+| Rust | beta-marker-cutroom | 1.0.0 | Apache-2.0 | permissive |
+| Rust | beta-marker-cutroom-wasm | 1.0.0 | Apache-2.0 | permissive |
+| Rust | beta-marker-dxf | 1.0.0 | Apache-2.0 | permissive |
+| Rust | beta-marker-edit | 1.0.0 | Apache-2.0 | permissive |
+| Rust | beta-marker-export | 1.0.0 | Apache-2.0 | permissive |
+| Rust | beta-marker-floor | 1.0.0 | Apache-2.0 | permissive |
+| Rust | beta-marker-gpu | 1.0.0 | Apache-2.0 | permissive |
+| Rust | beta-marker-jobdb | 1.0.0 | Apache-2.0 | permissive |
+| Rust | beta-marker-learn | 1.0.0 | Apache-2.0 | permissive |
+| Rust | beta-marker-match | 1.0.0 | Apache-2.0 | permissive |
+| Rust | beta-marker-nest | 1.0.0 | Apache-2.0 | permissive |
+| Rust | beta-marker-plan | 1.0.0 | Apache-2.0 | permissive |
+| Rust | beta-marker-queue | 1.0.0 | Apache-2.0 | permissive |
+| Rust | beta-marker-roll | 1.0.0 | Apache-2.0 | permissive |
+| Rust | beta-marker-wasm | 1.0.0 | Apache-2.0 | permissive |
+| Rust | beta-open-patterns-check | 1.0.0 | Apache-2.0 | permissive |
+| Rust | beta-pattern-core | 1.0.0 | Apache-2.0 | permissive |
+| Rust | beta-pattern-digitize | 1.0.0 | Apache-2.0 | permissive |
+| Rust | beta-pattern-wasm | 1.0.0 | Apache-2.0 | permissive |
+| Rust | beta-public-bench | 1.0.0 | Apache-2.0 | permissive |
 | Rust | bit-set | 0.10.0 | Apache-2.0 OR MIT | permissive |
 | Rust | bit-vec | 0.9.1 | Apache-2.0 OR MIT | permissive |
 | Rust | bitflags | 1.3.2 | MIT/Apache-2.0 | permissive |
@@ -108,7 +107,6 @@ Inventoried packages: **524**. Review-required selected packages: **0**.
 | Rust | colorchoice | 1.0.5 | MIT OR Apache-2.0 | permissive |
 | Rust | cookie | 0.18.2 | MIT OR Apache-2.0 | permissive |
 | Rust | core_detect | 1.0.0 | MIT/Apache-2.0 | permissive |
-| Rust | core_maths | 0.1.1 | MIT | permissive |
 | Rust | cpufeatures | 0.2.17 | MIT OR Apache-2.0 | permissive |
 | Rust | cpufeatures | 0.3.1 | MIT OR Apache-2.0 | permissive |
 | Rust | crc32fast | 1.5.2 | MIT OR Apache-2.0 | permissive |
@@ -178,6 +176,7 @@ Inventoried packages: **524**. Review-required selected packages: **0**.
 | Rust | heapless | 0.8.0 | MIT OR Apache-2.0 | permissive |
 | Rust | heck | 0.5.0 | MIT OR Apache-2.0 | permissive |
 | Rust | hex | 0.4.3 | MIT OR Apache-2.0 | permissive |
+| Rust | hmac | 0.12.1 | MIT OR Apache-2.0 | permissive |
 | Rust | html5ever | 0.39.0 | MIT OR Apache-2.0 | permissive |
 | Rust | http | 1.5.0 | MIT OR Apache-2.0 | permissive |
 | Rust | http-body | 1.1.0 | MIT | permissive |
@@ -296,12 +295,12 @@ Inventoried packages: **524**. Review-required selected packages: **0**.
 | Rust | rfd | 0.16.0 | MIT | permissive |
 | Rust | robust | 1.2.0 | MIT OR Apache-2.0 | permissive |
 | Rust | roxmltree | 0.21.1 | MIT OR Apache-2.0 | permissive |
+| Rust | roxmltree | 0.21.2 | MIT OR Apache-2.0 | permissive |
 | Rust | rstar | 0.12.2 | MIT OR Apache-2.0 | permissive |
 | Rust | rust_xlsxwriter | 0.95.0 | MIT OR Apache-2.0 | permissive |
 | Rust | rustc-hash | 1.1.0 | Apache-2.0/MIT | permissive |
 | Rust | rustc_version | 0.4.1 | MIT OR Apache-2.0 | permissive |
 | Rust | rustversion | 1.0.23 | MIT OR Apache-2.0 | permissive |
-| Rust | rustybuzz | 0.20.1 | MIT | permissive |
 | Rust | ryu | 1.0.23 | Apache-2.0 OR BSL-1.0 | permissive |
 | Rust | same-file | 1.0.6 | Unlicense/MIT | permissive |
 | Rust | schemars | 0.8.22 | MIT | permissive |
@@ -331,6 +330,7 @@ Inventoried packages: **524**. Review-required selected packages: **0**.
 | Rust | slab | 0.4.12 | MIT | permissive |
 | Rust | slotmap | 1.1.1 | Zlib | permissive |
 | Rust | smallvec | 1.16.3 | MIT OR Apache-2.0 | permissive |
+| Rust | smallvec | 1.16.4 | MIT OR Apache-2.0 | permissive |
 | Rust | socket2 | 0.6.5 | MIT OR Apache-2.0 | permissive |
 | Rust | softbuffer | 0.4.8 | MIT OR Apache-2.0 | permissive |
 | Rust | sparrow | 0.3.0 | MIT (LICENSE file; manifest omits licence) | permissive |
@@ -341,6 +341,7 @@ Inventoried packages: **524**. Review-required selected packages: **0**.
 | Rust | string_cache | 0.9.0 | MIT OR Apache-2.0 | permissive |
 | Rust | string_cache_codegen | 0.6.1 | MIT OR Apache-2.0 | permissive |
 | Rust | strsim | 0.11.1 | MIT | permissive |
+| Rust | subtle | 2.6.1 | BSD-3-Clause | permissive |
 | Rust | svg | 0.18.0 | Apache-2.0 OR MIT | permissive |
 | Rust | syn | 2.0.119 | MIT OR Apache-2.0 | permissive |
 | Rust | syn | 3.0.9 | MIT OR Apache-2.0 | permissive |
@@ -382,15 +383,10 @@ Inventoried packages: **524**. Review-required selected packages: **0**.
 | Rust | tracing-core | 0.1.36 | MIT | permissive |
 | Rust | tray-icon | 0.25.1 | MIT OR Apache-2.0 | permissive |
 | Rust | try-lock | 0.2.5 | MIT | permissive |
-| Rust | ttf-parser | 0.25.1 | MIT OR Apache-2.0 | permissive |
 | Rust | typed-path | 0.12.3 | MIT OR Apache-2.0 | permissive |
 | Rust | typeid | 1.0.3 | MIT OR Apache-2.0 | permissive |
 | Rust | typenum | 1.20.1 | MIT OR Apache-2.0 | permissive |
-| Rust | unicode-bidi-mirroring | 0.4.0 | MIT/Apache-2.0 | permissive |
-| Rust | unicode-ccc | 0.4.0 | MIT/Apache-2.0 | permissive |
 | Rust | unicode-ident | 1.0.27 | (MIT OR Apache-2.0) AND Unicode-3.0 | permissive |
-| Rust | unicode-properties | 0.1.4 | MIT/Apache-2.0 | permissive |
-| Rust | unicode-script | 0.5.8 | MIT OR Apache-2.0 | permissive |
 | Rust | unicode-segmentation | 1.13.3 | MIT OR Apache-2.0 | permissive |
 | Rust | unicode-width | 0.2.2 | MIT OR Apache-2.0 | permissive |
 | Rust | url | 2.5.8 | MIT OR Apache-2.0 | permissive |
@@ -458,10 +454,10 @@ Inventoried packages: **524**. Review-required selected packages: **0**.
 | Rust | zopfli | 0.8.4 | Apache-2.0 | permissive |
 | Rust | zune-core | 0.4.12 | MIT OR Apache-2.0 OR Zlib | permissive |
 | Rust | zune-jpeg | 0.4.21 | MIT OR Apache-2.0 OR Zlib | permissive |
-| npm | @beta/marker-desktop | 0.8.0 | Apache-2.0 | permissive |
-| npm | @beta/marker-site | 0.8.0 | Apache-2.0 | permissive |
-| npm | @beta/marker-wasm | 0.8.0 | Apache-2.0 | permissive |
-| npm | @beta/marker-web | 0.8.0 | Apache-2.0 | permissive |
+| npm | @beta/marker-desktop | 1.0.0 | Apache-2.0 | permissive |
+| npm | @beta/marker-site | 1.0.0 | Apache-2.0 | permissive |
+| npm | @beta/marker-wasm | 1.0.0 | Apache-2.0 | permissive |
+| npm | @beta/marker-web | 1.0.0 | Apache-2.0 | permissive |
 | npm | @esbuild/win32-x64 | 0.25.12 | MIT | permissive |
 | npm | @esbuild/win32-x64 | 0.28.2 | MIT | permissive |
 | npm | @freesewing/bella | 4.10.2 | MIT | permissive |
@@ -486,14 +482,14 @@ Inventoried packages: **524**. Review-required selected packages: **0**.
 | npm | @freesewing/teagan | 4.10.2 | MIT | permissive |
 | npm | @freesewing/titan | 4.10.2 | MIT | permissive |
 | npm | @jridgewell/sourcemap-codec | 1.6.0 | MIT | permissive |
-| npm | @rollup/rollup-win32-x64-gnu | 4.64.10 | MIT | permissive |
-| npm | @rollup/rollup-win32-x64-msvc | 4.64.10 | MIT | permissive |
+| npm | @rollup/rollup-win32-x64-gnu | 4.68.2 | MIT | permissive |
+| npm | @rollup/rollup-win32-x64-msvc | 4.68.2 | MIT | permissive |
 | npm | @tauri-apps/cli | 2.12.3 | Apache-2.0 OR MIT | permissive |
 | npm | @tauri-apps/cli-win32-x64-msvc | 2.12.3 | Apache-2.0 OR MIT | permissive |
 | npm | @types/chai | 5.2.3 | MIT | permissive |
 | npm | @types/deep-eql | 4.0.2 | MIT | permissive |
-| npm | @types/estree | 1.0.9 | MIT | permissive |
-| npm | @types/node | 26.6.5 | MIT | permissive |
+| npm | @types/estree | 1.0.10 | MIT | permissive |
+| npm | @types/node | 26.6.6 | MIT | permissive |
 | npm | @vitest/expect | 3.2.7 | MIT | permissive |
 | npm | @vitest/mocker | 3.2.7 | MIT | permissive |
 | npm | @vitest/pretty-format | 3.2.7 | MIT | permissive |
@@ -502,8 +498,9 @@ Inventoried packages: **524**. Review-required selected packages: **0**.
 | npm | @vitest/spy | 3.2.7 | MIT | permissive |
 | npm | @vitest/utils | 3.2.7 | MIT | permissive |
 | npm | assertion-error | 2.0.1 | MIT | permissive |
-| npm | beta-open-patterns-freesewing | 0.8.0 | Apache-2.0 | permissive |
-| npm | beta-open-patterns-garmentcode | 0.8.0 | Apache-2.0 | permissive |
+| npm | beta-cutting-room | 1.0.0 | Apache-2.0 | permissive |
+| npm | beta-open-patterns-freesewing | 1.0.0 | Apache-2.0 | permissive |
+| npm | beta-open-patterns-garmentcode | 1.0.0 | Apache-2.0 | permissive |
 | npm | bezier-js | 6.1.4 | MIT | permissive |
 | npm | cac | 6.7.14 | MIT | permissive |
 | npm | chai | 5.3.3 | MIT | permissive |
@@ -515,6 +512,7 @@ Inventoried packages: **524**. Review-required selected packages: **0**.
 | npm | esbuild | 0.28.2 | MIT | permissive |
 | npm | estree-walker | 3.0.3 | MIT | permissive |
 | npm | expect-type | 1.4.0 | Apache-2.0 | permissive |
+| npm | fake-indexeddb | 6.2.8 | Apache-2.0 | permissive |
 | npm | fdir | 6.5.0 | MIT | permissive |
 | npm | hooks | 0.3.2 | MIT | permissive |
 | npm | js-tokens | 9.0.1 | MIT | permissive |
@@ -531,8 +529,8 @@ Inventoried packages: **524**. Review-required selected packages: **0**.
 | npm | picocolors | 1.1.1 | ISC | permissive |
 | npm | picomatch | 4.0.7 | MIT | permissive |
 | npm | polygon-clipping | 0.14.3 | MIT | permissive |
-| npm | postcss | 8.5.31 | MIT | permissive |
-| npm | rollup | 4.64.10 | MIT | permissive |
+| npm | postcss | 8.5.32 | MIT | permissive |
+| npm | rollup | 4.68.2 | MIT | permissive |
 | npm | siginfo | 2.0.0 | ISC | permissive |
 | npm | source-map-js | 1.2.2 | BSD-3-Clause | permissive |
 | npm | splaytree | 3.2.3 | MIT | permissive |
@@ -547,8 +545,8 @@ Inventoried packages: **524**. Review-required selected packages: **0**.
 | npm | tinyspy | 4.0.6 | MIT | permissive |
 | npm | typescript | 5.9.3 | Apache-2.0 | permissive |
 | npm | undici-types | 8.9.0 | MIT | permissive |
-| npm | vite | 6.4.4 | MIT | permissive |
-| npm | vite | 7.3.7 | MIT | permissive |
+| npm | vite | 6.4.6 | MIT | permissive |
+| npm | vite | 7.3.8 | MIT | permissive |
 | npm | vite-node | 3.2.4 | MIT | permissive |
 | npm | vitest | 3.2.7 | MIT | permissive |
 | npm | why-is-node-running | 2.3.0 | MIT | permissive |
@@ -676,7 +674,8 @@ Do not describe the unrestricted all-platform desktop graph as permissive-only.
 
 ## Source and notice delivery
 
-Package sources are fixed by the release Cargo/npm lockfiles. Cargo registry
+Package sources are fixed by the committed Cargo.lock files and, in the public
+repository, the committed package-lock.json. Cargo registry
 sources are at crates.io; npm package sources are at npmjs.com. The sparrow git
 revision is recorded in Cargo.lock. The exact unmodified jagua-rs source is
 available from https://crates.io/api/v1/crates/jagua-rs/1.0.0/download.

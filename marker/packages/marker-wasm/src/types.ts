@@ -38,6 +38,7 @@ export interface Placement {
   layer_allocations?: (LayerAllocation | null)[];
 }
 export interface MarkerResult {
+  search?: { preset: 'quick' | 'production' | 'overnight'; time_limit_s: number; cores: number };
   format: string; job_name: string; width: number; length: number; piece_area: number;
   efficiency: number; engine: string; seed?: number | null; runtime_s?: number;
   /** Useful full-copy area in mm², excluding surplus. Optional only for older saved results. */
@@ -65,7 +66,11 @@ export interface MatchReport extends MatchSummary {
 export interface ValidationReport { matches?: MatchReport[]; ok: boolean; errors: Issue[]; warnings: Issue[]; length: number; piece_area: number; efficiency: number; useful_piece_area?: number; useful_yield?: number; surplus_copies?: number }
 export type Units = 'auto' | 'mm' | 'cm' | 'inch';
 /** beta-marker-dxf::ImportReport. */
-export interface ImportReport { pieces: Piece[]; sizes: string[]; dialect: string; units: Units; warnings: string[]; pairs_assumed?: boolean }
+export interface ImportReport { pieces: Piece[]; sizes: string[]; dialect: string; units: Units; warnings: string[]; pairs_assumed?: boolean;
+  /** Drawing content not imported, with counts (round 1.0). */
+  unsupported?: UnsupportedItem[] }
+/** beta-marker-dxf::Unsupported: what was found, where, how often, and what happened. */
+export interface UnsupportedItem { item: string; layer: string; count: number; result: string }
 /** beta-marker-nest::NestOptions. Seeds must be safe integers in JavaScript. */
 export interface NestOptions { time_limit_s: number; seed?: number | null; workers?: number | null; early_termination?: boolean;
   fixed?: Placement[]; runs?: number; warm_start?: MarkerResult | null }
@@ -84,6 +89,15 @@ export interface CutPlan {
   shortfall: Record<string, number>; overcut: Record<string, number>;
   complete: boolean; optimal_for_evaluated_markers: boolean; markers_evaluated: number;
   runtime_s: number; warnings: string[];
+  /** How the plan compares with the order's approved markers (present when they were passed in). */
+  approved?: ApprovedCheck;
+}
+/** Rust never returns a plan that needs more fabric than the approved markers alone. `note` is one plain sentence. */
+export interface ApprovedCheck {
+  markers: string[]; used: string[]; not_used: string[];
+  alone_fabric_m: number | null; alone_lays: number | null; alone_plies: number | null; saving_m: number | null; note: string;
+  /** fix13a (C13-38): ratios the plan uses that no approved marker has (0 = approved markers only). */
+  new_markers?: number;
 }
 export interface PlanOptions {
   time_per_marker_s: number;
@@ -98,6 +112,14 @@ export interface PlanOptions {
   max_refinements?: number;
   search_nodes?: number;
   seed?: number;
+  /** Also nest other ratios when an approved marker cuts the order exactly (default false). */
+  search_beyond_exact_cover?: boolean;
+  /** Fewest passes in one lay when the order allows it (default 3). */
+  min_passes_per_lay?: number;
+  /** A new marker stays only when it saves at least this many metres (default 1.0)... */
+  marker_saving_m?: number;
+  /** ...and this percent of the plan's fabric (default 0.5). */
+  marker_saving_pct?: number;
 }
 export interface Metrics { length: number; piece_area: number; efficiency: number; useful_piece_area?: number; useful_yield?: number; surplus_copies?: number }
 /** Drawing helpers from Rust; one outline per placement, in the same order. */
@@ -106,7 +128,9 @@ export interface AllowedRotations { angles: number[]; tilt_deg: number; free: bo
 export interface Demand { piece_index: number; piece_id: string; mirrored: boolean; count: number }
 
 /** Roll register: roll distances in metres; width and defect dimensions in mm. */
-export interface RollDefect { id: string; along_m: number; across_mm: number; length_mm: number; width_mm: number; points: number; defect_type: string; action?: 'cut_around'|'cut_out'|'ignore' }
+export interface RollDefect { id: string; along_m: number; across_mm: number; length_mm: number; width_mm: number; points: number; defect_type: string; action?: 'cut_around'|'cut_out'|'ignore';
+  /** fix13a (C13-04): who accepted or cut out the flaw, when and why. */
+  decision?: { by: string; date: string; note?: string } | null }
 export interface Roll { id: string; lot: string; dye_lot: string; shade_group: string; ticket_length_m: number; measured_length_m: number; usable_width_mm: number; shrinkage: Shrinkage; defects: RollDefect[] }
 export interface RollRegister { rolls: Roll[] }
 export interface InspectionSettings { limit: number; unit: 'per100_square_yards'|'per100_square_metres'; point_cap: 'none'|'per_yard'|'per_metre' }
@@ -149,7 +173,7 @@ export type DigitizeRequest = Blob;
 export interface MarkerRequest {job:Job;result:MarkerResult}
 export interface NestRequest {job:Job;options:NestOptions}
 /** A marker already measured for one ratio. The planner reuses it only if it validates for the order. */
-export interface KnownMarker {ratio:Record<string,number>;result:MarkerResult}
+export interface KnownMarker {ratio:Record<string,number>;result:MarkerResult;approved?:boolean;name?:string}
 export interface PlanRequest {order:CutOrder;options:PlanOptions;markers?:KnownMarker[]}
 export interface ExportOptions {marks?:boolean;labels?:boolean;pdf_tile_mm?:number|null;rotate?:boolean}
 export interface ExportRequest extends MarkerRequest {options?:ExportOptions}

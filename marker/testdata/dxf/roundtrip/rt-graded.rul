@@ -1,0 +1,11 @@
+// Original Project BETA round-trip grading exercise, CC BY 4.0
+SIZES: S M L XL
+BASE: M
+UNITS: MM
+MODE: CUMULATIVE
+RULE: 1 5,5 0,0 -5,-5 -10,-10
+RULE: 2 -5,5 0,0 5,-5 10,-10
+RULE: 3 -5,-10 0,0 5,10 10,20
+RULE: 4 -2.5,-12 0,0 2.5,12 5,24
+RULE: 5 5,-10 0,0 -5,10 -10,20
+END

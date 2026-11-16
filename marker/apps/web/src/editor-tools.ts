@@ -23,7 +23,9 @@ const shortcuts = [
   ['F', 'Flip selected pieces when allowed'], ['S', 'Swap exactly two selected pieces'], ['L', 'Lock or unlock selected group'],
   ['C / E', 'Compact all / Close the end'], ['Delete', 'Return selected unlocked pieces to the unplaced list'],
   ['M', 'Measure mode; click two points'], ['Enter', 'Place armed copy at numeric X/Y, or finish numeric measure'],
-  ['Ctrl+Z / Ctrl+Y', 'Undo / redo one action'], ['0 / + / −', 'Fit / zoom in / zoom out'], ['Escape', 'Cancel mode or drag and clear selection'], ['?', 'Open keyboard help'],
+  ['Ctrl+Z / Ctrl+Y', 'Undo / redo one action'], ['0 / + / −', 'Fit the whole marker (again: fill the height) / zoom in / zoom out'], ['Z', 'Zoom to the selected pieces'],
+  ['B / P', 'Show or hide the piece bank / the properties panel'], ['Shift+G / T', 'Grid / piece labels on or off'], ['Ctrl+Enter', 'Nest the marker'],
+  ['Piece bank: arrows, Enter', 'Move through pieces; Enter places a missing copy, Space selects its copies on the marker'], ['Escape', 'Cancel mode or drag and clear selection'], ['?', 'Open keyboard help'],
 ];
 /** Editor-only controls. All geometry, demand accounting, measurements and reuse checks call WASM. */
 export function installEditorTools(host: Host) {
@@ -69,7 +71,9 @@ export function installEditorTools(host: Host) {
       <div class="inspector-row"><button type="button" id="ed-measure-numeric">${icon('measure')}Measure</button><button type="button" id="ed-place-numeric">${icon('target')}Place armed copy</button></div>
       <p id="ed-measurement" class="measurement" role="status">Choose two points on the marker, or enter coordinates.</p></details>`);
   $('.validation-panel').insertAdjacentHTML('beforeend', `<p id="ed-status" class="ed-status" role="status" aria-live="polite"></p><details class="advanced"><summary>Overlaps and gaps</summary><div class="toolgroup"><label>Display tolerance (mm²)<input id="ed-tolerance" type="number" value="0" min="0" step="0.01"></label><label>Resolve direction<select id="ed-resolve-direction"><option>right</option><option>left</option><option>up</option><option>down</option></select></label><button id="ed-resolve">Resolve by bump</button></div><p id="ed-overlap" role="status"></p><ul id="ed-pairs"></ul><p class="hint">Display tolerance labels small overlaps only. Every overlap remains a cutting error. Areas are summed per intersecting pair.</p></details>`);
-  $('.under-canvas').insertAdjacentHTML('afterend', `<section class="editor-supply" id="ed-supply" aria-labelledby="ed-bin-title"><details open><summary id="ed-bin-title">Piece bin: unplaced pieces <span id="ed-unplaced-count"></span></summary><p class="hint">Remove a piece to return it here. Choose a copy, then click a clear point on the marker, or use exact X/Y placement in the Tools panel. Rust bumps it left after placing.</p><div class="toolgroup"><button id="ed-fill">${icon('fill')}Fill gaps</button><button id="ed-empty">Build by hand (remove all unlocked)</button></div><div id="ed-unplaced" class="ed-unplaced"></div></details><details><summary>${icon('library')}Marker library</summary><p class="hint">Saved in this browser with the job, piece geometry and ratio. Reuse checks all rules and validates the saved layout. Export a backup before clearing browser storage.</p><div class="toolgroup"><label>Marker name<input id="ed-library-name" value="Finished marker"></label><button id="ed-library-save">Save finished marker</button><button id="ed-library-export">Export library JSON</button><label>Restore backup<input id="ed-library-import" type="file" accept=".json"></label></div><label>Saved marker<select id="ed-library-choice"></select></label><div class="toolgroup"><button id="ed-library-reuse">Reuse marker for current job</button><button id="ed-library-delete" class="danger">Delete selected saved marker</button></div><p id="ed-library-status" role="status"></p></details></section>`);
+  // Piece bin (unplaced copies) under the piece bank; the marker library at the end of the Tools tab.
+  $('#mw-bank-foot').insertAdjacentHTML('beforeend', `<section class="editor-supply" id="ed-supply" aria-labelledby="ed-bin-title"><details><summary id="ed-bin-title">Unplaced copies <span id="ed-unplaced-count"></span></summary><p class="hint">Remove a piece (Delete) to return it here. Choose a copy, then click a clear point on the marker, or use exact X/Y placement in Tools. BETA moves it left after placing.</p><div id="ed-unplaced" class="ed-unplaced"></div></details><div class="toolgroup mw-bin-actions"><button id="ed-fill" data-tip="Place every unplaced copy into the gaps">${icon('fill')}Fill gaps</button><button id="ed-empty" data-tip="Remove all unlocked pieces to build the marker by hand">Build by hand</button></div></section>`);
+  $('#inspector-tools').insertAdjacentHTML('beforeend', `<details class="inspector-section editor-tools" id="ed-library-details"><summary>${icon('library')}Marker library</summary><p class="hint">Saved in this browser with the job, piece geometry and ratio. Reuse checks all rules and validates the saved layout. Export a backup before clearing browser storage.</p><div class="toolgroup"><label>Marker name<input id="ed-library-name" value="Finished marker"></label><button id="ed-library-save">Save finished marker</button><button id="ed-library-export">Export library file</button><label>Restore backup<input id="ed-library-import" type="file" accept=".json"></label></div><label>Saved marker<select id="ed-library-choice"></select></label><div class="toolgroup"><button id="ed-library-reuse">Reuse marker for current job</button><button id="ed-library-delete" class="danger">Delete selected saved marker</button></div><p id="ed-library-status" role="status"></p></details>`);
   document.body.insertAdjacentHTML('beforeend', `<dialog id="ed-shortcuts" aria-labelledby="ed-shortcut-title"><div class="dialog-body"><h2 id="ed-shortcut-title">Editor keyboard shortcuts</h2><p>All fields and tools also work with Tab, Enter and Space. Arrows act on the canvas. Select a group using the filter, Select all, Shift+click or Select box.</p><dl>${shortcuts.map(([key,help]) => `<dt><kbd>${key}</kbd></dt><dd>${help}</dd>`).join('')}</dl><form method="dialog" class="dialog-actions"><button class="primary">Close</button></form></div></dialog>`);
   document.body.insertAdjacentHTML('beforeend', `<dialog id="ed-area-dialog" aria-labelledby="ed-area-title" aria-describedby="ed-area-how"><div class="dialog-body"><h2 id="ed-area-title">Improve one area of the marker</h2>
     <ol class="ed-area-how" id="ed-area-how"><li><strong>Choose the area.</strong> Draw a box around the pieces to tighten, or type its corners.</li><li><strong>Preview.</strong> BETA pushes the pieces inside the box closer together. Pieces outside it, locked pieces and pieces that cross the box edge do not move.</li><li><strong>Apply</strong> if it is better. Undo puts the old marker back.</li></ol>
@@ -122,7 +126,7 @@ export function installEditorTools(host: Host) {
     host.message('Area improvement applied as one edit. Undo restores the previous marker.');
   });
   function guarded(fn: () => void): void { if (host.busy()) return; try { fn(); } catch (e) { host.message(String(e), true); } }
-  function core(): EditorCore { const c = host.core(); if (!c) throw new Error('Rust editing tools are loading. Rebuild marker WASM if this message persists.'); return c; }
+  function core(): EditorCore { const c = host.core(); if (!c) throw new Error('Editing tools are loading. Reload the page if this message stays.'); return c; }
   function run(action: Record<string, unknown>): void {
     guarded(() => {
       const out = core().apply(host.get(), host.selection(), action);
@@ -169,12 +173,16 @@ export function installEditorTools(host: Host) {
   function chosen(): LibraryEntry { const e=library.find(e=>e.id===$<HTMLSelectElement>('#ed-library-choice').value);if(!e)throw new Error('Choose a saved marker.');return e; }
   function renderLibrary(): void { const select=$<HTMLSelectElement>('#ed-library-choice');const old=select.value;select.innerHTML=library.map(e=>`<option value="${esc(e.id)}">${esc(e.label)} · ${esc(e.savedAt.slice(0,10))}</option>`).join('');if(library.some(e=>e.id===old))select.value=old;$('#ed-library-status').textContent=libraryProblem||`${library.length} / 50 markers saved.`; }
   function renderChecks(): void {
-    if (!inspection) { $('#ed-status').textContent='Rust editing checks are unavailable.'; return; }
+    if (!inspection) { $('#ed-status').textContent='Editing checks are not available.'; return; }
     const overlap=inspection.pairs.reduce((sum,p)=>sum+p.overlap_mm2,0), gaps=inspection.pairs.filter(p=>p.overlap_mm2<=1e-7).length;
     const tolerance=Math.max(0,n('#ed-tolerance'));
     $('#ed-overlap').textContent=`Overlap ${overlap.toFixed(3)} mm² · ${gaps} gap violations · ${inspection.section_violations.length} section violations · ${inspection.end_violations.length} pieces past end. ${overlap>0 && overlap<=tolerance?'Within display tolerance; still invalid for cutting.':''}`;
     $('#ed-pairs').innerHTML=inspection.pairs.slice(0,30).map(p=>`<li>Copies ${p.a+1} / ${p.b+1}: overlap ${p.overlap_mm2.toFixed(3)} mm²; gap ${shortLength(p.distance_mm, appUnit(), false)} / ${shortLength(p.required_mm)}</li>`).join('');
-    $('#ed-status').textContent=`Length ${longLength(inspection.validation.length).value} ${longLength(inspection.validation.length).unit} · table ${longLength(inspection.table_length).value} ${longLength(inspection.table_length).unit} · efficiency ${(inspection.table_efficiency*100).toFixed(1)}% · ${host.get().result.placements.length} placed / ${inspection.unplaced.length} unplaced · ${inspection.pairs.length} gap/overlap pairs · ${inspection.validation.errors.length} rule errors`;
+    // C11-80: pieces not placed yet are not rule errors. A marker that is not nested says how many pieces wait.
+    const placed=host.get().result.placements.length,waiting=inspection.unplaced.length,ruleErrors=inspection.validation.errors.filter(e=>e.code!=='missing_piece').length;
+    const plural=(n:number,one:string,many:string)=>`${n} ${n===1?one:many}`;
+    $('#ed-status').textContent=!placed?`${plural(waiting,'piece','pieces')} ready to nest. Choose Nest marker.`
+      :`Length ${longLength(inspection.validation.length).value} ${longLength(inspection.validation.length).unit} · table ${longLength(inspection.table_length).value} ${longLength(inspection.table_length).unit} · efficiency ${(inspection.table_efficiency*100).toFixed(1)}% · ${placed} placed${waiting?` · ${waiting} not placed`:''} · ${plural(inspection.pairs.length,'gap or overlap','gaps or overlaps')} · ${plural(ruleErrors,'rule error','rule errors')}`;
   }
   function refresh(): void {
     try { inspection=host.core()?.inspect(host.get()); } catch(e) { inspection=undefined; host.message(`Editor checks failed: ${String(e)}`,true); }
@@ -216,7 +224,11 @@ export function installEditorTools(host: Host) {
     const d=directions[event.key];if(d&&host.selection().length){if(event.altKey)run({op:'bump',direction:d[0]});else {const step=event.shiftKey?10:n('#ed-step');run({op:'move',delta:[d[1][0]*step,d[1][1]*step]});}return true;}return false;
   }
   renderLibrary();
-  return {run,refresh,selection,point,overlay,key,mode:()=>mode,inspection:()=>inspection,
+  /** Arm an unplaced copy (index into the unplaced list): the next click on the marker places it. */
+  function arm(index: number): void { armed = index; setMode('place'); refresh(); }
+  /** Place an unplaced copy at a marker point (drag from the piece bank). */
+  function placeAt(index: number, at: Pt): void { armed = index; mode = 'place'; guarded(() => place(at)); if (mode === 'place') setMode('move'); }
+  return {run,refresh,selection,point,overlay,key,arm,placeAt,mode:()=>mode,inspection:()=>inspection,
     preview: (original: DocumentState, action: Record<string,unknown>): DocumentState => documentFromEdit(core().apply(original,cleanSelection(host.selection(),original.result.placements.length),action)),
   };
 }

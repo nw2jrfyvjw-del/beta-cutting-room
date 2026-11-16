@@ -1,6 +1,6 @@
 {
   "name": "@beta/marker-wasm",
-  "version": "0.8.0",
+  "version": "1.0.0",
   "description": "Typed offline Rust WASM bindings for BETA Marker",
   "license": "Apache-2.0",
   "type": "module",
@@ -8,7 +8,8 @@
   "types": "./src/index.ts",
   "exports": {
     ".": "./src/index.ts",
-    "./geometry": "./src/geometry.ts"
+    "./geometry": "./src/geometry.ts",
+    "./assets": "./src/assets.ts"
   },
   "scripts": {
     "build:wasm": "node scripts/build-wasm.mjs",

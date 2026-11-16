@@ -11,62 +11,62 @@ import type { BuildContext } from './context.ts';
 /** Three ways in, by visitor. Each has a real screenshot of the app (sample data) and three plain points. */
 const paths = [
   {
-    id: 'path-paper', who: 'Small unit with paper patterns', title: 'Photo of your paper patterns', img: 'path-paper', phone: true,
-    alt: 'Photo to marker on a phone: the pieces BETA found in a photo of paper patterns, outlined, with an A4 sheet for scale',
-    points: ['Photograph the paper pieces on a dark cloth, with an A4 sheet beside them for scale.', 'Check one tape measurement, name each part and set its fabric.', 'Get a marker, full-size tiles to print, or a chalk guide. No CAD needed.'],
-    cta: 'Digitize paper patterns', href: 'app/#/quick',
+    id: 'path-paper', who: 'Tailor or small shop with a phone', title: 'Small shop mode', img: 'path-paper', phone: true,
+    alt: 'Small shop mode on a phone: the cloth calculator answer, how many metres of cloth to buy',
+    points: ['Cloth calculator: pick a garment, sizes and cloth width, and get one number to buy.', 'Photo of your paper pattern beside an A4 sheet, then check two distances with a tape.', 'A4 pages or a chalk guide. One question per screen; it works offline after the first visit.'],
+    cta: 'Open Small shop mode', href: 'app/#/shop',
+  },
+  {
+    id: 'path-room', who: 'Cutting room', title: 'Factory office with a job database', img: 'path-factory', phone: false,
+    alt: 'Factory office: sample order PO-24117 with quantities by colour and size, fabric groups and progress',
+    points: ['One job database links order, markers, cut plan and lays, rolls, stock, bundles and sewing issue.', 'Plan all colours in one step; overcut needs an approval; markers from an old pattern are blocked.', 'Open the sample factory on Home to see every screen filled with invented data.'],
+    cta: 'Open the Factory office', href: 'app/#/home',
   },
   {
     id: 'path-pattern', who: 'Pattern master', title: 'Make a style from a block', img: 'path-pattern', phone: false,
     alt: 'Make a style: the T-shirt block on the drafting canvas with front and back pieces, notches and grain lines',
-    points: ['Start from seven basic blocks (T-shirt, shirt, trouser, skirt, kurta, polo, track pant) or a blank sheet.', 'Grade every size from one size chart, with seam checks and a spec sheet.', 'Export DXF-AAMA, plotter PLT and a 1:1 PDF.'],
+    points: ['Start from seven basic blocks (T-shirt, shirt, trouser, skirt, kurta, polo, track pant) or a blank sheet.', 'Grade every size from one size chart, with seam checks and a spec sheet.', 'Nest the marker and export DXF-AAMA, plotter PLT and a 1:1 PDF.'],
     cta: 'Make a style', href: 'app/#/style',
-  },
-  {
-    id: 'path-room', who: 'Cutting room', title: 'From DXF to the cutting floor', img: 'path-marker', phone: false,
-    alt: 'A T-shirt marker in four sizes, every piece labelled with its name and size, all checks passed',
-    points: ['Open DXF-AAMA pieces from your CAD and nest a marker on your fabric width.', 'Plan the cut: lays, plies and fabric for the whole order, and compare widths by cost.', 'Rolls, spreading sheets, bundles, tickets and the sewing hand-off.'],
-    cta: 'Open DXF files', href: 'app/#/marker',
   },
 ];
 
-/** Everything that exists, grouped. "New" marks what 0.8 adds. */
+/** Everything that exists, grouped. "New in 1.0" marks what came after the last public release (0.8.0). */
 const groups: { icon: string; title: string; items: [string, boolean?][] }[] = [
-  { icon: 'pattern', title: 'Pattern', items: [
-    ['Seven editable basic blocks or a blank sheet, on a drafting canvas'],
-    ['Size-chart grading, all sizes stacked, seam checks'],
-    ['Spec sheet: points of measure per size (PDF, Excel)'],
-    ['DXF-AAMA, plotter PLT and 1:1 PDF out; DXF-AAMA and a Seamly2D subset in'],
+  { icon: 'people', title: 'Small shop mode', items: [
+    ['Cloth calculator: one number to buy', true],
+    ['Photo of a paper pattern with an A4 sheet as the scale, and two tape checks', true],
+    ['A4 pages, chalk guide or send from the phone', true],
+    ['Back and Undo on every screen; offline after the first visit', true],
+  ] },
+  { icon: 'plan', title: 'Factory office', items: [
+    ['One job database: orders, markers, lays, rolls, stock and bundles, with a sample factory', true],
+    ['Batch markers, plot dialog with title block and plotter profiles', true],
+    ['Plan all colours, overcut approval, stock and remnants', true],
+    ['Pattern revisions: markers from an old pattern are blocked', true],
+    ['Cut plans, roll inspection, spreading sheets, bundles, QR tickets and sewing issue'],
   ] },
   { icon: 'marker', title: 'Marker', items: [
     ['Automatic nesting with grain, one-way nap, left/right pairs, ratios and gaps'],
-    ['The marker improves live on screen; stop and keep the best'],
-    ['Improve one area by hand: preview, apply, undo', true],
-    ['Keeps your previous marker when it is shorter and still valid', true],
+    ['Uses several processor cores; the marker improves live; stop and keep the best'],
+    ['Edit by hand: move, rotate, compact, improve one area with undo'],
     ['Every marker checked by an independent validator; plotter, DXF, PDF and cutter files'],
   ] },
-  { icon: 'plan', title: 'Cutting room', items: [
-    ['Cut plans: ratios, plies, passes and fabric for an order'],
-    ['Compare fabric widths, ratios and the cost of the whole order', true],
-    ['Rolls: 4-point inspection, shade and shrinkage groups'],
-    ['Spreading sheets, bundles, QR tickets, re-cuts and the sewing hand-off'],
-  ] },
-  { icon: 'people', title: 'Small factories', items: [
-    ['Photo to marker on a phone, with an A4 sheet as the scale'],
-    ['Reusable paper pattern sets with a tape check', true],
-    ['Fabric groups (main, lining, rib, fusing) with GSM, one marker each', true],
-    ['Full-size tiles, chalk guide and projector mode; works offline as an app'],
+  { icon: 'pattern', title: 'Pattern', items: [
+    ['Seven editable basic blocks or a blank sheet, on a drafting canvas'],
+    ['Size-chart grading, all sizes stacked, seam checks, spec sheet'],
+    ['DXF-AAMA and a Seamly2D subset in; DXF-AAMA, plotter PLT and 1:1 PDF out'],
+    ['DXF and RUL round-trip check', true],
   ] },
 ];
 
 const notYet = [
-  'The 0.8 additions (area improvement, order-cost comparison, paper pattern sets) are new and tested only in parts.',
-  'Basic blocks pass 10,806 automatic checks, but they need sewn samples and a fit review by a pattern master.',
+  'Treat 1.0 as a pilot. No named plotter/cutter acceptance trial or permission-cleared sewn-sample series is published. Feature lists and gains on different benchmark sets do not establish commercial CAD parity.',
+  'Digitizing accuracy comes from rendered test photos. Real phone photos of measured paper patterns are not yet tested; a tape check proves two distances, not every curve.',
+  'Basic blocks pass the automatic block checks (seam lengths, notches and grain in every size; pattern/crates/beta-pattern-core/tests/block_quality.rs), but they need sewn samples and a fit review by a pattern master.',
   'Folded and tube lays use more fabric than open lays on many orders. The app shows the real yield so you can see it.',
-  'Real-photo accuracy of Photo to marker is not yet measured in factories. Check sizes against the paper before cutting.',
-  'Plotter and cutter profiles are generic. Test them on your machines before production.',
-  'The browser plans on one thread (about 2 seconds per marker). Big jobs are much better in the desktop app.',
-  'The Windows installer is not code-signed yet, so Windows may show a warning. Hindi and Tamil are drafts.',
+  'Plotter, label-printer and cutter profiles are generic. Test them on your machines before production.',
+  'History import and DXF interchange were tested with BETA-made files only, not with files from other CAD systems.',
+  'English only. The Windows installer is not code-signed yet, so Windows may show a warning.',
 ];
 
 export function downloadButton(url: string | null, label: string, cls = 'btn btn-primary', sub?: string): Raw {
@@ -113,32 +113,35 @@ function benchCard(run: Run, title: string, sub: string): Raw {
 
 /** Benchmark highlight: mean, median and win/tie/loss always together, from the data; folded fabric said plainly. */
 function benchmarkHighlight(runs: Run[]): Raw {
-  const lm = pick(runs, 'lectra-matched'); const l60 = pick(runs, 'lectra-60s-08') ?? pick(runs, 'lectra-60s');
-  const shown = [lm, l60].filter((r): r is Run => r !== undefined);
-  if (!shown.length) return html``;
-  const losesMore = shown.some((r) => { const g = headlineGroup(r); return g.win !== null && g.loss !== null && g.loss + g.too_long_losses > g.win; });
-  const summary = losesMore
-    ? 'BETA is close to Lectra’s recorded results, but it still loses more tasks than it wins. We publish every number so you can check.'
-    : 'BETA is close to Lectra’s recorded results on this sample. This is not a general win. We publish every number so you can check.';
-  const cards: Raw[] = [];
-  if (lm) cards.push(benchCard(lm, 'Historical 20 October: with Lectra’s own time per task', `About 5 minutes per task · ${headlineGroup(lm).attempts} tasks`));
-  if (l60) cards.push(benchCard(l60, '0.8, 28 October: 60 seconds per task', `${headlineGroup(l60).attempts} tasks`));
-  return section('benchmark', 'Honest numbers: mixed, not a win', html`
-<div class="bench-grid">${cards}</div>
+  const l60 = pick(runs, 'lectra-60s-08') ?? pick(runs, 'lectra-60s');
+  if (!l60) return html``;
+  const cards: Raw[] = [benchCard(l60, 'Newest full run: 0.8.0, 28 October, 60 seconds per task', `${headlineGroup(l60).attempts} public Lectra tasks`)];
+  return section('benchmark', 'Honest numbers: behind Lectra on average', html`
+<div class="bench-grid">${cards}
+  <article class="bench-card" data-reveal>
+    <header><h3>1.0 against earlier BETA (not against Lectra)</h3><p class="muted small">28 frozen cases · 60 seconds · two seeds</p></header>
+    <ul class="check-list">
+      <li>Eight cores: <strong>+0.70 points</strong> over one core; 22 cases better, 6 the same, none worse.</li>
+      <li><strong>+0.98 points</strong> over the 0.9 eight-core setting.</li>
+      <li>0.9 with four cores: +0.52 points over the 0.8 engine on 100 of the same Lectra tasks.</li>
+    </ul>
+    <p class="small muted">1.0 has no new full Lectra run. These gains do not show how 1.0 compares with Lectra.</p>
+  </article>
+</div>
 <div class="bench-foot" data-reveal>
-  <p><strong>No general win over Lectra.</strong> ${summary} Points (pp) are BETA’s marker efficiency minus Lectra’s; below zero means BETA’s marker was longer.</p>
+  <p><strong>No general win over Lectra.</strong> BETA is behind Lectra’s recorded results on average and loses more tasks than it wins. We publish every number so you can check. Points (pp) are BETA’s marker efficiency minus Lectra’s; below zero means BETA’s marker was longer.</p>
   <a class="link-arrow" href="benchmark.html">Method, assumptions and all results<span aria-hidden="true"> →</span></a>
 </div>
 <div class="callout callout-plain fold-note" data-reveal>
   <h3>Folded fabric is still behind open fabric</h3>
-  <p>In our 0.7 tests, folded T-shirt orders with odd counts per size needed 23% to 74% more fabric than an open lay, and tubes about 11% to 12% more. 0.8 tries mixed fold choices per piece: in a small pilot on 12 public jobs the change ranged from 1.9% more fabric (folded hoodie) to 5.7% less (shirt with a locked piece); the folded T-shirt did not change. The app shows the real yield and the pieces cut but not used, so you can decide.</p>
+  <p>In our 0.7 tests, folded T-shirt orders with odd counts per size needed 23% to 74% more fabric than an open lay, and tubes about 11% to 12% more. Since 0.8 BETA tries mixed fold choices per piece: in a small pilot on 12 public jobs the change ranged from 1.9% more fabric (folded hoodie) to 5.7% less (shirt with a locked piece); the folded T-shirt did not change. The app shows the real yield and the pieces cut but not used, so you can decide.</p>
 </div>`, { eyebrow: 'Public benchmark', lead: 'We test BETA on the public Lectra dataset: real nesting tasks from fashion companies, with the efficiency Lectra’s own engine reached on each one.', cls: 'section-alt' });
 }
 
 /** "Watch the demo": a self-hosted video with captions, or a poster linking to the video file. */
 export function demoVideo(ctx: BuildContext): Raw {
   const v = site.demoVideo;
-  const meta = html`<p class="video-meta"><span>${v.length}</span><span>Captions in English</span><span>Real app, sample data</span></p>`;
+  const meta = html`<p class="video-meta"><span>${v.length}</span><span>Captions in English</span><span>Real app ${v.recordedWith}, sample data</span></p>`;
   let media: Raw;
   if (ctx.video) {
     media = html`<video class="demo-video" controls preload="none" playsinline poster="${v.poster}" width="1920" height="1080" aria-describedby="demo-title-desc">
@@ -186,8 +189,8 @@ function heroPicture(ctx: BuildContext): Raw {
 
 function pathCard(p: (typeof paths)[number], i: number): Raw {
   const pic = p.phone
-    ? html`<div class="path-phone"><img src="${`assets/screens/${p.img}-390.webp`}" srcset="${`assets/screens/${p.img}-390.webp 390w, assets/screens/${p.img}-600.webp 600w`}" sizes="(max-width: 700px) 60vw, 240px" alt="${p.alt}" width="390" height="700" loading="lazy" decoding="async"></div>`
-    : html`<div class="path-shot"><img src="${`assets/screens/${p.img}-800.webp`}" srcset="${`assets/screens/${p.img}-800.webp 800w, assets/screens/${p.img}-1200.webp 1200w`}" sizes="(max-width: 700px) 92vw, (max-width: 1100px) 46vw, 400px" alt="${p.alt}" width="800" height="500" loading="lazy" decoding="async"></div>`;
+    ? html`<div class="path-phone"><img src="${`assets/screens/${p.img}-390.webp`}" srcset="${`assets/screens/${p.img}-390.webp 390w, assets/screens/${p.img}-600.webp 600w`}" sizes="(max-width: 700px) 60vw, 240px" alt="${p.alt}" width="390" height="844" loading="lazy" decoding="async"></div>`
+    : html`<div class="path-shot"><img src="${`assets/screens/${p.img}-800.webp`}" srcset="${`assets/screens/${p.img}-800.webp 800w, assets/screens/${p.img}-1200.webp 1200w`}" sizes="(max-width: 700px) 92vw, (max-width: 1100px) 46vw, 400px" alt="${p.alt}" width="800" height="450" loading="lazy" decoding="async"></div>`;
   return html`<article class="path-card${p.phone ? ' path-card-phone' : ''}" id="${p.id}" data-reveal>
   <div class="path-pic">${pic}</div>
   <div class="path-copy">
@@ -206,9 +209,9 @@ export function homePage(ctx: BuildContext): Raw {
   <div class="hero-bg" aria-hidden="true"><span class="blob blob-1"></span><span class="blob blob-2"></span><span class="blob blob-3"></span></div>
   <div class="wrap hero-inner">
     <div class="hero-copy">
-      <p class="hero-pills"><span class="pill">Version ${site.version}</span><span class="pill">Free and open source</span><a class="pill pill-fun" href="#help"><span aria-hidden="true">✦</span> A fun project, built with modern AI tools</a></p>
+      <p class="hero-pills"><span class="pill">Version ${site.version}</span><span class="pill">Free and open source</span><a class="pill pill-fun" href="#paths">New in 1.0: Small shop mode and a job database</a></p>
       <h1 class="hero-title">Free, open-source <span class="hl"><span class="nowrap">cutting-room</span> software</span> for garment factories</h1>
-      <p class="hero-lead">Patterns, markers and cut plans, in your browser. Nothing to install, no account, and your files stay on your device.</p>
+      <p class="hero-lead">Patterns, markers, cut plans, rolls and stock, in your browser, with a phone-first mode for small shops. Nothing to install, no account, and your files stay on your device.</p>
       <div class="cta-row">
         ${site.tourUrl ? downloadButton(site.tourUrl, 'Try it now, no install', 'btn btn-primary btn-large btn-try', 'A 60-second tour on a real T-shirt') : ''}
         <a class="btn btn-secondary btn-large" href="#download"><span class="btn-label">Download</span><span class="btn-sub">Windows app · Linux server</span></a>
@@ -226,11 +229,11 @@ ${demoVideo(ctx)}
 
 ${section('paths', 'Start where you are', html`
 <div class="paths">${paths.map((p, i) => pathCard(p, i))}</div>
-<p class="note">Real screens of the app with sample data. Every path has a sample, so you can try it before you use your own files.</p>`, { eyebrow: 'Three ways in', lead: 'Paper patterns on a phone, a pattern master’s drafting table, or a cutting room with CAD files: each one works in the browser.' })}
+<p class="note">Real screens of the 1.0 app with sample data. Every path has a sample, so you can try it before you use your own files.</p>`, { eyebrow: 'Three ways in', lead: 'A tailor with a phone, a cutting room with orders and CAD files, or a pattern master’s drafting table: each one works in the browser.' })}
 
 ${section('features', 'What BETA does today', html`
 <div class="card-grid card-grid-4 feature-groups" data-reveal data-stagger>
-  ${groups.map((g) => html`<article class="card feature-card"><span class="card-icon">${icon(g.icon)}</span><h3>${g.title}</h3><ul class="check-list">${g.items.map(([text, isNew]) => html`<li>${text}${isNew ? html` <span class="new-tag">New in 0.8</span>` : ''}</li>`)}</ul></article>`)}
+  ${groups.map((g) => html`<article class="card feature-card"><span class="card-icon">${icon(g.icon)}</span><h3>${g.title}</h3><ul class="check-list">${g.items.map(([text, isNew]) => html`<li>${text}${isNew ? html` <span class="new-tag">New in 1.0</span>` : ''}</li>`)}</ul></article>`)}
 </div>
 <div class="callout callout-plain not-yet" data-reveal>
   <h3>Not yet, or not proven</h3>
@@ -261,9 +264,8 @@ ${benchmarkHighlight(ctx.runs)}
 <section class="section section-alt" id="help" aria-labelledby="help-title">
   <div class="wrap fun-grid">
     <div class="fun-card" data-reveal>
-      <span class="fun-badge"><span aria-hidden="true">✦</span> A fun project</span>
       <h2 id="help-title">A fun project, built with modern AI tools: we need your help</h2>
-      <p>BETA Cutting Room is a fun project by a small team. We build it with the help of modern AI coding assistants, and we test it like serious software: an independent validator checks every marker before you can export it.</p>
+      <p>Sohit and contributors build BETA Cutting Room with the help of AI coding assistants, and test it like serious software: an independent validator checks every marker before you can export it.</p>
       <p><strong>BETA is young and not perfect yet.</strong> Try it on a real job and tell us what is wrong, confusing or missing. Pattern masters, cutting masters and developers are all welcome.</p>
       <div class="contribute-row">
         ${site.repoUrl ? html`<a class="btn btn-secondary btn-small" href="${site.repoUrl}" rel="noopener noreferrer external">See the code on GitHub<span class="sr-only"> (external site)</span></a>` : ''}
@@ -293,14 +295,14 @@ ${section('download', 'Download', html`
   <article class="card download-card">
     <span class="card-icon">${icon('download')}</span>
     <h3>Windows app</h3>
-    <p>For one PC. Windows 10 or 11, 64-bit. ${d.windows.size}. No administrator rights needed. Or the portable ZIP (${d.portable.size}).</p>
+    <p>For one PC. Windows 10 or 11, 64-bit.${d.windows.size ? ` ${d.windows.size}.` : ''} No administrator rights needed. Or the portable ZIP${d.portable.size ? ` (${d.portable.size})` : ''}.</p>
     ${downloadButton(d.windows.url, 'Download installer', 'btn btn-secondary')}
     <p class="small muted">${downloadButton(d.portable.url, 'Portable ZIP', 'link-plain')} · <a href="install.html#windows">Installation steps</a></p>
   </article>
   <article class="card download-card">
     <span class="card-icon">${icon('server')}</span>
     <h3>Linux server</h3>
-    <p>Runs the same app for a whole factory network with <code>beta-marker serve</code>. ${d.server.size}. Needs glibc 2.31 or newer.</p>
+    <p>Runs the same app for a whole factory network with <code>beta-marker serve</code>, with an optional shared job database: sign-in, six roles and an audit log with old and new values.${d.server.size ? ` ${d.server.size}.` : ''} Needs glibc 2.31 or newer.</p>
     ${downloadButton(d.server.url, 'Download server', 'btn btn-secondary')}
     <p class="small muted"><a href="install.html#server">Server steps</a></p>
   </article>

@@ -1,7 +1,10 @@
 import type { Job, MarkerResult, Placement } from './types';
 
-/** Browser search is always single threaded. All geometry runs in Rust. */
+/** Independent single-thread WASM searches. All geometry runs in Rust. */
 export interface BrowserNestOptions {
+  /** Upper bound; device CPU and memory limits may reduce it. */
+  cores?: number;
+  preset?: 'quick' | 'production' | 'overnight';
   time_limit_s?: number;
   seed?: number | null;
   /** Search allowance per round (0.05–30 seconds); setup/checks add overhead. Default 2. */
@@ -9,6 +12,14 @@ export interface BrowserNestOptions {
   early_termination?: boolean;
   fixed?: Placement[];
   warm_start?: MarkerResult | null;
+  /** Pool schedule override for measurements; omit to use the default. */
+  portfolio?: BrowserPortfolio;
+}
+export interface BrowserPortfolio {
+  /** Fractions of the time limit at which the weakest helper workers stop. */
+  prune_at?: number[];
+  /** Share of running helper workers kept at each prune point (default 0.5). */
+  prune_keep?: number;
 }
 export interface NestProgress {
   /** Within-round update; no continue acknowledgement is required. */

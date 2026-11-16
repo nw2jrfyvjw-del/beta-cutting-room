@@ -2,10 +2,10 @@
 
 This independent Rust 2024 crate adds versioned CSV/XLSX receiving, spreading
 release sheets, floor status and measured fabric use, re-cut workflow and sewing
-bundle issue. The new **Floor** tab uses this exact crate through WASM. It works
+bundle issue. The app's **Cutting floor** screen uses this exact crate through WASM. It works
 offline in the browser and in the desktop WebView. No new HTTP route is required.
 
-The [printable manual](../../docs/CUTTING-ROOM-MANUAL.html) covers the complete
+The [user manual](../../docs/USER-MANUAL.html) covers the complete
 operator flow. The [module audit](../../docs/CUTTING-ROOM-STATUS.md) distinguishes
 implemented screens from library/CLI capabilities and untested hardware.
 
@@ -179,7 +179,7 @@ stock transactions.
 
 ## Integration and licences
 
-The crate retains its own `[workspace]` as requested. The lead should add
+The crate retains its own `[workspace]` as requested. The maintainer should add
 `"crates/beta-marker-floor",` to `marker/Cargo.toml` members, then remove this
 crate's `[workspace]`. Its explicit dependency versions can remain or be moved
 to workspace dependencies. Regenerate lockfiles; none are committed here.
@@ -188,7 +188,7 @@ To avoid importing native nesting into WASM, `bundles.rs`, `recuts.rs` and
 `integration.rs` compile directly from the existing cutroom source via `#[path]`.
 There is one implementation. The ticket writer is also reused, through a tiny
 build-time portability adaptation. Its existing PDF xref comparison infers the
-10-digit limit as `usize`, which cannot compile on wasm32. The lead can change
+10-digit limit as `usize`, which cannot compile on wasm32. The maintainer can change
 this exact comparison in `beta-marker-cutroom/src/tickets.rs`:
 
 ```rust
@@ -218,3 +218,13 @@ atoi_simd, fast-float2, debug_unsafe (MIT OR Apache-2.0), encoding_rs
 ((MIT OR Apache-2.0) AND BSD-3-Clause). The complete resolved graph is recorded
 in the implementation report. No GPL/vendor code, runtime network dependency,
 new npm package or private sample is included.
+
+Sticker-order CSV retains `garment` as a zero-based machine key. The appended
+`operator_garment_1_based` column matches the printed Garment number. Keep the
+order, lay, size and ply/pass with either number; neither is unique alone.
+
+Corrected ticket scans keep their original payload and event id. A present
+voided_by field records the correction name, reason and date. For current WIP,
+count only scans with no voided_by field; the WIP CSV already applies this rule.
+Void a mistaken scan before correcting its cut count, then print new tickets
+and use a fresh scan id. A correction cannot leave sewn quantities above issue.

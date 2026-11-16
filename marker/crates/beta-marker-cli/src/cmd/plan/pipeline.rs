@@ -16,7 +16,7 @@ use std::{
     path::{Path, PathBuf},
 };
 
-/// Arguments are public so the lead can wire `Pipeline(cmd::plan::pipeline::Args)`.
+/// Arguments are public so the maintainer can wire `Pipeline(cmd::plan::pipeline::Args)`.
 #[derive(clap::Args)]
 #[command(
     after_help = "Example:\n  beta-marker plan pipeline order.json --rolls rolls.json --time-per-marker 2 --final-time 120 -o cutting-room\n\nThe largest compatible shrinkage band supplies stock. Each lay keeps one lot/dye/shade.\nFiles describe planned production; measured cutting-room reports need actuals."
@@ -40,8 +40,8 @@ pub struct Args {
     pub max_markers: usize,
     #[arg(long, default_value_t = 20_000)]
     pub search_nodes: usize,
-    /// Fabric allowance at each end of every ply, mm.
-    #[arg(long, default_value_t = 0.0)]
+    /// Fabric allowance at each end of every pass, mm (the app uses the same default).
+    #[arg(long, default_value_t = beta_marker_plan::defaults::END_ALLOWANCE_MM)]
     pub end_allowance: f64,
     #[arg(long, default_value_t = 20)]
     pub pieces_per_bundle: u32,
@@ -99,6 +99,32 @@ fn stock(order: &mut CutOrder, register: &RollRegister) -> Result<Vec<String>> {
 }
 fn save(path: &Path, name: &str, value: &impl serde::Serialize) -> Result<()> {
     json(Some(&path.join(name)), value)
+}
+
+/// Keep garment sticker numbers unique per size across this order's lays.
+/// Repeated parts of one garment deliberately share a number.
+fn continue_stickers(
+    bundles: &mut [Bundle],
+    previous: &BTreeMap<String, u32>,
+) -> Result<BTreeMap<String, u32>> {
+    let mut next = previous.clone();
+    for bundle in bundles {
+        let offset = previous.get(&bundle.size).copied().unwrap_or(0);
+        for sticker in &mut bundle.stickers {
+            sticker.number = sticker
+                .number
+                .checked_add(offset)
+                .context("Sticker number overflow.")?;
+            sticker.last_number = sticker
+                .last_number
+                .checked_add(offset)
+                .context("Sticker number overflow.")?;
+            next.entry(bundle.size.clone())
+                .and_modify(|last| *last = (*last).max(sticker.last_number))
+                .or_insert(sticker.last_number);
+        }
+    }
+    Ok(next)
 }
 fn plan_table(plan: &CutPlan) -> CutPlanTable {
     CutPlanTable {
@@ -174,6 +200,7 @@ pub fn run(args: Args) -> Result<()> {
         "Roll stock cannot fill every chosen lay; see spreading-plan.json. Split lays or supply compatible rolls."
     );
     let mut bundles: Vec<Bundle> = Vec::new();
+    let mut sticker_offsets = BTreeMap::new();
     let mut lays = Vec::new();
     // Validate all physical cloth defects before producing any cutter or print file.
     for lay in &spread.lays {
@@ -215,7 +242,7 @@ pub fn run(args: Args) -> Result<()> {
         let first_bundle = u32::try_from(bundles.len())?
             .checked_add(1)
             .context("Bundle number overflow.")?;
-        let made = bundle_lay(
+        let mut made = bundle_lay(
             &floor,
             BundleRules {
                 pieces_per_bundle: args.pieces_per_bundle,
@@ -223,6 +250,7 @@ pub fn run(args: Args) -> Result<()> {
                 sticker_offset: 0,
             },
         )?;
+        sticker_offsets = continue_stickers(&mut made, &sticker_offsets)?;
         save(
             &args.output,
             &format!("{}-cutroom.json", lay.lay.id),
@@ -316,6 +344,79 @@ pub fn run(args: Args) -> Result<()> {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn sticker_numbers_continue_per_size_across_lays() -> anyhow::Result<()> {
+        use beta_marker_cutroom::bundles::{CutPart, Lay, PlyRun};
+        let lay = Lay {
+            id: "lay-1".into(),
+            style: "style".into(),
+            order: "order".into(),
+            colour: "navy".into(),
+            plies: vec![PlyRun {
+                first: 1,
+                last: 2,
+                shade_group: "A".into(),
+            }],
+            parts: vec![
+                CutPart {
+                    piece_id: "front".into(),
+                    size: "M".into(),
+                    garment: 0,
+                    slot: 0,
+                    mirrored: false,
+                },
+                CutPart {
+                    piece_id: "back".into(),
+                    size: "M".into(),
+                    garment: 0,
+                    slot: 0,
+                    mirrored: false,
+                },
+                CutPart {
+                    piece_id: "front-L".into(),
+                    size: "L".into(),
+                    garment: 1,
+                    slot: 0,
+                    mirrored: false,
+                },
+            ],
+        };
+        let mut first = super::bundle_lay(&lay, Default::default())?;
+        let previous = super::continue_stickers(&mut first, &Default::default())?;
+        assert_eq!(previous["M"], 2);
+        assert_eq!(previous["L"], 2);
+        let mut second = super::bundle_lay(
+            &Lay {
+                id: "lay-2".into(),
+                ..lay
+            },
+            Default::default(),
+        )?;
+        let mut offsets = previous;
+        offsets.insert("L".into(), 10);
+        let next = super::continue_stickers(&mut second, &offsets)?;
+        assert_eq!(next["M"], 4);
+        assert_eq!(next["L"], 12);
+        for bundle in &second {
+            let expected = if bundle.size == "M" {
+                vec![3, 4]
+            } else {
+                vec![11, 12]
+            };
+            assert_eq!(
+                bundle.stickers.iter().map(|s| s.number).collect::<Vec<_>>(),
+                expected
+            );
+        }
+        assert!(
+            super::continue_stickers(
+                &mut second,
+                &std::collections::BTreeMap::from([("M".into(), u32::MAX), ("L".into(), u32::MAX)])
+            )
+            .is_err()
+        );
+        Ok(())
+    }
     use super::*;
     use clap::Parser;
     #[derive(Parser)]

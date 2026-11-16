@@ -1,6 +1,6 @@
 /* Pattern-only layout; all other cutting-room screens keep their own styles. */
-#pattern-workbench { margin: 1rem 0 2rem; color: var(--text); }
-#pattern-workbench [hidden] { display: none !important; }
+:is(#pattern-workbench, #st-formulas) { margin: 1rem 0 2rem; color: var(--text); }
+:is(#pattern-workbench, #st-formulas) [hidden] { display: none !important; }
 .pd-toolbar,.pd-modes,.pd-actions,.pd-canvas-heading,.pd-canvas-foot,.pd-size-key { display:flex; flex-wrap:wrap; gap:.55rem; align-items:center; }
 .pd-toolbar { padding:.8rem; background:var(--surface-2); border:1px solid var(--line); border-radius:8px; }
 .pd-toolbar label { display:flex; gap:.4rem; align-items:center; font-size:.8rem; }
@@ -41,27 +41,27 @@
 .pd-size-key span { font-weight:650; }
 .pd-guide li { line-height:1.6; padding-bottom:.6rem; }
 .pd-ok { color:var(--accent); }
-#pattern-workbench dialog { color:var(--text); border:1px solid var(--line-strong); border-radius:10px; padding:1.4rem; box-shadow:0 14px 50px rgb(0 0 0 / 20%); max-width:480px; width:calc(100% - 3rem); max-height:85vh; overflow:auto; background:var(--paper); }
+:is(#pattern-workbench, #st-formulas) dialog { color:var(--text); border:1px solid var(--line-strong); border-radius:10px; padding:1.4rem; box-shadow:0 14px 50px rgb(0 0 0 / 20%); max-width:480px; width:calc(100% - 3rem); max-height:85vh; overflow:auto; background:var(--paper); }
 #pd-tool-dialog { position:fixed; inset:12vh 1.2rem auto auto; margin:0; z-index:20; }
-#pattern-workbench dialog::backdrop { background:rgb(8 16 12 / 35%); }
+:is(#pattern-workbench, #st-formulas) dialog::backdrop { background:rgb(8 16 12 / 35%); }
 #pd-tool-form>label { display:block; margin:.7rem 0; }
 #pd-tool-fields { grid-template-columns:repeat(2,minmax(0,1fr)); }
 #pd-tool-fields label { min-width:0; }
 #pd-tool-fields small { font-size:.7rem; color:var(--text-3); }
-#pattern-workbench button:focus-visible,#pattern-workbench input:focus-visible,#pattern-workbench select:focus-visible { outline:3px solid var(--focus); outline-offset:2px; }
+:is(#pattern-workbench, #st-formulas) button:focus-visible,:is(#pattern-workbench, #st-formulas) input:focus-visible,:is(#pattern-workbench, #st-formulas) select:focus-visible { outline:3px solid var(--focus); outline-offset:2px; }
 @media(max-width:1150px){.pd-layout {grid-template-columns:150px minmax(0,1fr)}.pd-history{grid-column:1/-1;max-height:250px}.pd-layout:has(.pd-palette[hidden]){grid-template-columns:minmax(0,1fr)}.pd-history ol{display:flex;flex-wrap:wrap;gap:.4rem}.pd-history li{max-width:220px}}
 @media(max-width:650px){.pd-layout{grid-template-columns:minmax(0,1fr)}.pd-palette{max-height:210px}.pd-palette details{display:inline-block;vertical-align:top;min-width:130px;max-width:49%;margin-right:.4rem}.pd-palette button{font-size:.75rem}.pd-toolbar{gap:.4rem}.pd-toolbar button{padding:.4rem}.pd-modes button{font-size:.8rem}#pd-canvas{height:390px}#pd-tool-dialog{inset:8vh 1rem auto;width:calc(100% - 2rem)}#pd-controls .fields{grid-template-columns:minmax(0,1fr)}.pd-history small{font-size:.6rem}}
 
 #screen-4>.floor-grid[hidden] { display:none !important; }
 
-#pattern-workbench:is([data-pattern-mode=measurements],[data-pattern-mode=output],[data-pattern-mode=guide]) #pd-canvas,
-#pattern-workbench:is([data-pattern-mode=measurements],[data-pattern-mode=output],[data-pattern-mode=guide]) .pd-canvas-foot { display:none; }
-#pattern-workbench[data-pattern-mode=measurements] .pd-history,
-#pattern-workbench[data-pattern-mode=guide] .pd-history { display:none; }
-#pattern-workbench:is([data-pattern-mode=measurements],[data-pattern-mode=guide]) .pd-layout {grid-template-columns:minmax(0,1fr);}
+:is(#pattern-workbench, #st-formulas):is([data-pattern-mode=measurements],[data-pattern-mode=output],[data-pattern-mode=guide]) #pd-canvas,
+:is(#pattern-workbench, #st-formulas):is([data-pattern-mode=measurements],[data-pattern-mode=output],[data-pattern-mode=guide]) .pd-canvas-foot { display:none; }
+:is(#pattern-workbench, #st-formulas)[data-pattern-mode=measurements] .pd-history,
+:is(#pattern-workbench, #st-formulas)[data-pattern-mode=guide] .pd-history { display:none; }
+:is(#pattern-workbench, #st-formulas):is([data-pattern-mode=measurements],[data-pattern-mode=guide]) .pd-layout {grid-template-columns:minmax(0,1fr);}
 
-#pattern-workbench[data-pattern-mode=checks] :is(#pd-canvas,.pd-canvas-foot,.pd-history) { display:none; }
-#pattern-workbench[data-pattern-mode=checks] .pd-layout { grid-template-columns:minmax(0,1fr); }
+:is(#pattern-workbench, #st-formulas)[data-pattern-mode=checks] :is(#pd-canvas,.pd-canvas-foot,.pd-history) { display:none; }
+:is(#pattern-workbench, #st-formulas)[data-pattern-mode=checks] .pd-layout { grid-template-columns:minmax(0,1fr); }
 .pp-panel { border-top:1px solid var(--line); margin-top:1.3rem; padding-top:1rem; }
 .pp-panel summary { font-weight:650; cursor:pointer; }
 .pp-edge-key { display:flex; flex-wrap:wrap; gap:1.5rem; margin:.8rem 0; }
@@ -70,3 +70,5 @@
 #pp-rule-preview { margin:1rem 0; }
 #pp-report { margin-top:1.3rem; }
 #pd-canvas,#pp-report,.pp-panel { scroll-margin-top:76px; }
+
+#pd-canvas [data-canvas-object]:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }

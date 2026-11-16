@@ -133,6 +133,8 @@ fn emit(
     profile: &IsoProfile,
     feed: Option<f64>,
 ) -> anyhow::Result<()> {
+    let mut ordered = Vec::new();
+    let start = *current;
     while !ops.is_empty() {
         let mut best = (f64::INFINITY, 0, 0);
         for (i, op) in ops.iter().enumerate() {
@@ -152,6 +154,31 @@ fn emit(
         if op.closed {
             op.points.rotate_left(best.2);
         }
+        *current = if op.closed {
+            op.points[0]
+        } else {
+            *op.points.last().unwrap()
+        };
+        ordered.push(op);
+    }
+    *current = start;
+    let strokes: Vec<_> = ordered
+        .iter()
+        .map(|op| {
+            (
+                op.points[0],
+                if op.closed {
+                    op.points[0]
+                } else {
+                    *op.points.last().unwrap()
+                },
+            )
+        })
+        .collect();
+    let route = crate::cutter::optimise(&strokes, start);
+    let mut ordered: Vec<_> = ordered.into_iter().map(Some).collect();
+    for i in route.order {
+        let op = ordered[i].take().unwrap();
         let first = op.points[0];
         writeln!(
             out,
@@ -231,7 +258,7 @@ pub fn to_iso(job: &Job, result: &MarkerResult, profile: &IsoProfile) -> anyhow:
                 );
                 cuts.extend(outline_operations(points, path.fold_edge));
             }
-            4 => {
+            4 if !path.notch_stroke => {
                 if let Some(&point) = path.points.first() {
                     marks.push(Operation {
                         points: vec![point],
@@ -240,7 +267,7 @@ pub fn to_iso(job: &Job, result: &MarkerResult, profile: &IsoProfile) -> anyhow:
                     });
                 }
             }
-            8 if !path.points.is_empty() => {
+            4 | 8 | 13 if !path.points.is_empty() => {
                 marks.push(Operation {
                     points: path.points,
                     closed: path.closed,

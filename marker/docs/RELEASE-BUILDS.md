@@ -16,11 +16,13 @@ node marker/deploy/release-build.mjs marker-wasm
 node marker/deploy/release-build.mjs pattern-wasm
 node marker/deploy/release-build.mjs floor-wasm
 node marker/deploy/release-build.mjs cutroom-wasm
+node marker/deploy/release-build.mjs jobdb-wasm
 npm run build -w @beta/marker-web
 node marker/deploy/release-build.mjs cli
 ```
 
-For the existing Windows desktop toolchain, first build Floor WASM as above and
+For the existing Windows desktop toolchain, first build the Floor, Cutroom and
+Job database WASM as above (the desktop pre-build makes only Marker and Pattern WASM) and
 set `BETA_TOOLS_DIR` as described in [INSTALL.md](INSTALL.md). Then run:
 
 ```sh

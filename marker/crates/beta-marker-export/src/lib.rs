@@ -20,7 +20,9 @@ pub use dxf::to_dxf;
 pub use iso::{IsoProfile, to_iso};
 pub use labels::{MarkerLabel, marker_labels};
 pub use sheets::{LabelOptions, to_labels_pdf, to_mini_marker_pdf};
-pub use workbook::{CutPlanTable, to_tables_xlsx, to_xlsx};
+pub use workbook::{
+    CostCell, CutPlanTable, MarkerCosting, costing_rows, to_tables_xlsx, to_xlsx, to_xlsx_costed,
+};
 
 /// Drawing controls shared by all output formats.
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -38,6 +40,10 @@ pub struct ExportOptions {
     /// HPGL only: turn the marker 90 degrees so length feeds along plotter y.
     #[serde(default)]
     pub rotate: bool,
+    /// fix15a (C15-10): Excel report only: the fabric's GSM and price for its costing sheet
+    /// (from the order's fabric group). Without it the sheet says how to get it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub costing: Option<MarkerCosting>,
 }
 fn yes() -> bool {
     true
@@ -49,6 +55,7 @@ impl Default for ExportOptions {
             labels: true,
             pdf_tile_mm: None,
             rotate: false,
+            costing: None,
         }
     }
 }
@@ -97,11 +104,13 @@ pub fn to_report(job: &Job, result: &MarkerResult) -> String {
     let effective = beta_marker_core::rules::effective_job(job);
     let job = &effective;
     let m = beta_marker_core::compute_metrics(job, &result.placements);
+    // C14-78: rounded values people read (the workbook keeps the exact numbers).
     let mut out = format!(
-        "Job: {}\nWidth: {:.3} mm\nLength: {:.3} mm\nEfficiency: {:.2}%\n",
+        "Marker: {}\nWidth: {:.1} cm ({:.1} mm)\nLength: {:.3} m\nEfficiency: {:.1}%\n",
         scene::single_line(&job.name),
+        job.fabric.width / 10.0,
         job.fabric.width,
-        m.length,
+        m.length / 1000.0,
         m.efficiency * 100.0
     );
     let pieces: BTreeMap<_, _> = job.pieces.iter().map(|p| (p.id.as_str(), p)).collect();
@@ -116,6 +125,17 @@ pub fn to_report(job: &Job, result: &MarkerResult) -> String {
             unknown += 1;
         }
     }
+    // Garment size order (S, M, L, XL, 3XL), not alphabetical (C13-21).
+    let mut sizes: Vec<(&str, usize)> = sizes.into_iter().collect();
+    sizes.sort_by(|a, b| {
+        let (x, y) = (
+            beta_marker_core::rules::size_order_key(a.0),
+            beta_marker_core::rules::size_order_key(b.0),
+        );
+        x.0.cmp(&y.0)
+            .then(x.1.total_cmp(&y.1))
+            .then_with(|| x.2.cmp(&y.2))
+    });
     for (size, count) in sizes {
         let _ = writeln!(out, "Size {}: {count} pieces", scene::single_line(size));
     }
@@ -136,26 +156,33 @@ pub fn to_report(job: &Job, result: &MarkerResult) -> String {
     if garments > 0 {
         let _ = writeln!(
             out,
-            "Consumption per garment: {:.6} m (size-ratio average)",
-            m.length / 1000.0 / garments as f64
+            "Fabric per garment: {:.3} m (size-ratio average)",
+            beta_marker_core::rules::marker_pass_length_mm(job, m.length)
+                / 1000.0
+                / garments as f64
         );
     } else {
-        out.push_str("Consumption per garment: unavailable (no garments ordered)\n");
+        out.push_str("Fabric per garment: unavailable (no garments ordered)\n");
     }
     for (key, value) in details.iter().skip(6) {
         let _ = writeln!(out, "{key}: {value}");
     }
     for pl in &result.placements {
         if let Some(p) = pieces.get(pl.piece_id.as_str()) {
+            let bundles = scene::bundle_numbers(pl);
             let _ = writeln!(
                 out,
-                "Piece {} | size {} | bundle {} | copy {}{}",
+                "Piece {} | size {} | bundle {} | copy {}{}{}",
                 scene::single_line(&p.name),
                 p.size.as_deref().unwrap_or("unsized"),
-                pl.bundle
-                    .map(|b| b.to_string())
-                    .unwrap_or_else(|| "unassigned".into()),
-                pl.copy,
+                if bundles.is_empty() {
+                    "not assigned".into()
+                } else {
+                    bundles
+                },
+                u64::from(pl.copy) + 1,
+                // fix16a (C16-19): a left and a right copy are told apart.
+                if pl.mirrored { " (mirrored)" } else { "" },
                 p.block_margin
                     .map(|v| format!(" | block margin {v} mm"))
                     .unwrap_or_default()
@@ -204,7 +231,7 @@ pub fn export(
             "dxf",
         ),
         "xlsx" => (
-            to_xlsx(job, result, None)?,
+            to_xlsx_costed(job, result, None, options.costing.as_ref())?,
             "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
             "xlsx",
         ),
@@ -223,6 +250,14 @@ pub fn export(
 
 mod quick;
 pub use quick::{
-    ChalkGuideOptions, Language, Paper, ProjectedPiece, ProjectorLayout, TiledMarkerOptions,
+    ChalkGuideOptions, GuideUnits, Paper, ProjectedPiece, ProjectorLayout, TiledMarkerOptions,
     chalk_guide_pdf, projector_layout, tiled_marker_pdf,
 };
+
+pub mod cutter;
+pub mod plotter;
+pub mod production;
+pub mod production_batch;
+
+mod reproducible;
+pub use reproducible::canonical_xlsx;

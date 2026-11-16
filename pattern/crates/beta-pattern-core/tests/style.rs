@@ -13,7 +13,7 @@ fn folded_handoff_completes_one_sided_cut_marks_but_open_handoff_keeps_them() {
         ..Default::default()
     })
     .unwrap();
-    let mut settings:style::JobSettings=serde_json::from_value(json!({"fabric":{"width":750,"layout":"folded"},"spacing":{"piece_gap":3,"edge_gap":5},"ratio":{"M":1}})).unwrap();
+    let mut settings:style::JobSettings=serde_json::from_value(json!({"fabric":{"width":750,"layout":"folded"},"spacing":{"piece_gap":3,"edge_gap":5},"ratio":{"M":1},"material":"shell"})).unwrap();
     assert!(style::to_job(&doc, &settings).is_ok());
     let op=serde_json::from_value(json!({"op":"add_annotation","piece":"front","annotation":{"kind":"notch","edge":1,"distance":100,"depth":3}})).unwrap();
     let edited = style::edit(&doc, &[op]).unwrap();
@@ -256,4 +256,111 @@ fn invalid_transactions_leave_the_snapshot_unchanged() {
     )
     .unwrap();
     assert!(length.value > 400.);
+}
+
+#[test]
+fn every_block_gives_one_marker_job_per_fabric_with_plain_names() {
+    // C13-01: the Shop could not work out a T-shirt or a polo because the rib is its own
+    // fabric. Each fabric group must make a job; the plain names never show material keys.
+    let kinds = [
+        BlockKind::TShirt,
+        BlockKind::Shirt,
+        BlockKind::Trouser,
+        BlockKind::ALineSkirt,
+        BlockKind::Kurta,
+        BlockKind::Polo,
+        BlockKind::TrackPant,
+    ];
+    for kind in kinds {
+        let doc = blocks::create(&Create {
+            block: Some(kind),
+            ..Default::default()
+        })
+        .unwrap();
+        let groups = style::fabric_groups(&doc);
+        assert!(!groups.is_empty(), "{kind:?}");
+        assert!(groups[0].main, "{kind:?}: main fabric first");
+        assert_eq!(groups[0].label, "main fabric", "{kind:?}");
+        assert_eq!(groups.iter().filter(|g| g.main).count(), 1, "{kind:?}");
+        let cut = doc
+            .pieces
+            .iter()
+            .filter(|p| p.quantity > 0 || p.mirror_quantity > 0)
+            .count();
+        assert_eq!(
+            groups.iter().map(|g| g.pieces.len()).sum::<usize>(),
+            cut,
+            "{kind:?}: every cut piece is in one group"
+        );
+        let size = doc.sizes[0].clone();
+        for g in &groups {
+            assert!(!g.label.contains("shell"), "{kind:?}: {}", g.label);
+            let settings: style::JobSettings = serde_json::from_value(json!({
+                "fabric": {"width": 1524},
+                "spacing": {"piece_gap": 2, "edge_gap": 5},
+                "ratio": {size.clone(): 1},
+                "material": g.material,
+            }))
+            .unwrap();
+            let job = style::to_job(&doc, &settings)
+                .unwrap_or_else(|e| panic!("{kind:?} {}: {e:#}", g.label));
+            assert!(!job.pieces.is_empty(), "{kind:?} {}", g.label);
+        }
+        let all: style::JobSettings = serde_json::from_value(json!({
+            "fabric": {"width": 1524},
+            "spacing": {"piece_gap": 2, "edge_gap": 5},
+            "ratio": {size.clone(): 1},
+        }))
+        .unwrap();
+        match style::to_job(&doc, &all) {
+            Ok(_) => assert_eq!(groups.len(), 1, "{kind:?}"),
+            Err(e) => {
+                let text = format!("{e:#}");
+                assert!(groups.len() > 1, "{kind:?}: {text}");
+                assert!(text.contains("main fabric"), "{text}");
+                assert!(!text.contains("shell"), "{text}");
+            }
+        }
+    }
+    let tee = |kind| {
+        style::fabric_groups(
+            &blocks::create(&Create {
+                block: Some(kind),
+                ..Default::default()
+            })
+            .unwrap(),
+        )
+        .iter()
+        .map(|g| g.label.clone())
+        .collect::<Vec<_>>()
+    };
+    assert_eq!(tee(BlockKind::TShirt), ["main fabric", "rib"]);
+    assert_eq!(tee(BlockKind::Polo), ["main fabric", "rib"]);
+    assert_eq!(tee(BlockKind::Trouser), ["main fabric", "lining"]);
+}
+
+#[test]
+fn shell_and_unnamed_material_are_the_same_main_fabric() {
+    let mut doc = blocks::create(&Create {
+        block: Some(BlockKind::Kurta),
+        ..Default::default()
+    })
+    .unwrap();
+    // A user style can leave the material empty on some pieces and say "shell" on others.
+    doc.pieces[0].material = None;
+    let groups = style::fabric_groups(&doc);
+    assert_eq!(groups.len(), 1);
+    let settings: style::JobSettings = serde_json::from_value(json!({
+        "fabric": {"width": 1500},
+        "spacing": {"piece_gap": 2, "edge_gap": 5},
+        "ratio": {"M": 1},
+        "material": "shell",
+    }))
+    .unwrap();
+    let job = style::to_job(&doc, &settings).unwrap();
+    assert!(
+        job.pieces
+            .iter()
+            .any(|p| p.id.starts_with(&doc.pieces[0].id))
+    );
 }

@@ -402,6 +402,7 @@ fn nest_bands_once(
         }
     }
     let mut result = MarkerResult {
+        search: None,
         format: beta_marker_core::RESULT_FORMAT.into(),
         job_name: job.name.clone(),
         width: job.fabric.width,
@@ -530,6 +531,7 @@ mod tests {
             ..Default::default()
         };
         let mut result = MarkerResult {
+            search: None,
             format: String::new(),
             job_name: String::new(),
             width: 100.0,

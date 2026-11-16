@@ -105,6 +105,6 @@ a page makes any non-local request or logs an error.
 | `data/benchmark/` | Benchmark data and its schema |
 | `public/` | Files copied as they are (brand, font, favicon, screenshots) |
 
-Competitor facts on the Compare page come from `marker/docs/V04-RESEARCH.md` and
-`marker/docs/PLAN.md`. Keep the "vendor documents" / "not verified" wording when you
-change them, and add the source.
+Competitor facts on the Compare page come from the public vendor sources listed on the
+page and from `marker/docs/PLAN.md`. Keep the "vendor documents" / "not verified" wording
+when you change them, and add the source.

@@ -21,7 +21,7 @@ test('uses Cargo encoded-flag precedence without breaking an argument containing
 
 test('detects native/slash and UTF-16 local paths, but permits remapped paths', () => {
   const root = resolve('test source');
-  for (const path of [root, root.replaceAll('\\', '/'), 'C:\\Users\\builder', 'c:/users/builder', '/home/builder/source']) {
+  for (const path of [root, root.replaceAll('\\', '/'), 'C:\\Users\\builder', 'c:/users/builder', '/home/builder/source', '/Users/builder/source']) {
     for (const encoding of ['utf8', 'utf16le']) assert.ok(localPathLeaks(Buffer.from(`before ${path} after`, encoding), [root]).length);
     assert.ok(localPathLeaks(Buffer.concat([Buffer.from([0xff]), Buffer.from(path, 'utf16le')]), [root]).length);
   }
@@ -37,4 +37,9 @@ test('scans even and odd binary lengths at both UTF-16 alignments', () => {
   }
   assert.deepEqual(localPathLeaks(Buffer.from([0xff])), []);
   assert.deepEqual(localPathLeaks(Buffer.alloc(0)), []);
+});
+
+test('release environment is idempotent through wrapper and direct build entry points', () => {
+  const first = releaseEnvironment({}, 'source tree', 'cargo home');
+  assert.equal(releaseEnvironment(first, 'source tree', 'cargo home').CARGO_ENCODED_RUSTFLAGS, first.CARGO_ENCODED_RUSTFLAGS);
 });

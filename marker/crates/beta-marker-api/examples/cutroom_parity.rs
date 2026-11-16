@@ -80,6 +80,8 @@ fn record(order: CutOrder) -> Result<(PlanRequest, CutPlan)> {
         }
         let result = beta_marker_plan::checked_nest(job, options)?;
         known.push(KnownMarker {
+            approved: false,
+            name: String::new(),
             ratio,
             result: result.clone(),
         });

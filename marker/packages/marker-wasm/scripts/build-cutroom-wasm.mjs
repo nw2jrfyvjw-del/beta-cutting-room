@@ -1,3 +1,4 @@
+import { releaseEnvironment } from '../../../deploy/release-build.mjs';
 // Cutting-room module: cut plans (with the nester), rolls, spreading, bundles, tickets, reports, PLT import.
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
@@ -7,7 +8,7 @@ const marker = fileURLToPath(new URL('../../../', import.meta.url));
 const pkg = fileURLToPath(new URL('../pkg/', import.meta.url));
 if (!process.env.CARGO_TARGET_DIR) throw new Error('Set CARGO_TARGET_DIR to a build directory with enough free space.');
 // The planner nests many markers: optimize for speed, like the marker module.
-const env = { ...process.env, CARGO_BUILD_JOBS: process.env.CARGO_BUILD_JOBS || '3', CARGO_PROFILE_RELEASE_OPT_LEVEL: process.env.CARGO_PROFILE_RELEASE_OPT_LEVEL || '3',
+const env = { ...releaseEnvironment(), CARGO_BUILD_JOBS: process.env.CARGO_BUILD_JOBS || '3', CARGO_PROFILE_RELEASE_OPT_LEVEL: process.env.CARGO_PROFILE_RELEASE_OPT_LEVEL || '3',
   CARGO_PROFILE_RELEASE_LTO: 'fat', CARGO_PROFILE_RELEASE_CODEGEN_UNITS: '1', CARGO_PROFILE_RELEASE_PANIC: 'abort', CARGO_PROFILE_RELEASE_STRIP: 'debuginfo' };
 function run(command, args) {
   const result = spawnSync(command, args, { cwd: marker, env, stdio: 'inherit' });

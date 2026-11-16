@@ -1,0 +1,6 @@
+# Scripts keep LF line endings on every computer. A Windows checkout with CRLF breaks bash scripts
+# and "#!" lines ("bad interpreter", or the test runner cannot load a Node script).
+*.sh text eol=lf
+*.mjs text eol=lf
+*.py text eol=lf
+*.service text eol=lf

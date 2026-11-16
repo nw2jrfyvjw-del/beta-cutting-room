@@ -93,6 +93,13 @@ pub fn validate_pieces(pieces: &[QuickPiece]) -> Result<()> {
             "Invalid piece outline: {}",
             p.piece.id
         );
+        let pr = &p.provenance;
+        ensure!(
+            (pr.points.is_empty() || pr.points.len() == p.piece.outline.len())
+                && (pr.marks.is_empty() || pr.marks.len() == p.piece.marks.len()),
+            "Saved point or mark history does not match piece {}",
+            p.piece.id
+        );
     }
     Ok(())
 }
@@ -288,6 +295,7 @@ pub fn suggest(pieces: &mut [QuickPiece]) -> Result<()> {
     validate_pieces(pieces)?;
     let model: Model = serde_json::from_str(include_str!("../model/shape-model.json"))?;
     for p in pieces.iter_mut() {
+        crate::provenance::normalize(p)?;
         p.notches = p
             .piece
             .marks

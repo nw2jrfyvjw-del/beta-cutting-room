@@ -164,6 +164,9 @@ fn default_bundle_size() -> u32 {
 /// One whole-bundle issue to a sewing line. Repeat scans do not increment WIP.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct SewingIssue {
+    /// A reasoned correction keeps the original scan and permanently reserves its id.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub voided_by: Option<IssueVoid>,
     /// Stable issue-event identity for replay checks.
     pub event_id: String,
     /// Calendar date in YYYY-MM-DD form.
@@ -174,6 +177,12 @@ pub struct SewingIssue {
     pub operator: String,
     /// Validated whole-bundle version-1 QR payload.
     pub payload: ScanPayload,
+}
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct IssueVoid {
+    pub by: String,
+    pub reason: String,
+    pub date: String,
 }
 /// Counters distinguish planned fabric from the subset that has measurements.
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -210,8 +219,119 @@ pub struct Dashboard {
     pub issued_bundles: usize,
     /// Physical part count; never a finished-garment count.
     pub issued_parts: u64,
+    /// fix14a (C14-13): measured lays spread with fewer passes than planned.
+    #[serde(default)]
+    pub short_lays: usize,
+    /// Passes planned but not spread in those lays (garments still to plan).
+    #[serde(default)]
+    pub short_passes: u32,
+    /// Planned cloth of the missing passes, in metres (not counted as saved).
+    #[serde(default)]
+    pub short_plan_m: f64,
 }
 
+/// fix14a (C14-08): a roll may shrink this much more (percentage points, length and width)
+/// than the marker allows. Below it, the difference is within cutting tolerance; above it,
+/// pieces cut from the roll come out too small after washing.
+pub const SHRINKAGE_TOLERANCE_PCT: f64 = 0.5;
+/// "1.5", "0.5", "2" (no trailing zeros).
+/// fix16a (C16-03): the cloth of one spread pass, in metres: the marker plus the allowance at each
+/// end. On striped or checked fabric (a repeat along the length) it is rounded up to whole
+/// repeats, so a pass cut from a running roll leaves the next pass starting on the same stripe and
+/// every ply lies on the stripe.
+pub fn pass_length_m(job: &Job, marker_length_mm: f64, end_allowance_mm: f64) -> f64 {
+    beta_marker_core::rules::pass_length_mm(
+        stripe_repeat_mm(job),
+        marker_length_mm,
+        end_allowance_mm,
+    ) / 1000.0
+}
+/// The stripe or check repeat along the length of the fabric, in mm, if any.
+pub fn stripe_repeat_mm(job: &Job) -> Option<f64> {
+    beta_marker_core::rules::stripe_repeat_mm(job)
+}
+/// fix16a (C16-08): why the chosen rolls cannot fill a lay, in plain words, with the way out.
+/// One lay takes one shade group (lot, dye lot and shade): a lay that two shade groups could fill
+/// only together is refused by that rule, not because the rolls are short. `None` when neither
+/// case explains it (flaws to cut out, splices): the caller keeps its own message.
+pub(crate) fn short_stock(
+    stock: &RollRegister,
+    lay: &str,
+    passes: u32,
+    pass_m: f64,
+    job: &Job,
+) -> Option<String> {
+    if pass_m.is_nan() || pass_m <= 0.0 || passes == 0 {
+        return None;
+    }
+    let width = job.fabric.width;
+    let layers = if job.fabric.layout == Layout::Open {
+        1
+    } else {
+        2
+    };
+    let mut groups: BTreeMap<(String, String, String), u32> = BTreeMap::new();
+    let mut narrow = Vec::new();
+    for r in &stock.rolls {
+        if !beta_marker_roll::wide_enough(r.usable_width_mm, width) {
+            narrow.push(r.id.clone());
+            continue;
+        }
+        let n = (r.measured_length_m / pass_m + 1e-9).floor().max(0.0) as u32;
+        *groups
+            .entry((r.lot.clone(), r.dye_lot.clone(), r.shade_group.clone()))
+            .or_default() += n;
+    }
+    let total: u32 = groups.values().sum();
+    let best = groups.values().copied().max().unwrap_or(0);
+    let narrow_note = if narrow.is_empty() {
+        String::new()
+    } else {
+        format!(
+            " Narrower than the marker ({width:.0} mm), so not used: {}.",
+            narrow.join(", ")
+        )
+    };
+    let plies = |n: u32| {
+        if layers == 1 {
+            format!("{n} passes")
+        } else {
+            format!("{n} passes ({} plies)", n * layers)
+        }
+    };
+    if groups.len() > 1 && total >= passes && best < passes {
+        let list = groups
+            .iter()
+            .map(|((lot, dye, shade), n)| {
+                format!(
+                    "shade {shade} (lot {lot}, dye lot {dye}) has cloth for {}",
+                    plies(*n)
+                )
+            })
+            .collect::<Vec<_>>()
+            .join("; ");
+        let list = format!("S{}", &list[1..]);
+        let (first, _) = groups.iter().max_by_key(|(_, n)| **n)?;
+        return Some(format!(
+            "Not prepared: one lay takes one shade group, so the shades of the chosen rolls cannot be mixed in {lay}. {list}; {lay} needs {}. Shorten {lay} to {} on the order screen (Lays, Shorten lay), prepare it with shade {}, and make a cut plan for the rest from the other shade.{narrow_note} No floor lay was saved.",
+            plies(passes),
+            plies(best),
+            first.2
+        ));
+    }
+    if total < passes {
+        return Some(format!(
+            "Not prepared: the chosen rolls hold cloth for {} of {pass_m:.3} m; {lay} needs {}. Choose more rolls of this colour and shade.{narrow_note} No floor lay was saved.",
+            plies(total),
+            plies(passes)
+        ));
+    }
+    None
+}
+fn pct(v: f64) -> String {
+    let s = format!("{:.2}", v);
+    s.trim_end_matches('0').trim_end_matches('.').to_string()
+}
 pub(crate) fn finite_nonnegative(n: f64, name: &str) -> Result<()> {
     ensure!(
         n.is_finite() && n >= 0.0,
@@ -287,12 +407,21 @@ impl FloorState {
                 "Invalid saved lay spread."
             );
             finite_nonnegative(l.end_allowance_mm, "Saved end allowance")?;
+            // A lay saved before stripe rounding (fix16a): both lengths are right.
+            let saved_mm = l.spread.lays[0].lay.marker_length_m * 1000.0;
             ensure!(
-                (l.spread.lays[0].lay.marker_length_m * 1000.0
-                    - check.length
-                    - 2.0 * l.end_allowance_mm)
-                    .abs()
-                    < 0.01,
+                (saved_mm
+                    - beta_marker_core::rules::pass_length_mm(
+                        None,
+                        check.length,
+                        l.end_allowance_mm
+                    ))
+                .abs()
+                    < 0.01
+                    || (saved_mm
+                        - pass_length_m(&l.job, check.length, l.end_allowance_mm) * 1000.0)
+                        .abs()
+                        < 0.01,
                 "Saved lay length and allowances disagree."
             );
             for r in l.spread.rolls.iter().filter(|r| r.opened) {
@@ -385,14 +514,34 @@ impl FloorState {
             intake::date(&s.date)?;
             intake::label(&s.line, "line")?;
             intake::label(&s.operator, "operator")?;
+            ensure!(
+                events.insert(&s.event_id),
+                "Duplicate saved issue event id."
+            );
+            if let Some(correction) = &s.voided_by {
+                intake::date(&correction.date)?;
+                ensure!(
+                    !correction.by.trim().is_empty()
+                        && correction.by.chars().count() <= 80
+                        && (3..=300).contains(&correction.reason.trim().chars().count()),
+                    "A voided scan needs a person's name and reason. Reopen its correction record."
+                );
+                ensure!(
+                    s.payload.v == 1
+                        && s.payload.q > 0
+                        && !s.payload.o.is_empty()
+                        && !s.payload.l.is_empty(),
+                    "A voided scan must keep its original valid payload."
+                );
+                continue;
+            }
             let b = self.find_bundle(&s.payload)?;
             ensure!(
                 ScanPayload::bundle(b)? == s.payload,
                 "Saved scan differs from the registered bundle."
             );
             ensure!(
-                events.insert(&s.event_id)
-                    && scans.insert((&s.payload.o, &s.payload.l, s.payload.b)),
+                scans.insert((&s.payload.o, &s.payload.l, s.payload.b)),
                 "Duplicate saved sewing issue."
             );
             ensure!(
@@ -523,20 +672,35 @@ impl FloorState {
         let mut stock = RollRegister::default();
         let mut seen = BTreeSet::new();
         for id in &p.roll_ids {
-            ensure!(
-                seen.insert(id) && !reserved.contains(id.as_str()),
-                "Roll {id} is duplicated or already reserved. Receive verified returned ends under a new remnant id."
-            );
+            ensure!(seen.insert(id), "Roll {id} is chosen twice.");
+            // fix14a (C14-09): name the lay that holds the roll.
+            if reserved.contains(id.as_str()) {
+                let holder = self
+                    .lays
+                    .iter()
+                    .find(|l| l.spread.rolls.iter().any(|r| r.opened && &r.roll_id == id))
+                    .map_or(String::new(), |l| l.id.clone());
+                anyhow::bail!(
+                    "Roll {id} is already in floor lay {holder}. Choose another roll; the rest of {id} comes back to stock as an end after {holder} is spread."
+                );
+            }
             let r = self
                 .register
                 .rolls
                 .iter()
                 .find(|r| &r.id == id)
                 .context("Unknown selected roll.")?;
+            // fix14a (C14-08): a factory tolerance, and a message that says where to change it.
+            let (have, need) = (&p.job.fabric.shrinkage, &r.shrinkage);
             ensure!(
-                r.shrinkage.length_pct <= p.job.fabric.shrinkage.length_pct + 1e-8
-                    && r.shrinkage.width_pct <= p.job.fabric.shrinkage.width_pct + 1e-8,
-                "Roll {id} needs more shrinkage compensation. Apply its tested shrinkage and re-nest."
+                need.length_pct <= have.length_pct + SHRINKAGE_TOLERANCE_PCT + 1e-8
+                    && need.width_pct <= have.width_pct + SHRINKAGE_TOLERANCE_PCT + 1e-8,
+                "Roll {id} shrinks {} % in length and {} % in width, but this marker allows {} % and {} % (plus {} % tolerance). Make the marker again with the roll's shrinkage (Make a style â€º Lay â€º Fabric shrinkage, or the Marker editor's Fabric tab), nest it again and approve it. Or choose rolls that shrink less.",
+                pct(need.length_pct),
+                pct(need.width_pct),
+                pct(have.length_pct),
+                pct(have.width_pct),
+                pct(SHRINKAGE_TOLERANCE_PCT)
             );
             stock.rolls.push(r.clone());
         }
@@ -561,7 +725,8 @@ impl FloorState {
             inspection.rolls.iter().all(|r| r.score.passed),
             "Selected stock fails the default inspection policy. Review it in Rolls."
         );
-        let length = (checked.length + 2.0 * p.end_allowance_mm) / 1000.0;
+        // fix16a (C16-03): whole stripe repeats per pass on striped fabric.
+        let length = pass_length_m(&p.job, checked.length, p.end_allowance_mm);
         let effective = beta_marker_core::rules::effective_job(&p.job);
         for z in &p.splice_zones {
             ensure!(
@@ -594,15 +759,31 @@ impl FloorState {
             allow_splicing: !p.splice_zones.is_empty(),
             splice_zones: p.splice_zones,
         };
+        // fix13a (C13-04): a flaw the buyer did not accept is cut out at spreading: the pass
+        // ends before it and the next pass starts after it. The skipped cloth is planned.
         let settings = AllocationSettings {
             splice_overlap_m: p.splice_overlap_m,
+            skip_defects: true,
             ..Default::default()
         };
         let spread = beta_marker_roll::allocate(&stock, &[request], &settings)?;
         beta_marker_roll::validate_plan(&stock, &spread)?;
+        if !spread.complete
+            && let Some(why) = short_stock(&stock, &p.id, p.plies, length, &p.job)
+        {
+            anyhow::bail!("{why}");
+        }
         ensure!(
             spread.complete,
-            "Insufficient compatible stock. No floor lay was saved."
+            "Insufficient compatible stock{}. No floor lay was saved.",
+            if spread.defect_skip_waste_m > 0.0 {
+                format!(
+                    " after cutting out the recorded flaws ({:.2} m skipped)",
+                    spread.defect_skip_waste_m
+                )
+            } else {
+                String::new()
+            }
         );
         // Pending defect work must never become an executable machine sheet.
         for seg in &spread.lays[0].segments {
@@ -611,14 +792,20 @@ impl FloorState {
                 .iter()
                 .find(|r| r.id == seg.roll_id)
                 .context("Unknown spread roll.")?;
-            ensure!(
-                !r.defects
-                    .iter()
-                    .any(|d| d.action != beta_marker_roll::DefectAction::Ignore
-                        && d.along_m < seg.roll_start_m + seg.length_m
-                        && d.along_m + d.length_mm / 1000.0 > seg.roll_start_m),
-                "Consumed cloth includes a recorded defect. Resolve it in Rolls and replan before floor release."
-            );
+            if let Some(d) = r.defects.iter().find(|d| {
+                d.blocks(p.job.fabric.width)
+                    && d.along_m < seg.roll_start_m + seg.length_m
+                    && d.along_m + d.length_mm / 1000.0 > seg.roll_start_m
+            }) {
+                anyhow::bail!(
+                    "Roll {} has a {} ({} point{}) at {:.2} m inside a pass of this lay. In Rolls, accept it or cut it out, then prepare the lay again.",
+                    r.id,
+                    d.defect_type,
+                    d.points,
+                    if d.points == 1 { "" } else { "s" },
+                    d.along_m
+                );
+            }
         }
         let lay = crate::integration::from_spread(
             &p.job,
@@ -685,7 +872,7 @@ impl FloorState {
                     | (LayStatus::Spread, LayStatus::Cut)
                     | (LayStatus::Cut, LayStatus::Bundled)
             ),
-            "Lay status must follow planned → spread → cut → bundled."
+            "Lay status must follow planned â†’ spread â†’ cut â†’ bundled."
         );
         if status == LayStatus::Spread {
             let a = actuals.context("Enter measured plies, roll issue and returned ends.")?;
@@ -747,11 +934,9 @@ impl FloorState {
                 .any(|l| l.id == p.l && l.order == p.o && l.status == LayStatus::Bundled),
             "Finish bundling this lay before issuing it to sewing."
         );
-        if let Some(old) = self
-            .issues
-            .iter()
-            .find(|s| s.payload.o == p.o && s.payload.l == p.l && s.payload.b == p.b)
-        {
+        if let Some(old) = self.issues.iter().find(|s| {
+            s.voided_by.is_none() && s.payload.o == p.o && s.payload.l == p.l && s.payload.b == p.b
+        }) {
             ensure!(
                 old.line == line && old.payload == p,
                 "Bundle was already issued to another line. A transfer needs a separate reviewed workflow."
@@ -763,6 +948,7 @@ impl FloorState {
             "Issue event id already exists."
         );
         self.issues.push(SewingIssue {
+            voided_by: None,
             event_id: event_id.into(),
             date: date.into(),
             line: line.into(),
@@ -802,6 +988,97 @@ impl FloorState {
             .push(Damage::record(id.into(), b, piece, reason.into())?);
         Ok(())
     }
+    /// fix14a (C14-10): a whole bundle is lost or damaged: one record per piece of every ply in
+    /// it, in one step (ids `<id>-1`, `<id>-2`, ...). Pieces already recorded are left as they are.
+    /// Returns the number of pieces recorded.
+    pub fn damage_bundle(
+        &mut self,
+        lay_id: &str,
+        id: &str,
+        bundle: u32,
+        reason: &str,
+    ) -> Result<usize> {
+        intake::label(id, "damage id")?;
+        let l = self
+            .lays
+            .iter_mut()
+            .find(|l| l.id == lay_id)
+            .context("Unknown lay.")?;
+        ensure!(
+            matches!(l.status, LayStatus::Cut | LayStatus::Bundled),
+            "Record cut damage after the lay is cut."
+        );
+        let b = l
+            .bundles
+            .iter()
+            .find(|b| b.number == bundle)
+            .context("Unknown bundle.")?
+            .clone();
+        let mut added = 0;
+        for (k, s) in b.stickers.iter().enumerate() {
+            if l.damage.iter().any(|d| d.piece == s.piece) {
+                continue;
+            }
+            let rid = format!("{id}-{}", k + 1);
+            ensure!(
+                !l.damage.iter().any(|d| d.id == rid),
+                "Damage id {rid} is already used."
+            );
+            l.damage
+                .push(Damage::record(rid, &b, s.piece.clone(), reason.into())?);
+            added += 1;
+        }
+        ensure!(
+            added > 0,
+            "Every piece of bundle {bundle} is already recorded."
+        );
+        Ok(added)
+    }
+    /// fix14a (C14-10, C14-04): take back a damage record typed by mistake. An open record is
+    /// removed. A scheduled one takes its re-cut job back: the job's other records are open
+    /// again, to be scheduled again. A cut or replaced piece cannot be taken back.
+    pub fn void_damage(&mut self, lay_id: &str, id: &str) -> Result<Vec<String>> {
+        let l = self
+            .lays
+            .iter_mut()
+            .find(|l| l.id == lay_id)
+            .context("Unknown lay.")?;
+        let d = l
+            .damage
+            .iter()
+            .find(|d| d.id == id)
+            .context("Unknown damage record.")?
+            .clone();
+        ensure!(
+            matches!(d.status, RecutStatus::Open | RecutStatus::Scheduled),
+            "The replacement of this piece is already cut. It cannot be taken back."
+        );
+        let mut reopened = Vec::new();
+        if let Some(job) = &d.job_id {
+            let others: Vec<String> = l
+                .recuts
+                .iter()
+                .filter(|r| &r.id == job)
+                .flat_map(|r| r.damage_ids.clone())
+                .filter(|x| x != id)
+                .collect();
+            ensure!(
+                l.damage
+                    .iter()
+                    .filter(|x| others.contains(&x.id))
+                    .all(|x| x.status == RecutStatus::Scheduled),
+                "Re-cut job {job} has pieces already cut. Finish that job; record this piece as found instead."
+            );
+            l.recuts.retain(|r| &r.id != job);
+            for x in l.damage.iter_mut().filter(|x| others.contains(&x.id)) {
+                x.status = RecutStatus::Open;
+                x.job_id = None;
+                reopened.push(x.id.clone());
+            }
+        }
+        l.damage.retain(|x| x.id != id);
+        Ok(reopened)
+    }
     /// Schedule exact shade-separated jobs with the existing cutroom engine.
     pub fn schedule(&mut self, lay_id: &str, batch: &str) -> Result<()> {
         let l = self
@@ -834,6 +1111,9 @@ impl FloorState {
             replaced: 0,
             issued_bundles: 0,
             issued_parts: 0,
+            short_lays: 0,
+            short_passes: 0,
+            short_plan_m: 0.0,
         };
         let (mut marker_area, mut piece_area, mut actual_area, mut cut_area) = (0.0, 0.0, 0.0, 0.0);
         for l in self.lays.iter().filter(|l| l.date == date) {
@@ -858,7 +1138,20 @@ impl FloorState {
                     .map(|r| r.issued_m - r.returned_m)
                     .sum::<f64>();
                 d.measured_lays += 1;
-                d.measured_plan_m += l.spread.total_used_m;
+                // fix14a (C14-13): compare with the plan for the passes really spread. A short
+                // spread (38 of 40 passes) is missing garments, not saved fabric.
+                let planned_passes = l.spread.lays[0].allocated_plies;
+                let share = if planned_passes > 0 {
+                    f64::from(a.plies.min(planned_passes)) / f64::from(planned_passes)
+                } else {
+                    1.0
+                };
+                d.measured_plan_m += l.spread.total_used_m * share;
+                if a.plies < planned_passes {
+                    d.short_lays += 1;
+                    d.short_passes += planned_passes - a.plies;
+                    d.short_plan_m += l.spread.total_used_m * (1.0 - share);
+                }
                 d.used_m += used;
                 d.returned_m += a.rolls.iter().map(|r| r.returned_m).sum::<f64>();
                 // Each measured roll's own width weights cutting yield. Width trim counts as loss.
@@ -885,7 +1178,11 @@ impl FloorState {
                 .filter(|r| r.status == RecutStatus::Replaced)
                 .count();
         }
-        for i in self.issues.iter().filter(|i| i.date == date) {
+        for i in self
+            .issues
+            .iter()
+            .filter(|i| i.voided_by.is_none() && i.date == date)
+        {
             d.issued_bundles += 1;
             d.issued_parts += u64::from(i.payload.q);
         }
@@ -959,5 +1256,17 @@ fn validate_actuals(l: &FloorLay, a: &Actuals) -> Result<()> {
         used * 1000.0 + 0.01 >= l.marker.length * f64::from(a.plies),
         "Measured fabric cannot cover the actual marker plies. Check units and returns."
     );
+    Ok(())
+}
+
+/// Rebuild unissued tickets after a named correction of the actual spread passes.
+/// The caller must refuse issued bundles and keep the correction in its audit log.
+pub fn rebuild_lay_bundles(lay: &mut FloorLay) -> Result<()> {
+    let passes = lay
+        .actuals
+        .as_ref()
+        .map_or(lay.spread.lays[0].allocated_plies, |a| a.plies);
+    let physical = physical_lay(lay, passes)?;
+    lay.bundles = crate::bundles::bundle_lay(&physical, lay.bundle_rules)?;
     Ok(())
 }

@@ -1,5 +1,4 @@
 {
-  "_status": "source",
   "sample_name": "Sample T-shirt",
   "tour_label": "Sample tour",
   "step_of": "Step {n} of {total}",
@@ -11,7 +10,7 @@
   "use_best": "Use the best so far",
   "and": "and",
   "loading_title": "Loading a sample T-shirt",
-  "loading_text": "The real engine starts in this browser. The first time it downloads about 2.4 MB. Nothing is uploaded.",
+  "loading_text": "The real engine starts in this browser. The first time it downloads about {mb} MB. Nothing is uploaded.",
   "loading_engine": "Starting the pattern and marker engines…",
   "loading_block": "Drawing the T-shirt in sizes S, M, L and XL…",
   "loading_failed": "The engine could not start in this browser. {error}",
@@ -45,6 +44,7 @@
   "try_dxf_text": "Nest your own pieces on your fabric width.",
   "try_keep": "Change this sample",
   "try_keep_text": "Keep the T-shirt and edit it yourself.",
+  "end_about": "BETA Cutting Room is a young open-source project by Sohit and contributors, built with modern AI coding tools. If something is wrong, confusing or missing, please tell us.",
   "tell_us": "Tell us what you think",
   "desktop": "Get the desktop app",
   "restored": "Your own style is back as you left it.",

@@ -69,7 +69,7 @@ try {
 
   await until('document.querySelector("#token-dialog")?.open === true', 'token dialog ready');
   await evaluate(`document.querySelector('#token-input').value = ${JSON.stringify(token)}; document.querySelector('#token-save').click();`);
-  await until('document.querySelector("#server-status")?.classList.contains("connected") && document.querySelector("#wasm-status")?.textContent.includes("Rust WASM is active")', 'real server and WASM ready');
+  await until('document.querySelector("#server-status")?.classList.contains("connected") && document.querySelector("#wasm-status")?.textContent.includes("Checks are on")', 'real server and WASM ready');
   async function click(selector) { await evaluate(`document.querySelector(${JSON.stringify(selector)}).click()`); await delay(150); }
   async function fill(id, value) { await evaluate(`{ const e=document.getElementById(${JSON.stringify(id)});e.value=${JSON.stringify(String(value))};e.dispatchEvent(new Event('input',{bubbles:true})); }`); }
   async function submit(id) { await evaluate(`document.getElementById(${JSON.stringify(id)}).requestSubmit()`); }
@@ -97,7 +97,7 @@ try {
   await evaluate('document.querySelector("#screen-6 details").open=false'); await screenshot('rolls');
   await click('[data-screen="8"]');
   await until('!document.querySelector("#floor-status").textContent.includes("Loading") && !document.querySelector("#screen-8").hasAttribute("aria-busy")', 'floor engine ready');
-  await click('#floor-use-rolls'); await click('[data-floor-page="spreading"]');
+  await click('[data-floor-page="spreading"]');
   await until('document.querySelectorAll("[data-floor-roll]").length === 2', 'sample stock received on floor');
   await fill('floor-lay-id','DEMO-LAY-01'); await fill('floor-order','SAMPLE-ORDER'); await fill('floor-plies',20); await fill('floor-date','2026-10-20');
   await evaluate('document.querySelector("[data-floor-roll]").checked=true'); await submit('floor-prepare-form');

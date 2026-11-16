@@ -148,23 +148,15 @@ def run(args):
     args.out.mkdir(parents=True, exist_ok=True)
     lines = read_json(args.lines)
     engine = Engine(args.models, args.engine, args.voice)
-    curated = read_json(args.phonemes) if args.phonemes else None
     # Check the whole script before doing expensive inference.
     for line in lines:
-        if curated:
-            if curated["texts"].get(line["id"]) != line["say"]:
-                raise ValueError(f"Hindi script changed: review phonemes for {line['id']}")
-            if line["id"] not in {**curated["lines"], **curated["samples"]}:
-                raise ValueError(f"Missing curated phonemes: {line['id']}")
-        else:
-            engine.lexicon(line["say"])
+        engine.lexicon(line["say"])
     report = []
     for line in lines:
         chunks, phonemes = [], []
-        sentences = [line["say"]] if curated else re.split(r"(?<=[.!?])\s+(?=[A-Z])", line["say"])
+        sentences = re.split(r"(?<=[.!?])\s+(?=[A-Z])", line["say"])
         for i, sentence in enumerate(sentences):
-            phones = {**curated["lines"], **curated["samples"]}[line["id"]] if curated else None
-            audio, phones = engine.render(sentence, phones)
+            audio, phones = engine.render(sentence)
             # Trim only edge silence, preserving internal breaths and consonants.
             active = np.flatnonzero(np.abs(audio) > 0.002)
             if not len(active):
@@ -180,7 +172,7 @@ def run(args):
         # Attenuate before PCM conversion; do not saturate or limit the waveform.
         if model_peak > .95:
             audio *= .95 / model_peak
-        words = len(" ".join(phonemes).split()) if curated else len(re.findall(r"[A-Za-z]+(?:'[A-Za-z]+)?", expand(line["say"])))
+        words = len(re.findall(r"[A-Za-z]+(?:'[A-Za-z]+)?", expand(line["say"])))
         target = words * 60 / args.wpm
         tempo = len(audio) / engine.rate / target
         # ffmpeg atempo preserves pitch; report the real output duration below.
@@ -197,7 +189,7 @@ def run(args):
                        "words": words, "seconds": round(duration, 3), "wpm": round(words * 60 / duration, 1), "tempo": round(tempo, 3)})
         report[-1].update(modelPeakDbfs=round(20 * np.log10(max(model_peak, 1e-10)), 2), modelSamplesAboveFullScale=above_full_scale)
         print(f"{line['id']}: {duration:.2f} s, {report[-1]['wpm']} wpm", flush=True)
-    (args.out / "voice.json").write_text(json.dumps({"engine": args.engine, "voice": args.voice, "weightsLicense": "Apache-2.0" if args.engine == "kokoro" else "MIT", "frontend": "Hand-written Hindi IPA, needs native review" if curated else "Misaki Apache-2.0 lexicons; explicit project phonemes; no eSpeak", "targetWpm": args.wpm, "lines": report}, indent=2, ensure_ascii=False), encoding="utf8")
+    (args.out / "voice.json").write_text(json.dumps({"engine": args.engine, "voice": args.voice, "weightsLicense": "Apache-2.0" if args.engine == "kokoro" else "MIT", "frontend": "Misaki Apache-2.0 lexicons; explicit project phonemes; no eSpeak", "targetWpm": args.wpm, "lines": report}, indent=2, ensure_ascii=False), encoding="utf8")
 
 
 if __name__ == "__main__":
@@ -208,5 +200,4 @@ if __name__ == "__main__":
     parser.add_argument("--engine", choices=["kokoro", "piper"], default="kokoro")
     parser.add_argument("--voice", default="af_heart")
     parser.add_argument("--wpm", type=float, default=145)
-    parser.add_argument("--phonemes", type=Path, help="Reviewed, script-specific Hindi IPA JSON; no general Hindi G2P fallback")
     run(parser.parse_args())

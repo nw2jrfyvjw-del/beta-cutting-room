@@ -64,7 +64,7 @@ They record elapsed wall time, including instance construction and validation.
 
 Run Cargo from the `marker` directory. Set `CARGO_TARGET_DIR` to a suitable build
 folder outside the source tree before every command, and set
-`CARGO_BUILD_JOBS=3` and `BETA_DATA_DIR` to the assigned data location.
+`CARGO_BUILD_JOBS=3` and `BETA_DATA_DIR` to a data folder outside the source tree.
 
 ```text
 cargo run -p beta-marker-nest --example generate_jobs -- examples/jobs

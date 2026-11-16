@@ -3,6 +3,13 @@ mod export;
 mod nesting;
 pub use export::*;
 mod import;
+mod panic_hook;
+
+/// Readable Rust panics in the browser console (C11-62).
+#[wasm_bindgen(start)]
+pub fn beta_start() {
+    panic_hook::install();
+}
 use beta_marker_core::{Job, MarkerResult, Placement, Pt};
 pub use import::*;
 use serde::{Serialize, de::DeserializeOwned};
@@ -356,3 +363,24 @@ mod tests {
 
 mod quick;
 pub use quick::*;
+
+mod production;
+pub use production::*;
+
+/// Minimum cloth to buy, rounded upwards to the next centimetre.
+#[wasm_bindgen]
+pub fn buying_length_mm(need_mm: f64) -> f64 {
+    beta_marker_core::rules::buying_length_mm(need_mm)
+}
+
+/// Fabric length for one pass. All screens use the shared repeat-aware Rust rule.
+#[wasm_bindgen]
+pub fn pass_length_mm(job: &str, length_mm: f64, end_mm: f64) -> Result<f64, JsValue> {
+    let job: beta_marker_core::Job =
+        serde_json::from_str(job).map_err(|e| JsValue::from_str(&e.to_string()))?;
+    Ok(beta_marker_core::rules::pass_length_mm(
+        beta_marker_core::rules::stripe_repeat_mm(&job),
+        length_mm,
+        end_mm,
+    ))
+}

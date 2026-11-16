@@ -1,0 +1,351 @@
+/* Marker workspace (round 0.9): a dense marker-making station.
+   Command row · tool row · piece bank | canvas with rulers | tabbed properties · status line.
+   The design tokens come from style.css (shell); inside the workspace they are scoped down to a dense size, so every
+   control (buttons, fields, tags) follows without its own rule. Ids are unchanged from 0.8. */
+
+.workspace.mw {
+  --control-h: 28px; --control-h-l: 32px; --icon: 16px;
+  --fs-xs: 11.5px; --fs-s: 12.5px; --fs-m: 13px; --fs-l: 14px; --fs-xl: 15px;
+  --sp-2: 6px; --sp-3: 8px; --sp-4: 12px; --sp-5: 16px;
+  --r-s: 3px; --r: 4px; --r-l: 6px;
+  --mw-bank-w: 236px; --mw-props-w: 304px; --mw-ruler: 22px;
+  --mw-row-h: 26px;
+  display: grid;
+  grid-template-columns: var(--mw-bank-w) minmax(0, 1fr) var(--mw-props-w);
+  grid-template-rows: auto auto minmax(0, 1fr) auto;
+  grid-template-areas: "cmd cmd cmd" "tools tools tools" "bank main props" "status status status";
+  width: 100%; height: 100%; min-height: 0;
+  background: var(--surface-2);
+  font-size: var(--fs-m); line-height: 1.35;
+}
+.workspace.mw.mw-hide-bank { grid-template-columns: 0 minmax(0, 1fr) var(--mw-props-w); }
+.workspace.mw.mw-hide-props { grid-template-columns: var(--mw-bank-w) minmax(0, 1fr) 0; }
+.workspace.mw.mw-hide-bank.mw-hide-props { grid-template-columns: 0 minmax(0, 1fr) 0; }
+.workspace.mw.mw-hide-bank > .mw-bank, .workspace.mw.mw-hide-props > .mw-props { display: none; }
+/* The 0.8 file bar is empty now (the commands live in the workspace); the shell may still move it. */
+.mw-legacy-filebar:empty { display: none !important; }
+
+/* Dense controls inside the workspace */
+.workspace.mw button, .workspace.mw .button, .workspace.mw summary.mw-cmd { min-height: var(--control-h); padding: 3px 10px; gap: 5px; font-size: var(--fs-s); border-radius: var(--r); }
+.workspace.mw input, .workspace.mw select { min-height: var(--control-h); padding: 3px 7px; font-size: var(--fs-m); border-radius: var(--r); }
+.workspace.mw label { gap: 3px; font-size: var(--fs-xs); font-weight: 600; }
+.workspace.mw label.has-unit::after { height: calc(var(--control-h) - 2px); padding: 0 6px; font-size: var(--fs-xs); min-width: 2em; }
+.workspace.mw input[type=checkbox], .workspace.mw input[type=radio] { width: 16px; height: 16px; min-height: 16px; padding: 0; }
+.workspace.mw .check { min-height: var(--control-h); margin-top: 2px; gap: 8px; font-size: var(--fs-s); font-weight: 500; }
+.workspace.mw .hint, .workspace.mw .help { font-size: var(--fs-xs); line-height: 1.45; margin: 4px 0; }
+.workspace.mw .fields { gap: 8px 8px; }
+.workspace.mw .fields.two { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+.workspace.mw .tag, .workspace.mw .chip { min-height: 20px; padding: 1px 8px; font-size: var(--fs-xs); }
+.workspace.mw .swatch { width: 12px; height: 12px; border-radius: 3px; }
+.workspace.mw .icon-btn { width: 30px; min-height: 30px; padding: 0; }
+.workspace.mw .icon-btn .icon { width: 18px; height: 18px; }
+.workspace.mw details > summary { cursor: pointer; }
+.workspace.mw kbd { font-size: 11px; padding: 0 4px; }
+
+/* ----- Command row: files · marker name · nesting ----- */
+.mw-command { grid-area: cmd; display: flex; align-items: center; gap: 10px; min-height: 42px; padding: 4px 10px; background: var(--surface); border-bottom: 1px solid var(--line); min-width: 0; }
+.mw-files { display: flex; align-items: center; gap: 2px; flex: none; }
+.workspace.mw .mw-cmd { border-color: transparent; background: transparent; box-shadow: none; padding: 3px 8px; font-weight: 600; color: var(--text); }
+.workspace.mw .mw-cmd:hover { background: var(--surface-3); }
+.workspace.mw .mw-cmd .icon { color: var(--accent-text); }
+.mw-files details.menu > summary { list-style: none; }
+.mw-files details.menu > summary::-webkit-details-marker { display: none; }
+.mw-title { display: flex; align-items: baseline; gap: 8px; min-width: 0; flex: 1 1 auto; padding-left: 10px; border-left: 1px solid var(--line); }
+.mw-eyebrow { font-size: var(--fs-xs); font-weight: 700; letter-spacing: .7px; text-transform: uppercase; color: var(--text-3); flex: none; }
+.mw-title .mw-job-title { margin: 0; font-size: 15px; font-weight: 700; letter-spacing: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+.mw-title-meta { flex: 0 10 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; font-size: var(--fs-xs); color: var(--text-3); white-space: nowrap; }
+.workspace.mw .mw-title .mw-job-title { flex: 0 1 auto; }
+.mw-nest { display: flex; align-items: center; gap: 6px; flex: none; margin: 0; }
+.mw-field { flex-direction: row !important; align-items: center; gap: 5px !important; margin: 0; }
+.mw-field > .icon { width: 16px; height: 16px; color: var(--text-3); flex: none; }
+.mw-preset select { width: auto; min-width: 118px; }
+.mw-cores { font-size: var(--fs-xs); color: var(--text-3); white-space: nowrap; font-variant-numeric: tabular-nums; }
+.mw-time .mw-field-label { font-size: var(--fs-xs); color: var(--text-3); }
+.mw-time input { width: 64px; text-align: right; }
+.mw-field-unit { font-size: var(--fs-xs); color: var(--text-3); }
+.workspace.mw #nest { padding: 3px 14px; font-size: var(--fs-s); }
+.workspace.mw #nest .icon { fill: currentColor; }
+.workspace.mw .mw-icon-only { width: 28px; padding: 0; justify-content: center; }
+.mw-nest-more > .menu-panel { right: 0; left: auto; width: 300px; padding: 12px; display: grid; gap: 6px; }
+.mw-nest-more .wide { width: 100%; }
+.workspace.mw-nesting .mw-files, .workspace.mw-nesting .mw-toolbar { opacity: .75; }
+
+/* ----- Tool row ----- */
+.workspace.mw .mw-toolbar { grid-area: tools; display: flex; align-items: center; gap: 4px; padding: 3px 8px; min-height: 38px; background: var(--surface); border: 0; border-bottom: 1px solid var(--line); border-radius: 0; flex-wrap: nowrap; overflow-x: auto; overflow-y: hidden; scrollbar-width: thin; container: none; }
+.workspace.mw .mw-toolbar .toolgroup { gap: 1px; flex-wrap: nowrap; flex: none; }
+.workspace.mw .mw-toolbar > .toolgroup:not(.segmented) { padding-left: 5px; margin-left: 1px; border-left: 1px solid var(--line); }
+.workspace.mw .mw-toolbar .segmented { padding: 2px; margin-left: 4px; }
+.workspace.mw .mw-toolbar .segmented .icon-btn { width: 30px; min-height: 26px; }
+.workspace.mw .mw-toolbar .icon-btn { border-color: transparent; background: transparent; color: var(--text); }
+.workspace.mw .mw-toolbar .icon-btn:hover { background: var(--surface-3); }
+.workspace.mw .mw-toolbar .icon-btn[aria-pressed=true] { background: var(--accent-soft); color: var(--accent-text); }
+.workspace.mw .mw-toolbar .segmented [aria-pressed=true] { background: var(--surface); color: var(--accent-text); box-shadow: var(--shadow-1); }
+.workspace.mw .mw-toolbar .icon-btn:disabled { opacity: .32; }
+.workspace.mw .mw-toolbar .push { flex: 1 0 8px; }
+.workspace.mw .mw-toolbar #ed-area { min-height: 28px; padding: 2px 10px; font-size: var(--fs-s); }
+.workspace.mw .mw-toolbar .tool-select { flex-direction: row; align-items: center; gap: 4px; color: var(--text-3); }
+.workspace.mw .mw-toolbar .tool-select .icon { width: 16px; height: 16px; }
+.workspace.mw .mw-toolbar .tool-select .label-text { font-size: var(--fs-xs); }
+.workspace.mw .mw-toolbar .tool-select select { min-height: 26px; width: auto; padding: 1px 4px; }
+.workspace.mw #toggle-setup[aria-pressed=true], .workspace.mw #toggle-inspector[aria-pressed=true] { background: var(--surface-3); color: var(--text); }
+/* Visible labels for the pointer modes when the window is wide. */
+@media (min-width: 1500px) {
+  .workspace.mw .mw-toolbar .segmented .icon-btn { width: auto; padding: 0 9px 0 7px; gap: 5px; }
+  .workspace.mw .mw-toolbar .segmented .btn-label { display: inline; font-size: var(--fs-s); }
+}
+
+/* ----- Docks (shared) ----- */
+.mw-bank, .mw-props { min-height: 0; min-width: 0; display: flex; flex-direction: column; background: var(--surface); overflow: hidden; }
+.mw-dock-head { display: flex; align-items: center; justify-content: space-between; gap: 6px; min-height: 32px; padding: 4px 10px; border-bottom: 1px solid var(--line); }
+.mw-dock-head h2 { margin: 0; font-size: var(--fs-xs); font-weight: 700; letter-spacing: .7px; text-transform: uppercase; color: var(--text-3); }
+.mw-count { font-size: var(--fs-xs); font-weight: 700; color: var(--text-2); font-variant-numeric: tabular-nums; }
+.mw-empty { margin: 8px 0; font-size: var(--fs-s); color: var(--text-3); }
+
+/* ----- Piece bank ----- */
+.mw-bank { grid-area: bank; border-right: 1px solid var(--line); }
+.mw-bank-tools { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 4px; padding: 6px 8px; border-bottom: 1px solid var(--line); }
+.workspace.mw .mw-bank-tools input { min-height: 26px; font-size: var(--fs-s); }
+.mw-seg { display: inline-flex; padding: 2px; gap: 2px; border: 1px solid var(--line); border-radius: var(--r); background: var(--surface-3); }
+.workspace.mw .mw-seg button { min-height: 22px; padding: 0 7px; border: 0; background: transparent; color: var(--text-2); font-size: var(--fs-xs); box-shadow: none; }
+.workspace.mw .mw-seg button[aria-pressed=true] { background: var(--surface); color: var(--text); box-shadow: var(--shadow-1); }
+.mw-bank-list { flex: 1 1 auto; min-height: 60px; overflow: auto; padding: 2px 0 6px; scrollbar-width: thin; outline: none; }
+.mw-group, .mw-row { display: flex; align-items: center; gap: 6px; min-height: var(--mw-row-h); padding: 0 8px 0 4px; cursor: pointer; user-select: none; font-variant-numeric: tabular-nums; }
+.mw-group { font-weight: 700; font-size: var(--fs-s); color: var(--text); background: var(--surface-2); border-top: 1px solid var(--line); }
+.mw-group:first-child { border-top: 0; }
+.mw-twisty { display: inline-grid; place-items: center; width: 16px; flex: none; color: var(--text-3); }
+.mw-twisty .icon { width: 14px; height: 14px; }
+.mw-row { padding-left: 26px; font-size: var(--fs-s); color: var(--text); }
+.mw-row:hover, .mw-group:hover { background: var(--surface-3); }
+.mw-row.mw-chosen { background: color-mix(in srgb, var(--piece-select) 14%, var(--surface)); }
+.mw-group:focus-visible, .mw-row:focus-visible { outline: 2px solid var(--focus); outline-offset: -2px; }
+.mw-g-name, .mw-r-name { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.mw-n { flex: none; min-width: 34px; text-align: right; font-weight: 700; }
+.mw-n small { font-weight: 500; color: var(--text-3); font-size: var(--fs-xs); }
+.mw-mirror { flex: none; font-size: 10.5px; font-weight: 700; color: var(--text-3); border: 1px solid var(--line); border-radius: 3px; padding: 0 3px; line-height: 14px; }
+.mw-done > .mw-n { color: var(--ok); }
+.mw-missing > .mw-n { color: var(--warn); }
+.mw-missing.mw-row { box-shadow: inset 3px 0 0 var(--warn-line); }
+.mw-over > .mw-n { color: var(--info); }
+.workspace.mw .mw-place { width: 22px; min-height: 20px; height: 20px; padding: 0; border-color: var(--warn-line); background: var(--warn-bg); color: var(--warn); }
+.workspace.mw .mw-place .icon { width: 14px; height: 14px; }
+.mw-bank-help { margin: 0; padding: 4px 10px; font-size: 11px; line-height: 1.35; color: var(--text-3); border-top: 1px solid var(--line); }
+.mw-bank-foot { flex: none; border-top: 1px solid var(--line); max-height: 45%; overflow: auto; }
+.workspace.mw .editor-supply { border: 0; border-radius: 0; box-shadow: none; padding: 6px 10px 8px; background: var(--surface-2); }
+.workspace.mw .editor-supply summary { font-size: var(--fs-s); font-weight: 600; min-height: 24px; }
+.workspace.mw .mw-bin-actions { display: grid; grid-template-columns: 1fr 1fr; gap: 4px; margin-top: 6px; }
+.workspace.mw .mw-bin-actions button { width: 100%; padding: 2px 6px; }
+.workspace.mw .ed-unplaced { display: grid; gap: 3px; max-height: 160px; overflow: auto; }
+.workspace.mw .ed-unplaced button { justify-content: flex-start; white-space: normal; text-align: left; min-height: 24px; font-weight: 500; font-size: var(--fs-xs); }
+
+/* ----- Canvas with rulers ----- */
+.workspace.mw .mw-main { grid-area: main; min-width: 0; min-height: 0; padding: 0; display: flex; flex-direction: column; gap: 0; overflow: hidden; }
+.workspace.mw .mw-main > .notice { margin: 6px; flex: none; }
+.workspace.mw .mw-main > .under-canvas, .workspace.mw .mw-main > .help { display: none !important; }
+.workspace.mw .mw-canvas { flex: 1 1 auto; min-height: 0; height: auto; display: grid; grid-template-columns: var(--mw-ruler) minmax(0, 1fr); grid-template-rows: var(--mw-ruler) minmax(0, 1fr); border: 0; border-radius: 0; box-shadow: none; background: var(--canvas-well); container: none; }
+.mw-corner { display: grid; place-items: center; background: var(--surface); border-right: 1px solid var(--line); border-bottom: 1px solid var(--line); font-size: 10px; font-weight: 700; color: var(--text-3); }
+.mw-ruler { display: block; background: var(--surface); overflow: hidden; }
+.mw-ruler-x { grid-column: 2; grid-row: 1; width: 100%; height: var(--mw-ruler); border-bottom: 1px solid var(--line); }
+.mw-ruler-y { grid-column: 1; grid-row: 2; width: var(--mw-ruler); height: 100%; border-right: 1px solid var(--line); }
+.mw-ruler line { stroke: var(--ruler); stroke-width: 1; shape-rendering: crispEdges; }
+.mw-ruler text { fill: var(--ruler); font: 600 10px/1 var(--font); font-variant-numeric: tabular-nums; }
+.mw-ruler .mw-cursor-tick { stroke: var(--draw-select); stroke-width: 1.5; }
+.workspace.mw .canvas-stage { grid-column: 2; grid-row: 2; position: relative; min-height: 0; background: var(--canvas-well); overflow: hidden; }
+.workspace.mw #canvas { cursor: default; }
+.workspace.mw #canvas .mw-grid-major { stroke: color-mix(in srgb, var(--paper-grid) 55%, var(--paper-edge)); }
+/* Overlaps: red hatch over the piece; pieces closer than the gap: an amber dashed edge. */
+.workspace.mw .piece.mw-overlap polygon:first-of-type { stroke: var(--piece-bad-stroke); stroke-width: 2.5; }
+.workspace.mw .piece .mw-hatch { stroke: none; pointer-events: none; opacity: .55; }
+.workspace.mw .piece.mw-tight polygon { stroke: var(--warn); stroke-width: 2.5; stroke-dasharray: 5 3; }
+.workspace.mw .piece.mw-locked polygon { stroke-width: 1.6; }
+.workspace.mw .piece.selected polygon, .workspace.mw .piece:focus-visible polygon { stroke: var(--piece-select); stroke-width: 2.5; stroke-dasharray: none; filter: drop-shadow(0 0 1.5px color-mix(in srgb, var(--piece-select) 70%, transparent)); }
+.workspace.mw .canvas-empty { width: min(400px, calc(100% - 32px)); padding: 16px; }
+.workspace.mw .mw-progress { top: 8px; left: auto; right: 8px; transform: none; width: min(340px, calc(100% - 16px)); gap: 5px; padding: 8px 12px; border-left-width: 4px; }
+.workspace.mw .mw-progress strong { font-size: var(--fs-l); }
+.workspace.mw .mw-progress progress { height: 6px; }
+
+/* ----- Properties dock ----- */
+.mw-props { grid-area: props; border-left: 1px solid var(--line); }
+.mw-tabs { flex: none; display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); border-bottom: 1px solid var(--line); background: var(--surface-2); }
+.workspace.mw .mw-tabs [role=tab] { flex-direction: column; gap: 1px; min-height: 42px; padding: 4px 2px 3px; border: 0; border-bottom: 2px solid transparent; border-radius: 0; background: transparent; color: var(--text-3); font-size: 11px; font-weight: 600; box-shadow: none; }
+.workspace.mw .mw-tabs [role=tab] .icon { width: 16px; height: 16px; }
+.workspace.mw .mw-tabs [role=tab]:hover { background: var(--surface-3); color: var(--text); }
+.workspace.mw .mw-tabs [role=tab][aria-selected=true] { color: var(--accent-text); border-bottom-color: var(--accent); background: var(--surface); }
+.workspace.mw .mw-tabs [role=tab]:focus-visible { outline-offset: -3px; }
+.workspace.mw .mw-tabs .mw-tab-bad { color: var(--danger); }
+.workspace.mw .mw-tabs .mw-tab-bad::before { content: ""; position: absolute; top: 5px; right: calc(50% - 15px); width: 7px; height: 7px; border-radius: 50%; background: var(--danger); }
+.mw-pane { flex: 1 1 auto; min-height: 0; overflow: auto; overscroll-behavior: contain; scrollbar-width: thin; padding: 0 0 12px; outline: none; }
+.mw-pane:focus-visible { box-shadow: inset 0 0 0 2px var(--focus); }
+.mw-sec, .workspace.mw .mw-pane > .v2-panel > h2 { padding: 8px 12px; border-bottom: 1px solid var(--line); }
+.mw-sec-title, .workspace.mw details.mw-sec > summary.mw-sec-title { display: flex; align-items: center; justify-content: space-between; gap: 6px; margin: 0 0 6px; font-size: var(--fs-xs); font-weight: 700; letter-spacing: .6px; text-transform: uppercase; color: var(--text-3); }
+.workspace.mw details.mw-sec:not([open]) > summary.mw-sec-title { margin-bottom: 0; }
+.mw-sec-extra { font-weight: 600; letter-spacing: 0; text-transform: none; color: var(--text-2); font-variant-numeric: tabular-nums; }
+.mw-chip { font-size: 10.5px; font-weight: 700; letter-spacing: 0; text-transform: none; color: var(--warn); background: var(--warn-bg); border: 1px solid var(--warn-line); border-radius: 3px; padding: 0 5px; }
+.mw-piece-name { display: flex; align-items: center; gap: 6px; margin: 0 0 6px; font-size: var(--fs-l); }
+.mw-facts { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 4px 10px; margin: 0 0 8px; }
+.mw-facts > div { min-width: 0; }
+.mw-facts dt { font-size: 11px; font-weight: 600; color: var(--text-3); }
+.mw-facts dd { margin: 0; font-size: var(--fs-m); font-weight: 650; font-variant-numeric: tabular-nums; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.mw-facts dd small { font-size: 11px; font-weight: 500; color: var(--text-3); margin-left: 2px; }
+.mw-facts-marker dd { font-size: var(--fs-l); }
+.mw-prop-fields { margin-bottom: 6px; }
+.mw-prop-actions { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+.workspace.mw .mw-prop-actions .check { margin: 0 0 0 auto; min-height: 26px; }
+.mw-name { margin-bottom: 8px; }
+.workspace.mw .mw-job-form { margin: 0; }
+.workspace.mw .mw-job-form .setup-step { margin: 0; }
+.workspace.mw .width-presets { gap: 3px; margin: 0 0 6px; }
+.workspace.mw .width-presets button { min-height: 24px; padding: 1px 6px; font-size: var(--fs-xs); }
+.workspace.mw .ratio { display: grid; grid-template-columns: repeat(auto-fill, minmax(58px, 1fr)); gap: 6px; }
+.workspace.mw .piece-list { border-top: 1px solid var(--line); }
+.workspace.mw .piece-list summary { min-height: 28px; padding: 2px 0; font-size: var(--fs-s); gap: 6px; }
+.workspace.mw .piece-list .piece-fields { gap: 6px; padding-bottom: 8px; }
+.workspace.mw .import-settings { margin: 0; font-size: var(--fs-s); }
+.workspace.mw .import-settings > summary { font-weight: 600; color: var(--text-2); }
+/* Fabric and Rules tabs (built by features.ts) */
+.workspace.mw .v2-panel { padding: 0 12px 16px; }
+.workspace.mw .v2-panel h2 { margin: 0 -12px 8px; font-size: var(--fs-xs); font-weight: 700; letter-spacing: .6px; text-transform: uppercase; color: var(--text-3); }
+.workspace.mw .v2-panel h2:not(:first-child) { margin-top: 12px; border-top: 1px solid var(--line); }
+.workspace.mw .v2-panel h3 { font-size: var(--fs-s); margin: 10px 0 4px; }
+.workspace.mw .v2-panel > label, .workspace.mw .v2-panel > div > label, .workspace.mw #piece-detail > label { margin-top: 6px; }
+.workspace.mw .layout-diagram { height: 56px; }
+/* Tools tab (editor-tools.ts) and Checks tab */
+.workspace.mw .mw-tools-pane { padding: 0 12px 12px; }
+.workspace.mw .inspector-section { gap: 6px; padding: 10px 0; }
+.workspace.mw .inspector-section h3 { font-size: var(--fs-xs); }
+.workspace.mw .inspector .icon-btn:not(.dpad .icon-btn), .workspace.mw .mw-tools-pane .icon-btn:not(.dpad .icon-btn) { width: auto; padding: 0 10px; }
+.workspace.mw .mw-tools-pane .icon-btn:not(.dpad .icon-btn) .btn-label { display: inline; }
+.workspace.mw .validation-panel { border: 0; border-radius: 0; box-shadow: none; padding: 8px 12px; background: transparent; }
+.workspace.mw .validation-heading h2 { font-size: var(--fs-xs); font-weight: 700; letter-spacing: .6px; text-transform: uppercase; color: var(--text-3); }
+.workspace.mw #issues { max-height: none; font-size: var(--fs-s); }
+.workspace.mw .validation-panel .toolgroup label { width: auto; }
+
+/* ----- Status line ----- */
+.workspace.mw .mw-status { grid-area: status; display: flex; align-items: center; gap: 0; min-height: 28px; padding: 0 6px; background: var(--surface); border-top: 1px solid var(--line); font-size: var(--fs-xs); color: var(--text-2); flex-wrap: nowrap; overflow: hidden; white-space: nowrap; }
+.mw-st { padding: 0 10px; border-right: 1px solid var(--line); font-variant-numeric: tabular-nums; flex: none; }
+.mw-st-pos { min-width: 148px; font-family: var(--mono); font-size: 11.5px; }
+.mw-st-zoom { min-width: 78px; }
+.mw-st-sel { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.workspace.mw .mw-legend { flex: 0 1 auto; margin: 0; padding: 0 10px; gap: 8px; flex-wrap: nowrap; overflow: hidden; font-size: var(--fs-xs); }
+.workspace.mw .mw-legend .swatch { width: 10px; height: 10px; }
+.mw-st-fabric { color: var(--text-3); }
+.workspace.mw .mw-stats { display: flex; flex: 0 0 auto; flex-wrap: nowrap; gap: 0; margin-left: auto; }
+.workspace.mw .mw-stats > div { display: flex; align-items: baseline; gap: 5px; padding: 0 10px; margin: 0; border-right: 1px solid var(--line); }
+.workspace.mw .mw-stats span { display: inline; font-size: 11px; font-weight: 600; color: var(--text-3); }
+.workspace.mw .mw-stats strong { font-size: 13px; font-weight: 700; letter-spacing: 0; }
+.workspace.mw .mw-stats small { font-size: 11px; margin-left: 2px; }
+.workspace.mw .mw-stats .mw-stat-length strong, .workspace.mw .mw-stats .mw-stat-eff strong { font-size: 14px; color: var(--text); }
+.workspace.mw .mw-stats > div.secondary strong { font-size: 12px; }
+.workspace.mw .mw-status .status-chips { flex: none; margin-left: 0; padding-left: 8px; gap: 4px; flex-wrap: nowrap; }
+.workspace.mw #check-status { min-height: 20px; padding: 0 8px; font-size: var(--fs-xs); }
+.workspace.mw #check-status.bad::before { width: 14px; height: 14px; font-size: 10px; }
+.workspace.mw #ed-unplaced-chip .tag { min-height: 20px; font-size: var(--fs-xs); }
+.workspace.mw .engine-tag { max-width: 160px; overflow: hidden; text-overflow: ellipsis; }
+
+/* ----- Medium windows (laptops): narrower docks, fewer status items ----- */
+@media (max-width: 1440px) {
+  .workspace.mw { --mw-bank-w: 212px; --mw-props-w: 284px; }
+  .mw-st-fabric, .workspace.mw .mw-legend, .mw-title-meta { display: none; }
+  .mw-title .mw-job-title { min-width: 6em; }
+}
+@media (max-width: 1280px) {
+  .workspace.mw .engine-tag, .mw-title-meta { display: none; }
+  .workspace.mw .mw-stats > div:not(.mw-stat-length):not(.mw-stat-eff) { display: none; }
+}
+/* ----- Small tablets: the docks open over the canvas ----- */
+@media (min-width: 701px) and (max-width: 1099px) {
+  .workspace.mw, .workspace.mw.mw-hide-bank, .workspace.mw.mw-hide-props { grid-template-columns: 0 minmax(0, 1fr) 0; position: relative; }
+  .workspace.mw > .mw-bank, .workspace.mw > .mw-props { position: absolute; z-index: 12; top: var(--mw-docks-top, 82px); bottom: 29px; width: min(300px, 46vw); box-shadow: var(--shadow-3); }
+  .workspace.mw > .mw-bank { left: 0; }
+  .workspace.mw > .mw-props { right: 0; }
+  .mw-files .mw-cmd span { display: none; }
+}
+/* ----- Phones: one column; the canvas first, the docks below it ----- */
+@media (max-width: 700px) {
+  .workspace.mw, .workspace.mw.mw-hide-bank, .workspace.mw.mw-hide-props, .workspace.mw.mw-hide-bank.mw-hide-props {
+    display: flex; flex-direction: column; height: auto; min-height: 0;
+  }
+  .mw-command { flex-wrap: wrap; gap: 6px; padding: 6px 8px; }
+  .mw-title { order: -1; flex: 1 0 100%; padding-left: 0; border-left: 0; }
+  .mw-files { flex: 1 1 auto; }
+  .mw-files .mw-cmd span { display: none; }
+  /* fixui11 (C11-81): the nest row wraps inside 390 px; the core count (a detail) hides on phones. */
+  .mw-nest { flex: 1 1 100%; flex-wrap: wrap; min-width: 0; }
+  .mw-nest .mw-cores { display: none; }
+  .workspace.mw .mw-stats { flex: 1 1 100%; flex-wrap: wrap; margin-left: 0; row-gap: 2px; }
+  .workspace.mw .mw-stats > div { padding: 0 8px 0 0; }
+  .mw-nest #nest { flex: 1 1 auto; justify-content: center; }
+  .mw-preset select { min-width: 0; width: 132px; }
+  .mw-time .mw-field-label { display: none; }
+  .mw-time input { width: 52px; }
+  .workspace.mw .mw-toolbar { order: 1; position: sticky; top: 0; z-index: 5; }
+  .workspace.mw .mw-main { order: 2; flex: none; }
+  .workspace.mw .mw-canvas { height: min(60vh, 480px); }
+  .workspace.mw .mw-status { order: 3; flex-wrap: wrap; white-space: normal; padding: 4px 6px; row-gap: 2px; }
+  .mw-st-pos, .mw-st-zoom, .mw-st-fabric, .workspace.mw .mw-legend { display: none; }
+  .mw-st-sel { flex: 1 1 100%; border-right: 0; padding: 0 4px; }
+  .workspace.mw .mw-stats { margin-left: 0; flex-wrap: wrap; }
+  .workspace.mw .mw-stats > div:not(.mw-stat-length):not(.mw-stat-eff) { display: flex; }
+  .workspace.mw .mw-stats > div { padding: 0 8px 0 4px; }
+  .workspace.mw > .mw-bank { order: 4; max-height: 60vh; border-right: 0; border-top: 1px solid var(--line); }
+  .workspace.mw > .mw-props { order: 5; border-left: 0; border-top: 1px solid var(--line); max-height: none; overflow: visible; }
+  .workspace.mw .mw-pane { overflow: visible; }
+  .workspace.mw.mw-hide-bank > .mw-bank, .workspace.mw.mw-hide-props > .mw-props { display: none; }
+  .workspace.mw .mw-tabs [role=tab] { min-height: 44px; }
+  /* Touch: larger targets for the controls used most. */
+  .workspace.mw .mw-toolbar .icon-btn { width: 36px; min-height: 36px; }
+  .workspace.mw .mw-row, .workspace.mw .mw-group { min-height: 36px; }
+}
+@media print {
+  .mw-command, .mw-toolbar, .mw-bank, .mw-props, .mw-status, .mw-ruler, .mw-corner { display: none !important; }
+  .workspace.mw { display: block; height: auto; }
+  .workspace.mw .mw-canvas { display: block; height: 150mm; }
+  /* C14-31: the stage had "height: auto" and the absolutely placed marker drawing printed 0 mm high (a blank page). */
+  .workspace.mw .canvas-stage { position: relative; height: 150mm !important; }
+  .workspace.mw #canvas { position: absolute; inset: 0; width: 100%; height: 100%; }
+}
+/* style.css hides the dock toggles under 900 px (0.8 layout); the docks here always have them. */
+@media (max-width: 900px) {
+  .workspace.mw #toggle-setup, .workspace.mw #toggle-inspector { display: inline-flex; }
+}
+.workspace.mw .canvas-stage { height: auto; flex: none; }
+@media (min-width: 701px) { .workspace.mw .mw-canvas { min-height: 360px; } }
+/* Specificity above style.css (which loads after this file): sections, summaries, selects, menu markers. */
+.workspace.mw .mw-sec { padding: 8px 12px; margin: 0; border-bottom: 1px solid var(--line); }
+.workspace.mw details.mw-sec > summary.mw-sec-title { justify-content: flex-start; min-height: 22px; }
+.workspace.mw .mw-sec-title .mw-sec-extra { margin-left: auto; }
+.workspace.mw .mw-toolbar .tool-select > .icon { position: static; }
+.workspace.mw .mw-toolbar .tool-select select { padding: 1px 22px 1px 6px; min-width: 0; field-sizing: content; font-size: var(--fs-s); }
+.workspace.mw .mw-nest-more > summary::after { display: none; }
+.workspace.mw .mw-files details.menu > summary::after { margin-left: 3px; }
+/* The feedback link next to the marker name: a small icon only (the text stays for screen readers). */
+.workspace.mw .mw-title .fb-screen-link { font-size: 0; gap: 0; padding: 3px; min-height: 22px; border: 0; background: none; color: var(--text-3); align-self: center; }
+.workspace.mw .mw-title .fb-screen-link svg { width: 15px; height: 15px; }
+@media (max-width: 700px) {
+  .mw-files { flex: 1 0 100%; flex-wrap: wrap; row-gap: 2px; }
+  .mw-files .mw-cmd span { display: inline; }
+}
+/* C12-27: 200 % browser zoom on a laptop (about 640 x 360 CSS px) and other short windows: the commands stay on one
+   scrolling row and the marker gets the height, so more than a strip of it is visible. */
+@media (max-height: 480px) {
+  .workspace.mw .mw-command { flex-wrap: nowrap; overflow-x: auto; overflow-y: hidden; scrollbar-width: thin; }
+  .workspace.mw .mw-title { display: none; }
+  .workspace.mw .mw-nest, .workspace.mw .mw-files, .workspace.mw .mw-stats { flex: none; flex-wrap: nowrap; }
+  .workspace.mw .mw-canvas { height: max(160px, calc(100vh - 160px)); min-height: 0; }
+  .workspace.mw .mw-status { display: none; }
+  /* The screen title and the process steps fold away on the marker editor; the menu and commands stay. */
+  .app-shell[data-active-screen="0"] #screenbar, .app-shell[data-active-screen="0"] #processbar { display: none; }
+}
+
+/* C14-38: on narrow windows the marker toolbar wraps, so Piece bank and Properties stay visible (they were off to the
+   right in a sideways-scrolling row), and a tall portrait window gives the marker more height. */
+@media (max-width: 900px) {
+  .workspace.mw .mw-toolbar { flex-wrap: wrap; overflow-x: visible; row-gap: 2px; }
+}
+@media (max-width: 900px) and (min-height: 800px) {
+  .workspace.mw .canvas-stage { height: max(min(62vh, 460px), calc(100dvh - 430px)); }
+}
+/* C14-75: on narrow windows the screen header already names the marker; the squeezed "MARKER" title overlapped the
+   quality icon at 768 px. */
+@media (max-width: 900px) { .workspace.mw .mw-title { display: none; } }
+
+@media (max-width: 900px) and (min-height: 481px) { .workspace.mw .mw-command { flex-wrap: wrap; } .workspace.mw .mw-nest { min-width: 0; max-width: 100%; flex-wrap: wrap; } }

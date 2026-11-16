@@ -5,10 +5,10 @@
 pub mod bundles;
 pub mod costing;
 pub mod integration;
-pub mod recuts;
-pub mod reports;
 /// Costing, lay tickets, stock registers and reconciliation in CSV/XLSX/PDF.
 pub mod production;
+pub mod recuts;
+pub mod reports;
 pub mod tickets;
 
 #[cfg(test)]

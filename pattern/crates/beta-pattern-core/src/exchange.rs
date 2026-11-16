@@ -100,7 +100,24 @@ pub fn export_dxf(doc: &Document, sizes: &[String], tolerance: f64) -> Result<St
                 continue;
             }
             point_map.insert(p.id.clone(), g.points);
+            let seam = g.seam;
             let mut piece = g.piece;
+            // The stitch line goes to AAMA layer 14 so other systems keep the
+            // seam allowance. Skipped when the piece has no allowance.
+            if seam.len() >= 3
+                && (beta_marker_core::geometry::area(&seam)
+                    - beta_marker_core::geometry::area(&piece.outline))
+                .abs()
+                    > 1.0
+            {
+                let mut points = seam.clone();
+                points.push(seam[0]);
+                piece.marks.push(beta_marker_core::Mark {
+                    kind: beta_marker_core::MarkKind::Line,
+                    points,
+                    text: Some("sew line".into()),
+                });
+            }
             // Layer 6 denotes a half pattern in our reader. This is already a
             // full piece, so retain the fold as an internal guide instead of
             // asking downstream readers to unfold the outline a second time.

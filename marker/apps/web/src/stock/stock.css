@@ -1,0 +1,104 @@
+/* Stock screen (stock10): rolls and remnants, returns, colour plans and overcut. Uses the shell9 tokens only. */
+.screen.stock { display: flex; flex-direction: column; gap: 8px; padding: 8px 10px 12px; max-width: none; min-width: 0; background: var(--surface-2); font-size: var(--fs-m); }
+.sk-head { display: flex; flex-wrap: wrap; align-items: stretch; gap: 8px 12px; }
+.sk-kpis { display: flex; flex-wrap: wrap; gap: 6px; margin: 0; padding: 0; list-style: none; flex: 1 1 auto; min-width: 0; }
+.sk-kpis.inline { padding: 8px 10px 0; }
+.sk-kpi { display: grid; grid-template-columns: auto; gap: 0; min-width: 116px; padding: 4px 10px; background: var(--surface); border: 1px solid var(--line); border-radius: var(--r); border-left: 3px solid var(--accent); }
+.sk-kpi.warn { border-left-color: var(--danger); }
+.sk-kpi.info { border-left-color: var(--info); }
+.sk-kpi strong { font-size: var(--fs-xl); font-variant-numeric: tabular-nums; line-height: 1.25; }
+.sk-kpi-label { font-size: var(--fs-xs); color: var(--text-3); white-space: nowrap; }
+.sk-kpi-sub { font-size: var(--fs-xs); color: var(--text-3); }
+.sk-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.sk-actions button { min-height: var(--control-h); gap: 5px; }
+.screen.stock .tabbar { margin: 0; background: var(--surface); border: 1px solid var(--line); border-radius: var(--r) var(--r) 0 0; padding: 0 4px; }
+.sk-panel { min-height: 0; }
+.sk-panel > .dt, .sk-panel > div > .dt { background: var(--surface); }
+.sk-badge { display: inline-block; margin-left: 4px; padding: 0 5px; border-radius: var(--r-s); background: var(--info-bg); color: var(--info); border: 1px solid var(--info-line); font-size: 10.5px; font-weight: 600; white-space: nowrap; }
+.sk-hold { display: block; font-size: var(--fs-xs); color: var(--danger); white-space: normal; }
+.sk-error { margin: 0; }
+.sk-plan { display: grid; gap: 8px; }
+.sk-form { display: grid; gap: 8px; padding: 8px 10px 10px; }
+.sk-form fieldset, .sk-dialog fieldset { border: 1px solid var(--line); border-radius: var(--r); padding: 6px 10px 8px; margin: 0; min-width: 0; }
+.sk-form legend, .sk-dialog legend { font-size: var(--fs-s); font-weight: 650; color: var(--text-2); padding: 0 4px; }
+.sk-checks { display: flex; flex-wrap: wrap; gap: 4px 16px; }
+.sk-checks .check, .sk-dialog .check { display: inline-flex; align-items: center; gap: 6px; font-weight: 500; }
+.sk-usestock { align-self: end; min-height: var(--control-h); }
+.sk-wide { grid-column: span 2; }
+.sk-plan-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.sk-mini { width: 100%; border-collapse: collapse; font-size: var(--fs-s); font-variant-numeric: tabular-nums; }
+.sk-mini th, .sk-mini td { height: var(--row-h); padding: 2px 8px; border-bottom: 1px solid var(--line); text-align: left; white-space: nowrap; }
+.sk-mini thead th { position: sticky; top: 0; background: var(--panel-head); font-size: var(--fs-xs); font-weight: 700; color: var(--text-2); }
+.sk-mini tbody th { font-weight: 650; }
+.sk-mini tfoot th, .sk-mini tfoot td { font-weight: 700; background: var(--surface-2); }
+.sk-mini .num { text-align: right; }
+.sk-mini tbody tr:hover { background: var(--row-hover); }
+.sk-mini input[type=number] { width: 72px; min-height: 24px; padding: 1px 4px; text-align: right; }
+.sk-detail { margin: 6px 10px; border: 1px solid var(--line); border-radius: var(--r); background: var(--surface); }
+.sk-detail summary { cursor: pointer; padding: 4px 8px; font-weight: 600; }
+.sk-detail table { margin-bottom: 6px; }
+.screen.stock .panel .table-wrap { overflow: auto; max-height: 60vh; }
+.warn-text { color: var(--warn); font-weight: 650; }
+
+/* Dialogs: a guided form on desktop, a full screen sheet on a phone. */
+.sk-dialog { width: min(640px, calc(100vw - 24px)); }
+.sk-dialog.wide { width: min(820px, calc(100vw - 24px)); }
+.sk-dialog h2 { display: flex; align-items: center; gap: 6px; margin: 0; font-size: var(--fs-xl); }
+.sk-dialog h2 .icon { width: 20px; height: 20px; }
+.sk-step { display: grid; gap: 6px; }
+.sk-no { display: inline-grid; place-items: center; width: 18px; height: 18px; margin-right: 6px; border-radius: 50%; background: var(--accent); color: var(--on-accent); font-size: 11px; }
+.sk-facts { display: flex; flex-wrap: wrap; gap: 4px 16px; margin: 0; }
+.sk-facts div { display: grid; }
+.sk-facts dt { font-size: var(--fs-xs); color: var(--text-3); }
+.sk-facts dd { margin: 0; font-variant-numeric: tabular-nums; }
+.sk-radio { display: grid; gap: 4px; }
+.sk-inline { display: grid; justify-items: start; gap: 2px; margin-left: 28px; font-size: var(--fs-s); }
+.sk-inline input { max-width: 180px; }
+.sk-inline input:disabled { opacity: .5; }
+.sk-flaws { display: grid; gap: 6px; }
+.sk-flaw { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)) auto; gap: 6px; align-items: end; padding: 6px; border: 1px dashed var(--line-strong); border-radius: var(--r); }
+.sk-flaw label { font-size: var(--fs-xs); }
+.sk-outcome { margin: 0; padding: 6px 8px; border-radius: var(--r); background: var(--surface-2); font-weight: 600; }
+.error-text:empty { display: none; }
+
+/* Stock label: big ID and QR, readable on a cheap A4 printer. */
+.sk-label { display: grid; grid-template-columns: 132px 1fr; gap: 12px; align-items: start; padding: 12px; border: 2px solid var(--text); border-radius: var(--r); background: #fff; color: #000; }
+.sk-label-qr svg { width: 132px; height: 132px; display: block; }
+.sk-label p { margin: 0; }
+.sk-label-kind { font-size: 12px; font-weight: 700; letter-spacing: .04em; }
+.sk-label-id { font: 700 26px/1.1 var(--mono); }
+.sk-label-main { font-size: 15px; font-weight: 600; margin: 2px 0 6px !important; }
+.sk-label dl { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 2px 12px; margin: 0 0 6px; }
+.sk-label dl div { display: flex; gap: 6px; }
+.sk-label dt { font-size: 12px; color: #333; }
+.sk-label dd { margin: 0; font-weight: 700; font-variant-numeric: tabular-nums; }
+.sk-label-checks { display: flex; gap: 12px; margin: 0 0 4px; padding: 0; list-style: none; font-weight: 700; }
+.sk-label-checks .bad { color: #a02419; }
+.sk-label-hold { font-size: 16px; font-weight: 800; color: #a02419; border: 2px solid #a02419; padding: 2px 6px; display: inline-block; }
+.sk-label-flaws { font-size: 12px; }
+
+@media (max-width: 700px) {
+  .screen.stock { padding: 6px; }
+  .sk-head { flex-direction: column; }
+  .sk-actions { display: grid; grid-template-columns: 1fr 1fr 1fr; }
+  .sk-actions button { min-height: 44px; justify-content: center; flex-direction: column; gap: 2px; font-size: var(--fs-s); }
+  /* One swipeable row of tiles, so the stock list starts on the first screen. */
+  .screen.stock, .sk-head { max-width: 100%; overflow-x: clip; }
+  .sk-kpis { flex-wrap: nowrap; overflow-x: auto; scroll-snap-type: x proximity; padding-bottom: 2px; width: 100%; max-width: calc(100vw - 12px); }
+  .sk-kpi { flex: 0 0 auto; min-width: 128px; scroll-snap-align: start; }
+  .sk-dialog .fields { grid-template-columns: 1fr 1fr; }
+  .sk-dialog .fields > label:last-child:nth-child(odd) { grid-column: span 2; }
+  .sk-dialog, .sk-dialog.wide { width: 100vw; max-width: 100vw; height: 100dvh; max-height: 100dvh; margin: 0; border-radius: 0; }
+  .sk-dialog input, .sk-dialog select { min-height: 44px; font-size: 16px; }
+  .sk-dialog .dialog-actions button { min-height: 44px; flex: 1 1 0; }
+  .sk-flaw { grid-template-columns: 1fr 1fr; }
+  .sk-wide { grid-column: auto; }
+  .sk-label { grid-template-columns: 96px 1fr; }
+  .sk-label-qr svg { width: 96px; height: 96px; }
+  .sk-form .fields { grid-template-columns: 1fr 1fr; }
+}
+@media print {
+  body.sk-printing * { visibility: hidden !important; }
+  body.sk-printing #sk-label, body.sk-printing #sk-label * { visibility: visible !important; }
+  body.sk-printing #sk-label { position: fixed; left: 10mm; top: 10mm; width: 120mm; border-color: #000; }
+}

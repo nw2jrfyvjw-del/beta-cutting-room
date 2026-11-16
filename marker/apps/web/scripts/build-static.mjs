@@ -1,3 +1,4 @@
+import { localPathLeaks } from '../../../deploy/release-build.mjs';
 // Build a complete, copyable browser app. Nothing is uploaded or published.
 import { spawnSync } from 'node:child_process';
 import { createRequire } from 'node:module';
@@ -25,12 +26,16 @@ if (env.BETA_SKIP_WASM_BUILD !== '1') {
   run(resolve(marker, 'packages/marker-wasm/scripts/build-wasm.mjs'));
   run(resolve(marker, 'packages/marker-wasm/scripts/build-pattern-wasm.mjs'));
   run(fileURLToPath(new URL('./build-floor-wasm.mjs', import.meta.url)));
+  run(fileURLToPath(new URL('./build-jobdb-wasm.mjs', import.meta.url)));
   run(resolve(marker, 'packages/marker-wasm/scripts/build-cutroom-wasm.mjs'));
 }
-for (const module of ['beta_marker_wasm', 'beta_pattern_wasm', 'beta_marker_floor', 'beta_marker_cutroom_wasm']) {
+const wasmArtifacts=JSON.parse(readFileSync(resolve(marker,'deploy/wasm-artifacts.json'),'utf8'));
+for (const module of wasmArtifacts) {
   for (const suffix of ['.js', '_bg.wasm']) {
-    if (!existsSync(join(pkg, module + suffix))) throw new Error(`Missing ${module + suffix}. Build all four WASM modules first.`);
+    if (!existsSync(join(pkg, module + suffix))) throw new Error(`Missing ${module + suffix}. Build all six WASM files first.`);
   }
+  const leaks = localPathLeaks(readFileSync(join(pkg, module + '_bg.wasm')));
+  if (leaks.length) throw new Error(`Local paths in ${module}: ${leaks.join(', ')}`);
 }
 run(require.resolve('typescript/bin/tsc'), ['-p', join(web, 'tsconfig.json')]);
 process.env.VITE_BETA_STATIC = '1';
@@ -42,16 +47,18 @@ function files(dir) {
     return statSync(path).isDirectory() ? files(path) : [path];
   });
 }
-const assets = files(outDir).map(path => {
+const assets = files(outDir).filter(path=>!path.endsWith('.br')&&!path.endsWith('.gz')).map(path => {
   const bytes = readFileSync(path);
   return { path: relative(outDir, path).replaceAll('\\', '/'), bytes: bytes.length,
-    gzip_bytes: gzipSync(bytes, { level: 9 }).length };
+    gzip_bytes: existsSync(path+'.gz')?statSync(path+'.gz').size:bytes.length,
+    brotli_bytes: existsSync(path+'.br')?statSync(path+'.br').size:bytes.length };
 });
 const report = {
   folder: relative(marker, outDir).replaceAll('\\', '/'),
   base: process.env.BETA_WEB_BASE, files: assets.length,
   bytes: assets.reduce((sum, a) => sum + a.bytes, 0),
   gzip_bytes: assets.reduce((sum, a) => sum + a.gzip_bytes, 0),
+  brotli_bytes: assets.reduce((sum,a)=>sum+a.brotli_bytes,0),
   assets,
 };
 writeFileSync(join(dirname(outDir), 'static-build-report.json'), JSON.stringify(report, null, 2));

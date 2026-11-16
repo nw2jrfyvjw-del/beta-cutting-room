@@ -1,18 +1,24 @@
 # Screenshots
 
-## Home page paths (0.8)
+## Home page paths (1.0)
 
-Real BETA Cutting Room browser app (static build, real Rust engines in the browser), captured headlessly with sample
-data only and saved as WebP in two widths each. Only these files are loaded by the website.
+Real BETA Cutting Room 1.0 browser app (static build, real Rust engines in the browser), captured headlessly with
+built-in sample data only (the invented sample factory and the T-shirt block) and saved as WebP. Only these files
+are loaded by the website.
 
 | File | Data and screen |
 |---|---|
-| `path-paper-390.webp`, `-600.webp` | Photo to marker on a 390 px phone (2x): the built-in practice sample photo with the found pieces outlined |
-| `path-pattern-800.webp`, `-1200.webp` | Make a style · Pattern: the sample tour T-shirt block (sizes S–XL) on the drafting canvas |
-| `path-marker-800.webp`, `-1200.webp` | Make a style · Marker: the sample tour T-shirt marker with piece names, all checks passed |
+| `path-paper-390.webp`, `-600.webp` | Small shop mode on a 390 px phone: Cloth calculator result for 6 T-shirts (S1 M2 L2 XL1) on 150 cm cloth and a 3 m table, with the rib on its own line |
+| `path-factory-800.webp`, `-1200.webp` | Factory office at 1600 × 900: sample factory, order PO-24117 (quantities, fabric groups, progress) |
+| `path-pattern-800.webp`, `-1200.webp` | Make a style · Pattern at 1600 × 900: the T-shirt block on the drafting canvas |
 
-The launch QA tools (`site-shots.mjs`, `webp.mjs`, outside the repository) drive the sample tour and convert the
-PNG captures with the browser's own WebP encoder. No factory or private data.
+The capture tool (`marker/deploy/critic/r3/readme-shots.mjs` in the development repository; retaken from the
+merged 1.0 build on 13 November 2026) drives the app through the Chrome DevTools
+Protocol in the light theme and converts the PNG captures with the browser's own WebP encoder. The same PNGs are the
+README images in `docs/images/` of the public repository (`marker/docs/public-root/docs/images/`), with two more from
+`marker/deploy/critic/r4/int14-server-shots.mjs`: `server-sign-in.png` and `server-audit.png` (a real
+`beta-marker serve` with a new job file, set up in the app, the sample factory, two invented people). No factory or
+private data.
 
 ## Older release screenshots (0.7.0)
 

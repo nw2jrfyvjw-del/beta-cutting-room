@@ -14,7 +14,7 @@ checks executable bytes for local paths, and plans an older glibc baseline.
 Those changes do not retroactively change the hashes or ABI of the listed files.
 
 This is an unpublished, unsigned launch candidate. The runtime source is
-`4078d36` on `marker/mvp`, including engine fix `e437b34`. The release branch
+`4078d36` of the development source, including engine fix `e437b34`. The release branch
 adds packaging records, public sample screenshots and checks. No engine upgrade:
 Sparrow 0.3.0 and unmodified jagua-rs 1.0.0 remain in use.
 
@@ -129,7 +129,7 @@ The separately audited WebView2 SDK loader uses BSD three-clause terms; its
 Runtime is not bundled. See [the inventory](../THIRD-PARTY-LICENSES.md).
 
 Resolved lockfiles are retained with the private build evidence. Lockfile edits
-are deliberately not committed in this release branch, as directed by the lead.
+are deliberately not committed in this release branch, as directed by the maintainer.
 Regeneration and review in the integration branch remain a publication gate.
 
 ## Public sample screenshots
@@ -144,7 +144,7 @@ The site's repository, contact and download URLs remain placeholders.
 ## Remaining public-launch gates
 
 This record proves build and automated checks, not clean-PC installation or
-production readiness. Complete the [release checklist](RELEASE-CHECKLIST.md):
+production readiness. Complete the [factory acceptance checklist](FACTORY-ACCEPTANCE.md):
 clean-PC and Windows 10 acceptance, actual printer/plotter/cutter calibration,
 Hindi/Tamil operator review, independent server/security review, monitored
 private reporting contact, approved public URLs, and installer signing.

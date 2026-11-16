@@ -33,11 +33,8 @@ pub(super) fn render(s: &Scene) -> anyhow::Result<String> {
             out,
             "<text x=\"{}\" y=\"{}\">{}</text>",
             text.point[0],
-            if text.footer {
-                s.width + s.height - text.point[1] + 3.0
-            } else {
-                s.width - text.point[1]
-            },
+            // Title lines (footer) and labels share the marker's y-up coordinates.
+            s.width - text.point[1],
             escape(&text.value)
         )?;
     }

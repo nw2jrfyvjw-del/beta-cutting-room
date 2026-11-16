@@ -1,16 +1,16 @@
-> Historical round-1 report. Round 2 supersedes the stub-validator and
+> Historical report of the first benchmark run. The 18 October 2026 run supersedes the stub-validator and
 > `max_length` behavior described below; see [ROUND2.md](ROUND2.md).
 
 # Nest adapter verification
 
 Verified on 18 October 2026 with Rust 1.98.1, Windows GNU target, and an Intel
-Core i9-11900H (8 cores / 16 logical processors). The host also runs other agent
+Core i9-11900H (8 cores / 16 logical processors). The host also ran other
 work. These are single-seed sanity runs, not a statistical quality study.
 
 ## Checks
 
-All Cargo commands ran from `marker`, with `CARGO_TARGET_DIR` set to the assigned
-external build directory. No build output is committed.
+All Cargo commands ran from `marker`, with `CARGO_TARGET_DIR` set to a build
+directory outside the source tree. No build output is committed.
 
 - `cargo test --workspace --jobs 4`: passed; 18 passed, one long test ignored.
 - `cargo clippy --workspace --all-targets --jobs 4`: passed; no warnings in the
@@ -82,11 +82,11 @@ Both packages and all their dependencies were already in the workspace's resolve
 sparrow/jagua dependency graph. No new transitive package is needed. Sparrow
 is MIT; jagua remains its unmodified MPL-2.0 dependency.
 
-No Job or MarkerResult contract changes are needed. The lead must regenerate
+No Job or MarkerResult contract changes are needed. The maintainer must regenerate
 `marker/Cargo.lock` after merging so the nesting package lists its new direct
-geo/rand edges. The generated two-line lock change is outside this agent's owned
+geo/rand edges. The generated two-line lock change is outside this crate's
 files and is not part of the commit. The adapter and CLI guard quantity overflow
-before calling the core demand helper; the lead should also make core's public
+before calling the core demand helper; the maintainer should also make core's public
 `check_job`/`demands` path reject overflow and non-finite scalar inputs directly.
 
 Known limits: the seed fixes random streams and initial construction, but
@@ -95,5 +95,5 @@ limit is a search budget, not a hard end-to-end deadline. Tilt is sampled at up
 to five directions per base, rather than searched continuously; more directions
 cost search effort. Very large coordinates can exceed jagua's f32 precision; the
 adapter returns an error if its original-outline safety check finds a violation.
-The core validator is a stub on this branch; its `not_implemented` issue is
+The core validator was a stub in the first run; its `not_implemented` issue is
 ignored, while the adapter's independent safety check remains mandatory.

@@ -8,6 +8,31 @@ use std::collections::BTreeMap;
 pub(crate) struct Pair {
     pub code: i32,
     pub value: String,
+    /// 1-based line of the value in the file; 0 for made-up pairs.
+    pub line: usize,
+}
+
+fn at(line: usize) -> String {
+    if line > 0 {
+        format!(" on line {line}")
+    } else {
+        String::new()
+    }
+}
+
+/// A coordinate or other number, with the file line in the error.
+pub(crate) fn number_at(p: &Pair) -> Result<f64> {
+    let n: f64 = p
+        .value
+        .trim()
+        .parse()
+        .with_context(|| format!("invalid DXF number{}: {:?}", at(p.line), p.value))?;
+    ensure!(
+        n.is_finite() && n.abs() <= 1e12,
+        "DXF number out of range{}",
+        at(p.line)
+    );
+    Ok(n)
 }
 
 #[derive(Clone, Debug)]
@@ -25,16 +50,18 @@ impl Record {
             .map(|p| p.value.as_str())
     }
     pub fn num(&self, code: i32, default: f64) -> Result<f64> {
-        let Some(s) = self.value(code) else {
+        let Some(p) = self.fields.iter().find(|p| p.code == code) else {
             return Ok(default);
         };
+        let s = p.value.as_str();
         let n: f64 = s
             .parse()
-            .with_context(|| format!("{}: invalid group {code}: {s:?}", self.kind))?;
+            .with_context(|| format!("{}: invalid group {code}{}: {s:?}", self.kind, at(p.line)))?;
         ensure!(
             n.is_finite() && n.abs() <= 1e12,
-            "{}: group {code} out of range",
-            self.kind
+            "{}: group {code} out of range{}",
+            self.kind,
+            at(p.line)
         );
         Ok(n)
     }
@@ -91,9 +118,11 @@ pub(crate) fn read(bytes: &[u8]) -> Result<Drawing> {
         bytes.len() <= 64 * 1024 * 1024,
         "DXF exceeds the 64 MiB input limit"
     );
-    if bytes.starts_with(b"AutoCAD Binary DXF") || bytes.contains(&0) {
+    if bytes.starts_with(b"AutoCAD Binary DXF") {
         bail!("Binary DXF is not supported; export an ASCII DXF file");
     }
+    // Other files with NUL bytes are not text at all (C11-46: not "binary DXF").
+    ensure!(!bytes.contains(&0), "DXF must be ASCII or UTF-8 text");
     let source = std::str::from_utf8(bytes).context("DXF must be ASCII or UTF-8 text")?;
     let mut lines: Vec<&str> = source
         .trim_start_matches('\u{feff}')
@@ -127,7 +156,11 @@ pub(crate) fn read(bytes: &[u8]) -> Result<Drawing> {
         if code == 999 {
             comments.push(value);
         } else {
-            pairs.push(Pair { code, value });
+            pairs.push(Pair {
+                code,
+                value,
+                line: i * 2 + 2,
+            });
         }
     }
     let mut drawing = Drawing {

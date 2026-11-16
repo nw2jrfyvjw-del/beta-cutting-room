@@ -32,6 +32,7 @@ fn fixture() -> ReportInput {
     }];
     let metrics = beta_marker_core::compute_metrics(&job, &placements);
     let marker = MarkerResult {
+        search: None,
         format: RESULT_FORMAT.into(),
         job_name: job.name.clone(),
         width: 500.0,
@@ -210,6 +211,51 @@ fn exports_preserve_numbers_and_escape_identifiers() -> Result<()> {
     let pdf = pdf(&pack)?;
     assert!(pdf.starts_with(b"%PDF-1.4"));
     assert!(String::from_utf8_lossy(&pdf).contains("/MediaBox [0 0 595.28 841.89]"));
+    Ok(())
+}
+
+/// int15 (C15-16): the production report pack printed style, buyer and colour names in other
+/// scripts as "U+0915 ..."; now they print from the app's text pictures (the browser draws the
+/// names the first run reports and runs the export again).
+#[test]
+fn c15_16_report_pack_prints_names_in_other_scripts_from_pictures() -> Result<()> {
+    use beta_marker_core::pdf_text::{self, TextImage};
+    let mut input = fixture();
+    input.meta.style = "कुर्ता K-77".into();
+    input.meta.buyer = "مصنع النور".into();
+    input.meta.colour = "नीला".into();
+    let pack = build(&input)?;
+    let (plain, needed) = pdf_text::with_images(&[], || pdf(&pack)).map_err(anyhow::Error::msg)?;
+    let text = String::from_utf8_lossy(&plain?).to_string();
+    assert!(text.contains("U+0915"), "no code points without pictures");
+    assert!(!text.contains("(?"), "a ? in the PDF");
+    for name in ["कुर्ता", "مصنع النور", "नीला"] {
+        assert!(
+            needed.contains(&name.to_string()),
+            "{name} not reported: {needed:?}"
+        );
+    }
+    let pictures: Vec<TextImage> = needed
+        .iter()
+        .map(|t| TextImage {
+            text: t.clone(),
+            width: 8,
+            height: 2,
+            ascent: 1.5,
+            left: 0.0,
+            em: 2.0,
+            advance: 8.0,
+            bits: "/wA=".into(),
+        })
+        .collect();
+    let (drawn, still) =
+        pdf_text::with_images(&pictures, || pdf(&pack)).map_err(anyhow::Error::msg)?;
+    assert!(still.is_empty(), "{still:?}");
+    let text = String::from_utf8_lossy(&drawn?).to_string();
+    assert!(!text.contains("U+"), "code points with pictures");
+    // Each picture once, however many pages repeat the header.
+    assert_eq!(text.matches("/ImageMask true").count(), pictures.len());
+    assert!(text.contains("/BTx0 Do"));
     Ok(())
 }
 

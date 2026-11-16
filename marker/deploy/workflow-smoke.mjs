@@ -16,7 +16,7 @@ const url = new URL(`http://127.0.0.1:${webPort}/`);
 const browser = [process.env.CHROME_PATH, 'C:/Program Files/Google/Chrome/Application/chrome.exe', 'C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe'].find(p => p && existsSync(p));
 if (!browser) throw new Error('No headless Chrome/Edge found.');
 const env = { ...process.env, BETA_MARKER_API_URL: `http://127.0.0.1:${apiPort}` }; delete env.BETA_TOKEN;
-const server = spawn(cli, ['serve', '--bind', '127.0.0.1', '--port', String(apiPort), '--web-dir', resolve('marker/apps/web/dist')], { env, stdio: 'ignore', windowsHide: true });
+const server = spawn(cli, ['serve', '--bind', '127.0.0.1', '--port', String(apiPort), '--web-dir', resolve('marker/apps/web/dist'), '--allow-origin', url.origin], { env, stdio: 'ignore', windowsHide: true });
 const vite = spawn(process.execPath, [join(dirname(require.resolve('vite/package.json')), 'bin/vite.js'), '--host', '127.0.0.1', '--port', String(webPort), '--strictPort'], { cwd: resolve('marker/apps/web'), env, stdio: 'ignore', windowsHide: true });
 const profile = mkdtempSync(join(out, 'browser-profile-'));
 const proc = spawn(browser, ['--headless=new', '--remote-debugging-port=0', `--user-data-dir=${profile}`, '--no-first-run', '--no-default-browser-check', '--disable-extensions', '--disable-background-networking', 'about:blank'], { stdio: 'ignore', windowsHide: true });
@@ -81,15 +81,12 @@ try {
     // A new query each run: navigating to the same URL with only a hash would not load a fresh document.
     const [search = '', hash = '/marker'] = query.split('#');
     query = `${search || '?'}${search ? '&' : ''}run=${++runs}#/marker`;
-    let load = loaded();
-    await send('Page.navigate', { url: url.href + query });
-    await load;
-    await until('document.querySelector("#wasm-status")?.textContent.includes("Rust WASM is active")', 'real WASM ready', 60000);
-    await evaluate('localStorage.clear(); sessionStorage.clear()');
-    load = loaded();
-    await send('Page.reload');
-    await load;
-    await until('document.querySelector("#wasm-status")?.textContent.includes("Rust WASM is active")', 'clean workflow ready', 60000);
+    // The job ledger and saved workspace use IndexedDB. Clearing only localStorage
+    // leaves the previous workflow's factory and marker behind.
+    await send('Page.navigate',{url:'about:blank'});await delay(50);
+    await send('Storage.clearDataForOrigin',{origin:url.origin,storageTypes:'all'});
+    const load=loaded();await send('Page.navigate',{url:url.href+query});await load;
+    await until('document.querySelector("#wasm-status")?.textContent.includes("Checks are on")','clean workflow ready',60000);
     // The WASM status lives on the marker screen; then open the routine's own screen from the menu.
     const screens = { '/pattern': 4, '/quick': 11 };
     if (screens[hash] != null) { await evaluate(`document.querySelector('[data-screen="${screens[hash]}"]').click()`); await delay(300); }
@@ -98,7 +95,7 @@ try {
   const run = async (module, fn) => evaluate(`(async()=>{const m=await import(${JSON.stringify('/src/' + module)});return await Promise.race([m[${JSON.stringify(fn)}](),new Promise((_,no)=>setTimeout(()=>no(new Error(${JSON.stringify(fn + ' did not finish in 120 s')}+' · status: '+(document.querySelector('#floor-status,#message')?.textContent??''))),120000))])})()`);
   for (const [name, module, functions, query] of [
     ['editor', 'editor-smoke.mjs', ['runEditorSmoke'], ''],
-    ['floor', 'floor-smoke.mjs', ['runFloorSmoke','checkFloorLanguagesAndManual'], ''],
+    ['floor', 'floor-smoke.mjs', ['runFloorSmoke','checkFloorManual'], ''],
     ['pattern', 'pattern-smoke.mjs', ['runPatternSwitchChecks','runPatternSmoke','runPatternChecks','runPatternTraceChecks'], '#/pattern'],
     ['production', 'pattern-production-smoke.mjs', ['runProductionSeams','runProductionLibraryPreview','applyProductionLibrary','runProductionMarksAndFold','runProductionHandoff'], '#/pattern'],
     ['quick', 'quick/quick-smoke.mjs', ['runQuickSmoke'], '?quick-mock=1#/quick'],
@@ -107,6 +104,11 @@ try {
     ['compare', 'audit-smoke.mjs', ['runCompareChecks'], ''],
   ]) {
     await fresh(query);
+    if(name==='floor'){
+      // Intake correctly refuses an unknown style. Give this isolated fixture its real style first.
+      const fixture=JSON.parse(readFileSync(resolve('marker/packages/marker-wasm/test/fixtures/cutting-room.json'),'utf8'));
+      await evaluate(`(async()=>{const m=await import('/src/library/jobdb.ts');await m.connectJobDb();await m.jobDb.execute({op:'save_style',id:'TEE',name:'TEE',job:${JSON.stringify(fixture.job)}});})()`);
+    }
     const results = {};
     for (const fn of functions) results[fn] = await run(module, fn);
     report.cases.push({ name, results });

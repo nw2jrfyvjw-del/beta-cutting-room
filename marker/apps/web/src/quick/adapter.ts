@@ -1,6 +1,6 @@
 import * as markerWasm from '@beta/marker-wasm';
 import type { Job, MarkerResult, MarkerNester, NestOptions } from '@beta/marker-wasm';
-import type { ChalkGuideOptions, ProjectorLayout, QuickFabric, QuickMarkerCore, QuickPiece, QuickScan, QuickScanOptions, QuickSession, TiledMarkerOptions, TapeRequest, TapeReport } from '@beta/marker-wasm';
+import type { ProjectorLayout, QuickEditOp, QuickFabric, QuickGate, QuickGatePolicy, QuickMarkerCore, QuickPiece, QuickPieceView, QuickScan, QuickScanOptions, QuickSession, TiledMarkerOptions, TapeRequest, TapeReport } from '@beta/marker-wasm';
 import { mockCore, mockNest, MOCK_ENGINE } from './mock';
 
 /** The only place the Quick Marker screens touch the engine.
@@ -17,9 +17,19 @@ export interface QuickEngine {
   merge(scans: Pick<QuickScan, 'photoId' | 'pieces' | 'warnings'>[]): Promise<QuickSession>;
   toJob(pieces: QuickPiece[], fabric: QuickFabric, garments: Record<string, number>): Promise<Job>;
   tiledPdf(job: Job, result: MarkerResult, options: TiledMarkerOptions): Promise<Uint8Array>;
-  chalkPdf(job: Job, result: MarkerResult, options?: ChalkGuideOptions): Promise<Uint8Array>;
+  chalkPdf(job: Job, result: MarkerResult, units?: 'cm' | 'inch'): Promise<Uint8Array>;
   projector(job: Job, result: MarkerResult): Promise<ProjectorLayout>;
+  /** Digitizing (Rust): outline/mark edits; snap needs the photo kept by the engine that scanned it. */
+  edit(piece: QuickPiece, op: QuickEditOp): Promise<QuickPiece>;
+  view(piece: QuickPiece, options?: { padMm?: number; maxPx?: number }): Promise<QuickPieceView>;
+  hasPhoto(photoId: string): Promise<boolean>;
+  forgetPhoto(photoId: string): Promise<void>;
+  gate(pieces: QuickPiece[], policy: QuickGatePolicy): Promise<QuickGate>;
+  approve(pieces: QuickPiece[], policy: QuickGatePolicy, at: string): Promise<{ pieces: QuickPiece[]; gate: QuickGate }>;
+  photoHash(photo: Uint8Array): Promise<string>;
+  calibrationSheet(): Promise<Uint8Array>;
 }
+const missing = (what: string) => new Error(`${what} needs the real photo engine. Practice pieces are not your paper.`);
 export type LoadResult = { ok: true; engine: QuickEngine } | { ok: false; reason: 'missing' | 'failed'; error: string };
 
 /** Wrap a synchronous core as async calls, so moving the scan into a Web Worker later changes nothing here. */
@@ -36,8 +46,16 @@ export function wrapCore(core: QuickMarkerCore, kind: EngineKind): QuickEngine {
     merge: scans => call(() => core.quickMerge(scans)),
     toJob: (pieces, fabric, garments) => call(() => core.quickPiecesToJob(pieces, fabric, garments)),
     tiledPdf: (job, result, options) => call(() => core.tiledMarkerPdf(job, result, options)),
-    chalkPdf: (job, result, options) => call(() => core.chalkGuidePdf(job, result, options)),
+    chalkPdf: (job, result, units) => call(() => core.chalkGuidePdf(job, result, units ? { units } : undefined)),
     projector: (job, result) => call(() => core.projectorLayout(job, result)),
+    edit: (piece, op) => call(() => { if (!core.quickEdit) throw missing('Editing outlines'); return core.quickEdit(piece, op); }),
+    view: (piece, options) => call(() => { if (!core.pieceView) throw missing('The photo view'); return core.pieceView(piece, options); }),
+    hasPhoto: id => call(() => core.hasPhoto?.(id) ?? false),
+    forgetPhoto: id => call(() => { core.forgetPhoto?.(id); }),
+    gate: (pieces, policy) => call(() => { if (!core.gate) throw missing('Measurement checks'); return core.gate(pieces, policy); }),
+    approve: (pieces, policy, at) => call(() => { if (!core.approve) throw missing('Approval'); return core.approve(pieces, policy, at); }),
+    photoHash: photo => call(() => { if (!core.photoHash) throw missing('Photo matching'); return core.photoHash(photo); }),
+    calibrationSheet: () => call(() => { if (!core.calibrationSheetPdf) throw missing('The calibration sheet'); return core.calibrationSheetPdf(); }),
   };
 }
 
@@ -51,32 +69,39 @@ export async function loadQuickEngine(options: { mock?: boolean; module?: Record
   catch (error) { return { ok: false, reason: 'failed', error: error instanceof Error ? error.message : String(error) }; }
 }
 
-/** Real engine only: run scans in a module Web Worker. If the worker cannot start, scans stay on the main thread. */
+/** Real engine only: run scans in a module Web Worker. The worker keeps the processed photos, so snapping
+ * and piece views go to the same worker. If the worker cannot start, everything stays on the main thread. */
+export type WorkerMethod = 'scan' | 'edit' | 'view' | 'has' | 'forget';
 export function scanInWorker(engine: QuickEngine, makeWorker: () => Worker, moduleUrl: string): QuickEngine {
   let worker: Worker | null = null, broken = false, next = 0;
-  const waiting = new Map<number, { resolve: (s: QuickScan) => void; reject: (e: Error) => void; fallback: () => void }>();
+  const waiting = new Map<number, { resolve: (v: unknown) => void; reject: (e: Error) => void; fallback: () => void }>();
   const start = (): Worker | null => {
     if (broken) return null;
     if (worker) return worker;
     try { worker = makeWorker(); } catch { broken = true; return null; }
-    worker.onmessage = (event: MessageEvent<{ id: number; scan?: QuickScan; error?: string }>) => {
+    worker.onmessage = (event: MessageEvent<{ id: number; ok?: boolean; value?: unknown; scan?: QuickScan; error?: string }>) => {
       const job = waiting.get(event.data.id); if (!job) return; waiting.delete(event.data.id);
-      if (event.data.scan) job.resolve(event.data.scan); else job.reject(new Error(event.data.error ?? 'Scan failed.'));
+      if (event.data.ok || event.data.scan) job.resolve(event.data.ok ? event.data.value : event.data.scan); else job.reject(new Error(event.data.error ?? 'Photo engine failed.'));
     };
     worker.onerror = () => { broken = true; worker?.terminate(); worker = null; for (const job of waiting.values()) job.fallback(); waiting.clear(); };
     return worker;
   };
+  function send<T>(method: WorkerMethod, args: unknown[], local: () => Promise<T>): Promise<T> {
+    const w = start();
+    if (!w) return local();
+    return new Promise<T>((resolve, reject) => {
+      const id = ++next;
+      waiting.set(id, { resolve: v => resolve(v as T), reject, fallback: () => { local().then(resolve, reject); } });
+      w.postMessage({ id, method, args, moduleUrl });
+    });
+  }
   return {
     ...engine,
-    scan(photo, options) {
-      const w = start();
-      if (!w) return engine.scan(photo, options);
-      return new Promise((resolve, reject) => {
-        const id = ++next;
-        waiting.set(id, { resolve, reject, fallback: () => { engine.scan(photo, options).then(resolve, reject); } });
-        w.postMessage({ id, bytes: photo, options, moduleUrl });
-      });
-    },
+    scan: (photo, options) => send('scan', [photo, options], () => engine.scan(photo, options)),
+    edit: (piece, op) => send('edit', [piece, op], () => engine.edit(piece, op)),
+    view: (piece, options) => send('view', [piece, options], () => engine.view(piece, options)),
+    hasPhoto: id => send('has', [id], () => engine.hasPhoto(id)),
+    forgetPhoto: id => send('forget', [id], () => engine.forgetPhoto(id)),
   };
 }
 

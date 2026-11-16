@@ -22,8 +22,8 @@
 .quick .icon-btn, .q-sheet .icon-btn, .q-projector .icon-btn { width: 48px; }
 .quick input:not([type=checkbox]):not([type=radio]), .quick select, .q-sheet input:not([type=checkbox]):not([type=radio]), .q-sheet select, .q-projector input { min-height: 48px; }
 .quick .segmented button { min-height: 44px; min-width: 64px; }
-.quick h1 { font-size: var(--fs-2xl); margin: var(--sp-2) 0 var(--sp-1); }
-.quick h1:focus { outline: none; }
+.quick .q-h1 { font-size: var(--fs-2xl); margin: var(--sp-2) 0 var(--sp-1); }
+.quick .q-h1:focus { outline: none; }
 .quick h2 { font-size: var(--fs-l); }
 .q-lead { font-size: var(--fs-l); color: var(--text-2); margin: 0 0 var(--sp-4); max-width: 60ch; }
 .q-row { display: flex; flex-wrap: wrap; gap: var(--sp-2); align-items: center; }
@@ -64,8 +64,6 @@ fieldset.q-card > legend { font-size: var(--fs-l); padding: 0 6px; float: left; 
 
 /* Start */
 .q-hero { margin-bottom: var(--sp-4); }
-.q-langs { display: flex; gap: var(--sp-2); flex-wrap: wrap; }
-.q-langs button { min-width: 88px; font-size: var(--fs-m); }
 .q-guide { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--sp-3); }
 .q-guide figure { margin: 0; display: grid; gap: 6px; }
 .q-guide figcaption { display: flex; gap: 6px; align-items: flex-start; font-size: var(--fs-s); font-weight: 600; color: var(--text); line-height: 1.35; }
@@ -287,3 +285,108 @@ body.q-projecting { overflow: hidden; }
 .q-why.q-flash { color: var(--danger); font-weight: 650; animation: q-flash .6s var(--ease) 2; }
 @keyframes q-flash { 50% { background: var(--danger-bg); } }
 .q-times { font-weight: 700; color: var(--warn); margin-left: 4px; }
+
+/* Round 0.9: the same calm production look as the other work areas on desks (flat panels, small panel headings,
+   no wasted width). The phone flow keeps its large touch targets. */
+@media (min-width: 901px) {
+  .quick { max-width: 1120px; padding-top: 4px; }
+  .quick .q-h1 { font-size: 18px; margin: 6px 0 2px; }
+  .quick h2, fieldset.q-card > legend { font-size: 11.5px; font-weight: 700; letter-spacing: .6px; text-transform: uppercase; color: var(--text-3); }
+  .q-card { border-radius: 6px; box-shadow: none; padding: 10px 12px; margin: 8px 0; }
+  .quick button, .quick input:not([type=checkbox]):not([type=radio]), .quick select { min-height: 36px; }
+  .quick .segmented button { min-height: 32px; }
+  .q-photo-card { border-radius: 6px; padding: 8px; }
+}
+
+/* ---------- Digitizing 1.0: reference check, corners, outline editor, tape gate ---------- */
+.q-sheet-choice { display: grid; gap: var(--sp-2); padding: var(--sp-2) 0 var(--sp-2) var(--sp-4); border-left: 3px solid var(--accent-soft); }
+.q-sheet-choice .segmented button { min-width: 72px; }
+.q-label { font-weight: 600; }
+.q-ref { display: grid; gap: 6px; margin: 8px 0; padding: 8px 10px; border-radius: var(--r-m); border: 1px solid var(--line); background: var(--surface-2); }
+.q-ref p { display: flex; flex-wrap: wrap; gap: 6px 10px; align-items: center; margin: 0; }
+.q-ref-warn { border-color: var(--warn-line); background: var(--warn-bg); }
+.q-ref-reject { border-color: var(--danger-line); background: var(--danger-bg); }
+.q-ref-reasons { margin: 0; padding-left: 18px; display: grid; gap: 4px; }
+.q-ref-reasons .q-reject { color: var(--danger); font-weight: 600; }
+.q-ref button { justify-self: start; }
+.q-status-detected { background: var(--surface-3); }
+.q-status-corrected { background: var(--warn-bg); color: var(--warn); border-color: var(--warn-line); }
+.q-status-approved { background: var(--ok-bg); color: var(--ok); border-color: var(--ok-line); }
+.q-checks .q-tol button { min-width: 56px; }
+.q-checks-table { width: 100%; border-collapse: collapse; }
+.q-checks-table th, .q-checks-table td { padding: 8px; border-bottom: 1px solid var(--line); text-align: left; vertical-align: top; }
+.q-checks-table td small { display: block; color: var(--text-2); margin-top: 2px; }
+.q-gate { display: flex; gap: 8px; align-items: center; font-weight: 600; margin: var(--sp-2) 0 0; }
+.q-gate.ok { color: var(--ok); } .q-gate.warn { color: var(--warn); }
+.q-check-list { list-style: none; margin: 0 0 var(--sp-2); padding: 0; display: grid; gap: 6px; }
+.q-check-list li { display: grid; grid-template-columns: auto 1fr auto; gap: 8px; align-items: center; padding: 4px 6px; border-radius: var(--r-m); background: var(--surface-2); }
+.q-check-list li.bad { background: var(--danger-bg); }
+button.link { min-height: 0 !important; padding: 0; border: 0; background: none; color: var(--accent-text); text-decoration: underline; box-shadow: none; }
+
+/* Outline editor (piece sheet) */
+.q-ed { display: grid; gap: var(--sp-2); }
+.q-ed-head { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
+.q-ed-head h3 { margin: 0; }
+.q-ed-tools { display: grid; grid-template-columns: repeat(auto-fill, minmax(92px, 1fr)); gap: 6px; }
+.q-ed-tool { flex-direction: column; gap: 2px; padding: 4px; font-size: var(--fs-xs); }
+.q-ed-tool[aria-pressed=true] { background: var(--accent); color: var(--on-accent); border-color: var(--accent); }
+.q-ed-hint { min-height: 2.6em; margin: 0; }
+.q-ed-stage { position: relative; }
+.q-ed-svg { display: block; width: 100%; height: min(58vh, 440px); background: var(--surface-2); border: 1px solid var(--line); border-radius: var(--r-m); touch-action: none; cursor: crosshair; }
+.q-ed-svg:focus-visible { outline: 3px solid var(--focus, var(--accent)); outline-offset: 2px; }
+.q-ed-photo { opacity: .92; }
+.q-ed-outline { fill: rgb(31 95 74 / 10%); stroke: var(--accent); vector-effect: non-scaling-stroke; }
+.q-ed-range { fill: none; stroke: var(--draw-select); stroke-opacity: .45; stroke-linecap: round; }
+.q-ed-pt { stroke: #fff; }
+.q-ed-detected { fill: var(--ok); } .q-ed-corrected { fill: #d58a00; }
+.q-ed-sel { fill: var(--draw-select); stroke: #000; } .q-ed-pick { fill: var(--draw-select); }
+.q-ed-notch line { stroke: var(--draw-mark); } .q-ed-notch circle { fill: var(--draw-mark); }
+.q-ed-drill { fill: none; stroke: #c0281c; }
+.q-ed-grain { stroke: var(--draw-grain); } .q-ed-fold { stroke: #7a4bb3; stroke-dasharray: 6 4; vector-effect: non-scaling-stroke; }
+.q-ed-check.ok { stroke: var(--ok); } .q-ed-check.bad { stroke: var(--danger); }
+.q-ed-label { fill: var(--text); paint-order: stroke; stroke: var(--surface); stroke-width: .6; }
+.q-ed-tap { stroke: var(--draw-select); }
+.q-ed-zoom { position: absolute; top: 6px; right: 6px; display: flex; gap: 4px; }
+.q-ed-zoom .icon-btn { background: var(--surface); }
+.q-ed-status { margin: 0; color: var(--text-2); font-size: var(--fs-s); }
+.q-ed-legend { display: flex; flex-wrap: wrap; gap: 6px 14px; font-size: var(--fs-xs); color: var(--text-2); }
+.q-ed-legend span { display: inline-flex; gap: 6px; align-items: center; }
+.q-key { display: inline-block; width: 12px; height: 12px; border-radius: 50%; }
+.q-key.q-ed-detected { background: var(--ok); } .q-key.q-ed-corrected { background: #d58a00; }
+.q-key.notch { background: var(--draw-mark); border-radius: 2px; } .q-key.drill { border: 2px solid #c0281c; }
+.q-key.grain { background: var(--draw-grain); height: 3px; width: 16px; border-radius: 0; }
+.q-ed-measure { display: grid; grid-template-columns: 1fr auto; gap: 10px; align-items: end; }
+.q-ed-measure label { display: grid; gap: 6px; }
+@media (max-width: 600px) { .q-ed-tools { grid-template-columns: repeat(4, minmax(0, 1fr)); } .q-ed-tool span { overflow-wrap: anywhere; } .q-ed-measure { grid-template-columns: 1fr; } }
+
+/* Sheet corner dialog */
+.q-corners .q-sheet-body { display: grid; gap: var(--sp-2); }
+.q-cn-stage { position: relative; }
+.q-cn-svg { display: block; width: 100%; max-height: 58vh; background: #111; border-radius: var(--r-m); touch-action: none; }
+.q-cn-poly { fill: rgb(255 190 0 / 12%); stroke: #ffbe00; vector-effect: non-scaling-stroke; stroke-width: 2px; }
+.q-cn circle { fill: rgb(255 190 0 / 35%); stroke: #ffbe00; }
+.q-cn-active circle { fill: rgb(194 80 28 / 55%); stroke: #fff; }
+.q-cn text { fill: #fff; paint-order: stroke; stroke: #000; stroke-width: 2px; font-weight: 700; }
+.q-cn-loupe { position: absolute; top: 8px; left: 8px; width: 132px; height: 132px; border-radius: 50%; border: 3px solid #fff; box-shadow: var(--shadow-2, 0 2px 8px rgb(0 0 0 / 40%)); background: #111; pointer-events: none; }
+.q-cn-cross { stroke: #ff3b30; }
+.q-cn-sheet { border: 0; padding: 0; margin: 0; }
+.q-cn-pick button { min-width: 0; flex: 1; }
+/* The piece sheet never scrolls sideways on phones: tool labels wrap, wide parts shrink. */
+.q-sheet-body { overflow-x: hidden; }
+.q-ed, .q-ed-stage, .q-tape, .q-fields { min-width: 0; }
+.q-ed-tool { white-space: normal; min-width: 0; line-height: 1.15; }
+.q-ed-legend, .q-ed-status, .q-ed-hint { overflow-wrap: anywhere; }
+.q-checks .q-tol { flex-wrap: wrap; max-width: 100%; }
+.q-checks .q-tol button { min-width: 48px; flex: 1 0 48px; }
+.q-checks .q-ref-reasons, .q-checks-table td { overflow-wrap: anywhere; }
+@media (max-width: 600px) {
+  .q-checks-table thead { display: none; }
+  .q-checks-table, .q-checks-table tbody, .q-checks-table tr { display: block; width: 100%; }
+  .q-checks-table tr { border-bottom: 1px solid var(--line); padding: 6px 0; }
+  .q-checks-table th, .q-checks-table td { display: grid; grid-template-columns: 7em minmax(0, 1fr); gap: 6px; border: 0; padding: 4px 0; }
+  .q-checks-table td::before { content: attr(data-label); color: var(--text-2); font-weight: 600; }
+}
+
+/* C11-76: a large photo read at a smaller size is a note, not a warning. */
+.q-info { display: flex; gap: var(--sp-2); align-items: flex-start; }
+.q-info svg { flex: none; margin-top: 2px; }

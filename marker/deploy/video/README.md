@@ -86,7 +86,7 @@ Nothing opens on screen, and nothing is downloaded at run time.
 
 | File | What it does |
 |---|---|
-| `scenes.mjs` | The script as data: scenes, narration lines, English captions, Hindi and Tamil drafts, recorder actions, teaser and clip choices. **Edit this file to change the video.** |
+| `scenes.mjs` | The script as data: scenes, narration lines, captions, recorder actions, teaser and clip choices. **Edit this file to change the video.** |
 | `SCRIPT.md` | Storyboard and narration, written from `scenes.mjs` (`make-video.mjs script`). Do not edit by hand. |
 | `cards.mjs` | Title cards, the animated "basics" explainer, phone and vertical backgrounds, the poster and the one-page explainer image. Original SVG and HTML; the logo and font come from `apps/site/public/assets`. |
 | `record.mjs` | Drives the real app with Playwright and captures frames with the DevTools screencast (full-resolution JPEG with timestamps). Adds a cursor, tap marks, highlight rings and zooms to the recording page only. |
@@ -94,7 +94,6 @@ Nothing opens on screen, and nothing is downloaded at run time.
 | `audio.mjs` | Shared cleaning, loudness checks, phone-recording import and timing. |
 | `tts.ps1` | Existing Windows OneCore baseline, available with `--engine onecore`. |
 | `AUDIO-SOURCES.md`, `audio-models.json`, `setup-audio.py` | Official download URLs, licences, SHA-256 hashes and explicit setup. |
-| `AUDIO-COMPARISON.md` | Sample results and the voice choice. |
 | `RECORD-YOUR-VOICE.md` | One-page phone recording guide. |
 | `make-video.mjs` | Runs the steps and does the editing with ffmpeg. |
 
@@ -119,7 +118,7 @@ node marker/deploy/video/make-video.mjs all --out <new output folder> --app http
 Steps can run one at a time: `tts`, `record`, `retime`, `build`, `stills`, `check`, `script`.
 To reuse the original synthetic demo capture, run `tts,retime,build,check --source <previous output folder> --out <new output folder>` with the same Python, models and Playwright arguments. `retime` reads the original frames and grows each beat interval when narration needs more time. It never speeds up the recorded actions or overwrites the source frames. Scene ends snap to 30 fps boundaries to prevent accumulated drift.
 `record --only marker,quick` re-records some scenes and merges them into the existing timeline.
-Music is off by default. `--music 1` adds the quiet self-generated pad. `--wpm 145` sets neural speech pace. `--neural-voice bf_emma` selects the British review alternative; `--engine piper` selects LJ Speech. English is the default. `--lang hi` makes `beta-demo-hi.mp4` with Hindi captions in `work-hi/`; it leaves the English outputs intact. **Hindi script needs native review.** The hand-written Hindi phonemes cover only this script and fail if a caption line changes.
+Music is off by default. `--music 1` adds the quiet self-generated pad. `--wpm 145` sets neural speech pace. `--neural-voice bf_emma` selects the British review alternative; `--engine piper` selects LJ Speech.
 
 `--voice-dir <folder>` imports phone recordings instead of TTS. See [RECORD-YOUR-VOICE.md](RECORD-YOUR-VOICE.md). It uses the same cleaning, measured timing and final loudness checks. The original OneCore comparison remains available with `--engine onecore --voice-name "Microsoft Heera" --rate 1.12`. `--rate` affects OneCore only. `--preset veryfast` trades file size for a faster local review encode; the default is `slow`.
 
@@ -139,14 +138,12 @@ editor cuts out.
 | `beta-teaser-vertical.mp4` | 1080 x 1920, about 60 s, for WhatsApp status and Shorts |
 | `clips/beta-<feature>.mp4` | Basics, marker, cut plan and floor, Quick Marker, pattern, for the Help page |
 | `beta-demo-en.srt`, `.vtt` | English captions |
-| `beta-demo-hi.mp4`, `.srt`, `.vtt`, `build-info-hi.json` | Optional Hindi review video, Hindi burned-in captions, with native-review watermark |
-| `beta-demo-hi.draft-needs-native-review.srt/.vtt`, `beta-demo-ta...` | Hindi and Tamil drafts. **A native speaker must review them before publishing.** |
 | `beta-demo-poster.jpg` | Poster: a real frame of the checked marker with the title |
-| `beta-explainer-en.png/.jpg`, `beta-explainer-hi.draft-needs-native-review.png/.jpg` | 1080 x 1350 one-page "What is BETA?" image for WhatsApp |
+| `beta-explainer-en.png/.jpg` | 1080 x 1350 one-page "What is BETA?" image for WhatsApp |
 | `contact-sheet-main.png`, `contact-sheet-teaser.png` | One frame every 10 s, for a quick visual check |
 | `build-info.json` | Lengths, sizes, loudness, scene start times |
 
-Never commit the video files. The `work/` and `work-hi/` folders hold intermediate files. Retimed builds still reference their source frame folder; retain that source when rebuilding. No model, recording or video belongs in git.
+Never commit the video files. The `work/` folder holds intermediate files. Retimed builds still reference their source frame folder; retain that source when rebuilding. No model, recording or video belongs in git.
 
 ## Data and honesty rules
 
@@ -169,7 +166,6 @@ poster as a link. Update `demoVideo.length` and `size` in the same file.
 ## Known limits
 
 - Heart is a US-English voice, not an Indian-accent model. Brand pronunciations are explicit editorial choices. A person should listen before release; automated measurements cannot establish naturalness or pronunciation quality.
-- The Hindi review version uses Kokoro Omega and original, script-specific phonemes. Its script, pronunciation and number reading need native review. Tamil remains a caption draft only.
 - This dictionary frontend fails on unknown English words. Add and review a pronunciation instead of silently guessing. It has no statistical homograph disambiguation.
 - The nest in the video runs 6 seconds on the local server, so its numbers can differ slightly between runs.
 - The DevTools screencast delivers frames at CSS-pixel size, whatever the device scale. The app is laid out at

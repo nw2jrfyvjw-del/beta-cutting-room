@@ -36,10 +36,15 @@ sharing. Exported files are outside the app's access control.
 
 The desktop exposes no HTTP listener. `beta-marker serve` defaults to loopback;
 local software can reach an unprotected loopback API. Set a token to restrict
-local access too. Network binding requires one. Use HTTPS and firewall rules as
-described in [self-hosting](SELF-HOSTING.md). The shared token has no user roles
-or per-person audit log. The browser keeps it in the tab's session storage;
-choose **Forget token** on a shared PC. BETA does not encrypt project files or browser storage;
+local access too. Network binding requires a token or per-user sign-in. Use
+HTTPS and firewall rules as described in [self-hosting](SELF-HOSTING.md). The
+shared token has no user roles. With `BETA_JOB_USERS`, people sign in with a
+name and password (or a per-user token), every API route needs a signed-in
+user, and the audit log records the signed-in user with the old and new values
+of each change. With `BETA_JOB_FILE`, the server keeps one shared job database
+on its own disk. The browser keeps a sign-in for this tab only, or for 7 days
+on this computer when "Stay signed in" is ticked; choose **Sign out** (or
+**Forget token**) on a shared PC. BETA does not encrypt project files or browser storage;
 use OS accounts and disk encryption when needed. A user with PC/profile access
 may be able to read drafts.
 

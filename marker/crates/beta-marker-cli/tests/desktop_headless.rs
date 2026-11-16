@@ -11,3 +11,11 @@ mod storage;
 #[allow(dead_code)]
 #[path = "../../../apps/desktop/src-tauri/src/pipeline.rs"]
 mod pipeline;
+
+#[allow(dead_code)]
+#[path = "../../../apps/desktop/src-tauri/src/search_result.rs"]
+mod search_result;
+
+#[allow(dead_code)]
+#[path = "../../../apps/desktop/src-tauri/src/search_options.rs"]
+mod search_options;

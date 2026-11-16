@@ -234,7 +234,7 @@ Allocation warns when the consumed cloth contains a recorded cutting defect.
 defect repairs or the final marker geometry have already been approved.
 
 The proposed main CLI is `beta-marker roll inspect|group|allocate|compare|defects`
-with the same inputs and `--format json|csv|text --output PATH`. The lead can wire
+with the same inputs and `--format json|csv|text --output PATH`. The maintainer can wire
 these library entry points later. A future cut-plan adapter should map marker
 length and width from millimetres to metres/mm as above, copy the ply count and
 assign an explicit shade/shrinkage stock rule. No core contract change is needed.
@@ -259,7 +259,7 @@ No dependencies were added. The existing stub dependencies are the local
 Apache-2.0), and `serde_json` (MIT OR Apache-2.0). The demo's generator is written
 here; it needs no random-number dependency.
 
-After merge, re-test the lead's CLI adapter and the cut-plan adapter, then re-nest
+After merge, re-test the maintainer's CLI adapter and the cut-plan adapter, then re-nest
 and validate jobs using the exported shrinkage and defect zones. Operator review
 of splice zones and pending defect repairs remains necessary before a physical
 spread. This crate neither controls a spreader machine nor exports a vendor's

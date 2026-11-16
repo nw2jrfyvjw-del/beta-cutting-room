@@ -220,10 +220,13 @@ mod tests {
     }
     #[test]
     fn allocation_saves_auditable_shortfall_and_reports_failure() -> Result<()> {
-        let root = std::env::var_os("BETA_DATA_DIR").map(PathBuf::from).unwrap_or_else(std::env::temp_dir).join(format!(
-            "marker-bench/integrate/roll-shortfall-{}",
-            std::process::id()
-        ));
+        let root = std::env::var_os("BETA_DATA_DIR")
+            .map(PathBuf::from)
+            .unwrap_or_else(std::env::temp_dir)
+            .join(format!(
+                "marker-bench/integrate/roll-shortfall-{}",
+                std::process::id()
+            ));
         fs::create_dir_all(&root)?;
         let mut register = demo_register();
         register.rolls.truncate(1);

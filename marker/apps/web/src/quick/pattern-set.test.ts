@@ -2,7 +2,8 @@ import { describe, expect, it } from 'vitest';
 import { mockMerge, mockScan } from './mock';
 import * as S from './state';
 import { openPatternSet, savePatternSet } from './pattern-set';
-import type { QuickPiece, TapeReport } from '@beta/marker-wasm';
+import type { QuickPiece } from '@beta/marker-wasm';
+import { readSavedViews } from './pattern-set';
 
 function fixture(): S.QuickState {
   let s = S.initialState();
@@ -10,22 +11,18 @@ function fixture(): S.QuickState {
   for (const scan of scans) s = S.photoScanned(S.addPhoto(s,scan.photoId,`${scan.photoId}.jpg`),scan.photoId,scan);
   return S.ensureGarments(S.acceptAllPending(S.applySession(s,mockMerge(scans))));
 }
-const pass: TapeReport = { endpoints:[[0,0],[100,0]], measured_mm:100, digital_mm:100, error_mm:0, tolerance_mm:3, pass:true };
 const assist = async (p: QuickPiece[]) => structuredClone(p);
 
 describe('paper pattern sets', () => {
-  it('requires a real check for every used photo and retains known failures', () => {
+  it('waits for the Rust gate and blocks the marker while it refuses', () => {
     let s = fixture();
-    expect(S.uncheckedPhotos(s)).toEqual(['photo-1','photo-2']);
-    for (const photo of s.photos) s = S.recordTape(s,s.pieces.find(p => p.piece.photoId === photo.id)!.piece.id,pass);
-    expect(S.blocker(s,'nest')).toBeNull();
-    s = S.recordTape(s,s.pieces[1]!.piece.id,{ ...pass, error_mm:10,pass:false });
+    expect(S.blocker(s,'nest')).toBe('checking');
+    s = S.setGate(s, { ...{ allowed: true, toleranceMm: 2, reasons: [], photos: [], pieces: [] }, allowed: false });
     expect(S.blocker(s,'nest')).toBe('tape_check');
-    s = S.remove(s,s.pieces[1]!.piece.id);
+    s = S.setGate(s, { allowed: true, toleranceMm: 2, reasons: [], photos: [], pieces: [] });
     expect(S.blocker(s,'nest')).toBeNull();
-    const piece = s.pieces[0]!.piece;
-    s = { ...s, pieces: s.pieces.map(p => p.piece.id === piece.id ? { ...p, piece:{ ...piece, outline:piece.outline.map(([x,y]) => [x+1,y]) } } : p) };
-    expect(S.uncheckedPhotos(s)).toContain('photo-1');
+    s = S.remove(s,s.pieces[1]!.piece.id);
+    expect(S.blocker(s,'nest')).toBe('checking');
   });
   it('keeps each fabric width and GSM and excludes other fabric groups from the marker', () => {
     let s = fixture(), first = s.pieces[0]!.piece.id;
@@ -43,14 +40,22 @@ describe('paper pattern sets', () => {
   it('saves all group settings without source images, and requires fresh review on reopen', async () => {
     let s = fixture(); s = { ...s,setName:'Uniform shirt',practice:true };
     s = S.setMaterial(s,s.pieces[0]!.piece.id,'fusing');
-    s = S.recordTape(s,s.pieces[0]!.piece.id,pass);
-    const source = savePatternSet(s), saved = JSON.parse(source);
+    s = S.setTolerance({ ...s, sheet: 'letter' }, 1);
+    const source = savePatternSet(s, { [s.pieces[0]!.piece.id]: { jpeg: '/9j/', bbox: [0, 0, 10, 10] }, gone: { jpeg: 'x', bbox: [0, 0, 1, 1] } }), saved = JSON.parse(source);
+    expect(saved.format).toBe('beta-marker.paper-set/v2');
+    expect(Object.keys(saved.views)).toEqual([s.pieces[0]!.piece.id]);
+    expect(readSavedViews(source)[s.pieces[0]!.piece.id]?.bbox).toEqual([0, 0, 10, 10]);
+    expect(readSavedViews('not json')).toEqual({});
     expect(saved.photos[0].scan).toBeUndefined(); expect(source).not.toContain('overlayPng');
     const opened = await openPatternSet(source,assist);
     expect(opened.setName).toBe('Uniform shirt'); expect(opened.practice).toBe(true);
     expect(opened.pieces).toHaveLength(s.pieces.length);
     expect(opened.pieces.every(p => p.status === 'pending')).toBe(true);
-    expect(opened.tapeChecks).toEqual({}); expect(opened.nest.result).toBeUndefined();
+    expect(opened.gate).toBeNull(); expect(opened.nest.result).toBeUndefined();
+    expect(opened.tolerance).toBe(1); expect(opened.sheet).toBe('letter');
+    // v1 files still open.
+    const v1 = JSON.stringify({ ...saved, format: 'beta-marker.paper-set/v1', views: undefined, sheet: undefined, toleranceMm: undefined });
+    expect((await openPatternSet(v1, assist)).tolerance).toBe(2);
     expect(opened.fabricProfiles.fusing).toBeTruthy();
   });
   it('retains saved pieces when a further photo is merged', async () => {

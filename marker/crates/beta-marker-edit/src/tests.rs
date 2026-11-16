@@ -25,6 +25,7 @@ fn fixture() -> (Job, MarkerResult) {
         ..Default::default()
     };
     let mut result = MarkerResult {
+        search: None,
         format: beta_marker_core::RESULT_FORMAT.into(),
         job_name: job.name.clone(),
         width: job.fabric.width,
@@ -728,4 +729,18 @@ fn benchmark_bump_300() {
         ms[50], ms[95], ms[99]
     );
     assert!(ms[95] < 20., "p95 must be below 20 ms");
+}
+
+#[test]
+fn worker_rounding_uses_the_same_checked_geometry_as_the_core() {
+    let (job, mut result) = fixture();
+    result.placements[0].translate[0] = 1.0 - 0.000001;
+    metrics(&job, &mut result);
+    assert!(beta_marker_core::validate(&job, &result).ok);
+    assert!(inspect(&job, &result).unwrap().geometry_ok);
+    assert!(choose_search_result(&job, &result, &result, &[]).is_ok());
+    result.placements[0].translate[0] = -1.0;
+    metrics(&job, &mut result);
+    assert!(!beta_marker_core::validate(&job, &result).ok);
+    assert!(choose_search_result(&job, &result, &result, &[]).is_err());
 }

@@ -1,0 +1,52 @@
+/* Batch markers screen (round 0.9): a dense queue table, like a print or cut queue. Uses the shell tokens. */
+.screen.bt { display: flex; flex-direction: column; min-height: 0; height: 100%; padding: 0; max-width: none; background: var(--surface-2); font-size: var(--fs-m); }
+.bt-head { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; padding: 6px 10px; background: var(--surface); border-bottom: 1px solid var(--line); }
+.bt-title { display: flex; align-items: baseline; gap: 8px; min-width: 0; }
+.bt-title h1 { margin: 0; font-size: 15px; font-weight: 700; letter-spacing: 0; }
+.bt-summary { font-size: var(--fs-xs); color: var(--text-3); white-space: nowrap; font-variant-numeric: tabular-nums; }
+.bt-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; flex: 1 1 auto; }
+.bt-actions button { min-height: 28px; padding: 3px 10px; gap: 5px; font-size: var(--fs-s); }
+.bt-actions .mw-cmd { border-color: transparent; background: transparent; }
+.bt-field { flex-direction: row; align-items: center; gap: 5px; font-size: var(--fs-xs); color: var(--text-3); }
+.bt-field select, .bt-field input { min-height: 28px; padding: 2px 6px; font-size: var(--fs-s); width: auto; }
+.bt-name input { width: 190px; font-family: var(--mono); font-size: 12px; }
+.bt-push { flex: 1 1 0; }
+.bt-engine { margin: 8px 10px 0; }
+.bt-table-wrap { flex: 1 1 auto; min-height: 0; overflow: auto; margin: 8px 10px 0; background: var(--surface); border: 1px solid var(--line); border-radius: var(--r-l); }
+.bt-table { width: 100%; border-collapse: collapse; font-size: var(--fs-s); font-variant-numeric: tabular-nums; }
+.bt-table thead th { position: sticky; top: 0; z-index: 1; height: var(--row-h-head, 28px); padding: 0 8px; background: var(--panel-head, var(--surface-2)); border-bottom: 1px solid var(--line); text-align: left; font-size: var(--fs-xs); font-weight: 700; color: var(--text-2); white-space: nowrap; }
+.bt-table td, .bt-table tbody th { height: var(--row-h, 26px); padding: 2px 8px; border-bottom: 1px solid var(--line); text-align: left; font-weight: 500; white-space: nowrap; }
+.bt-table tbody th { font-weight: 650; max-width: 320px; overflow: hidden; text-overflow: ellipsis; }
+.bt-table .num { text-align: right; }
+.bt-table tbody tr:hover { background: var(--row-hover, var(--surface-2)); }
+.bt-table tr.bt-running { background: var(--info-bg); }
+.bt-table tr.bt-approved th { color: var(--ok); }
+.bt-status { display: inline-flex; align-items: center; gap: 6px; font-weight: 600; }
+.bt-completed .bt-status { color: var(--warn); }
+.bt-approved .bt-status { color: var(--ok); }
+.bt-failed .bt-status { color: var(--danger); }
+.bt-queued .bt-status { color: var(--text-3); }
+.bt-dot { width: 8px; height: 8px; border-radius: 50%; background: var(--info); animation: bt-pulse 1.2s ease-in-out infinite; }
+@keyframes bt-pulse { 50% { opacity: .3; } }
+.bt-error { display: block; color: var(--danger); font-size: var(--fs-xs); white-space: normal; max-width: 280px; }
+.bt-act { text-align: right; }
+.bt-act button { min-height: 22px; padding: 1px 8px; font-size: var(--fs-xs); gap: 4px; margin-left: 4px; }
+.bt-act .icon { width: 14px; height: 14px; }
+.bt-empty { display: grid; gap: 4px; justify-items: center; padding: 28px 16px; color: var(--text-3); text-align: center; }
+.bt-empty strong { color: var(--text-2); font-size: var(--fs-l); }
+.bt-foot { margin: 6px 10px 10px; font-size: var(--fs-xs); color: var(--text-3); }
+@media (max-width: 700px) {
+  .bt-head { flex-direction: column; align-items: stretch; }
+  .bt-title { flex-wrap: wrap; }
+  .screen.bt .bt-title h1 { flex: 1 0 auto; }
+  .bt-summary { white-space: normal; flex-basis: 100%; }
+  .bt-actions span:not(.bt-push) { display: none; }
+  .bt-name { display: none; }
+  .bt-table-wrap { margin: 6px 4px 0; }
+}
+@media print { .bt-actions, .bt-act { display: none !important; } }
+/* Above style.css (which loads after this file). */
+.screen.bt .bt-title h1 { margin: 0; font-size: 15px; font-weight: 700; letter-spacing: 0; line-height: 1.3; }
+.screen.bt .bt-title .fb-screen-link { font-size: 0; gap: 0; padding: 3px; min-height: 22px; border: 0; background: none; color: var(--text-3); align-self: center; }
+.screen.bt .bt-title .fb-screen-link svg { width: 15px; height: 15px; }
+.screen.bt .bt-actions button { min-height: 28px; padding: 3px 10px; }

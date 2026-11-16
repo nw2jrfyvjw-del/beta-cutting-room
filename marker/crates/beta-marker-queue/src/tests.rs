@@ -202,10 +202,15 @@ fn typed_plan_pipeline_and_width_trials_finish_with_checked_files() -> Result<()
     use beta_marker_plan::{CUT_ORDER_FORMAT, CutOrder, PlanOptions, cost::*};
     let dir = TestDir::new();
     let queue = Queue::open(&dir.0)?;
+    let mut striped = job();
+    striped.fabric.repeat = Some(beta_marker_core::Repeat {
+        period_x: Some(37.0),
+        ..Default::default()
+    });
     let order = CutOrder {
         format: CUT_ORDER_FORMAT.into(),
         name: "tiny order".into(),
-        job: job(),
+        job: striped,
         quantities: std::collections::BTreeMap::from([("M".into(), 4)]),
         max_plies: 4,
         max_garments_per_marker: 1,
@@ -396,5 +401,96 @@ fn continuous_mode_never_reconstructs_for_short_intervals_and_guard_persists() -
     let record = Queue::open(&dir.0)?.status("guard")?;
     assert!(record.construction_guard_triggered);
     assert!(record.summary.contains("continuous fallback"));
+    Ok(())
+}
+#[test]
+fn production_approval_requires_finished_result() -> Result<()> {
+    let dir = TestDir::new();
+    let queue = Queue::open(&dir.0)?;
+    queue.add(request("approval", 0))?;
+    assert!(queue.approve("approval", "Operator").is_err());
+    assert!(queue.approval("approval")?.is_none());
+    queue.run(Default::default(), |_| {})?;
+    queue.approve("approval", "Operator")?;
+    let reopened = Queue::open(&dir.0)?;
+    assert_eq!(
+        reopened.approval("approval")?.unwrap()["operator"],
+        "Operator"
+    );
+    assert!(reopened.resume("approval").is_err());
+    Ok(())
+}
+
+#[test]
+fn sticker_numbers_continue_per_size_across_lays() -> anyhow::Result<()> {
+    use beta_marker_cutroom::bundles::{CutPart, Lay, PlyRun};
+    let lay = Lay {
+        id: "lay-1".into(),
+        style: "style".into(),
+        order: "order".into(),
+        colour: "navy".into(),
+        plies: vec![PlyRun {
+            first: 1,
+            last: 2,
+            shade_group: "A".into(),
+        }],
+        parts: vec![
+            CutPart {
+                piece_id: "front".into(),
+                size: "M".into(),
+                garment: 0,
+                slot: 0,
+                mirrored: false,
+            },
+            CutPart {
+                piece_id: "back".into(),
+                size: "M".into(),
+                garment: 0,
+                slot: 0,
+                mirrored: false,
+            },
+            CutPart {
+                piece_id: "front-L".into(),
+                size: "L".into(),
+                garment: 1,
+                slot: 0,
+                mirrored: false,
+            },
+        ],
+    };
+    let mut first = beta_marker_cutroom::bundles::bundle_lay(&lay, Default::default())?;
+    let previous = engine::continue_stickers(&mut first, &Default::default())?;
+    assert_eq!(previous["M"], 2);
+    assert_eq!(previous["L"], 2);
+    let mut second = beta_marker_cutroom::bundles::bundle_lay(
+        &Lay {
+            id: "lay-2".into(),
+            ..lay
+        },
+        Default::default(),
+    )?;
+    let mut offsets = previous;
+    offsets.insert("L".into(), 10);
+    let next = engine::continue_stickers(&mut second, &offsets)?;
+    assert_eq!(next["M"], 4);
+    assert_eq!(next["L"], 12);
+    for bundle in &second {
+        let expected = if bundle.size == "M" {
+            vec![3, 4]
+        } else {
+            vec![11, 12]
+        };
+        assert_eq!(
+            bundle.stickers.iter().map(|s| s.number).collect::<Vec<_>>(),
+            expected
+        );
+    }
+    assert!(
+        engine::continue_stickers(
+            &mut second,
+            &std::collections::BTreeMap::from([("M".into(), u32::MAX), ("L".into(), u32::MAX)])
+        )
+        .is_err()
+    );
     Ok(())
 }

@@ -15,6 +15,9 @@ pub struct SpreadingRecord {
 /// Measurements for one lay; actual cut quantities come from the cutting record.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct LayActuals {
+    /// Length repeat, when this lay uses striped or checked cloth.
+    #[serde(default)]
+    pub stripe_repeat_mm: Option<f64>,
     /// Unique lay id.
     pub lay: String,
     /// Order id.
@@ -132,7 +135,11 @@ pub fn lay_report(a: &LayActuals) -> Result<CuttingReport> {
     );
     let marker_area = a.width_mm * a.marker_length_mm * f64::from(a.plies);
     let planned_piece_area = a.piece_area_per_ply_mm2 * f64::from(a.plies);
-    let planned = (a.marker_length_mm + a.end_allowance_per_ply_mm) * f64::from(a.plies);
+    let planned = beta_marker_core::rules::pass_length_mm(
+        a.stripe_repeat_mm,
+        a.marker_length_mm,
+        a.end_allowance_per_ply_mm / 2.0,
+    ) * f64::from(a.plies);
     ensure!(
         [
             issued,

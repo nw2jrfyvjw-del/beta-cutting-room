@@ -1,5 +1,5 @@
 import { loadMarkerExportCore, type Job, type MarkerExportCore, type MarkerLabel, type MarkerResult, type Pt } from '@beta/marker-wasm';
-import { fitLabel, planLabel } from './style/labels';
+import { fitLabel, LABEL_MIN, labelAnchor, planLabel, textEms } from './style/labels';
 
 /** Piece labels on a marker (Style marker step and Marker editor). The one place that asks the engine where they go.
  * Rust (`MarkerExportCore.labels`) gives an anchor inside each placed piece, a readable angle and the clearance to the
@@ -70,4 +70,22 @@ export function labelsSvg(labels: PlacedLabel[], widthMm: number, mmPerPx: numbe
     const turn = Math.abs(l.rotation) > 0.5 ? ` transform="rotate(${(-l.rotation).toFixed(1)} ${x.toFixed(1)} ${y.toFixed(1)})"` : '';
     return `<text x="${x.toFixed(1)}" y="${y.toFixed(1)}" text-anchor="middle"${turn}><tspan class="n" x="${x.toFixed(1)}" font-size="${n.toFixed(2)}" dy="${(l.showDetail ? -0.15 * n : 0.35 * n).toFixed(2)}">${esc(l.name)}</tspan>${l.showDetail ? `<tspan class="d" x="${x.toFixed(1)}" font-size="${d.toFixed(2)}" dy="${(1.15 * d).toFixed(2)}">${esc(l.detail)}</tspan>` : ''}</text>`;
   }).join('');
+}
+
+/** Short labels for pieces whose full label does not fit at this zoom: one short text (the size) at the smallest
+ * readable size (10 px), where the piece has room for it. `skip` holds placements that already have a full label. */
+export function compactLabels(job: Job, result: MarkerResult, pxPerMm: number, outlines: (Pt[] | undefined)[], skip: Set<number>, shortOf: (placement: number) => string): PlacedLabel[] {
+  const out: PlacedLabel[] = [];
+  const fromEngine = engineLabels(job, result);
+  const anchors = fromEngine ? new Map(fromEngine.map(l => [l.placement, { at: l.anchor, clearance: l.clearance_mm, rotation: l.rotation_deg }])) : null;
+  result.placements.forEach((_, i) => {
+    if (skip.has(i)) return;
+    const text = shortOf(i); if (!text) return;
+    let a = anchors?.get(i);
+    if (!a) { const points = outlines[i]; if (!points || points.length < 3) return; const found = labelAnchor(points); if (!found) return; a = { at: found.at, clearance: found.clearance, rotation: 0 }; }
+    const size = LABEL_MIN, room = a.clearance * 2 * pxPerMm;
+    if (room < size * 1.15 || textEms(text) * size > room * 1.3) return;
+    out.push({ placement: i, at: a.at, rotation: a.rotation, name: text, detail: '', nameSize: size, detailSize: size, showDetail: false });
+  });
+  return out;
 }

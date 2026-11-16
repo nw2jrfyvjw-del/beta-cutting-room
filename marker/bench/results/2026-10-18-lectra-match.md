@@ -72,7 +72,7 @@ Valid pairs: 60. Pearson **0.9592**; Spearman **0.9285** (average ranks for ties
 
 ## Runtime
 
-Run window: 2026-10-18 23:08:14 to 2026-10-19 00:10:38, Asia/Kolkata. Wall time **3743.858 s**. Summed nesting time **18254.768 s**; median 309.497 s; maximum 615.032 s. Independent validation adds 24.464 s. Search budgets range from 244 to 608 s. 5 simultaneous tasks × 3 workers. Intel64 Family 6 Model 141 Stepping 1, GenuineIntel; 16 logical CPUs. Engine revision `3022b1285ff7`, dirty worktree `True`. Import, initial construction, final repair and validation add time outside the search budget. Runner wall time excludes compilation, input-file parsing, setup and final summary writing.
+Run window: 2026-10-18 23:08:14 to 2026-10-19 00:10:38, Asia/Kolkata. Wall time **3743.858 s**. Summed nesting time **18254.768 s**; median 309.497 s; maximum 615.032 s. Independent validation adds 24.464 s. Search budgets range from 244 to 608 s. 5 simultaneous tasks × 3 workers. Intel64 Family 6 Model 141 Stepping 1, GenuineIntel; 16 logical CPUs. Engine revision `3022b1285ff7`, uncommitted changes `True`. Import, initial construction, final repair and validation add time outside the search budget. Runner wall time excludes compilation, input-file parsing, setup and final summary writing.
 
 ## Failures
 

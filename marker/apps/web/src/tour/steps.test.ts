@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { BACKUP_KEY, card, listOf, liveLine, nextStep, NUMBERED, ORDER, recoverInterrupted, SAMPLE, STYLE_KEY, stepNumber } from './steps';
-import { t, tourLanguages } from './i18n';
+import { t, tourText } from './i18n';
 import type { StyleFacts } from '../style/ui';
 
 const facts: StyleFacts = {
@@ -78,20 +78,11 @@ describe('the visitor keeps their own style', () => {
 });
 
 describe('tour strings', () => {
-  it('has a draft for every language, marked for review, with the same placeholders', () => {
-    const en = tourLanguages.en;
-    for (const lang of ['hi', 'ta'] as const) {
-      const other = tourLanguages[lang];
-      expect(other._status).toMatch(/draft/);
-      for (const key of Object.keys(en)) {
-        expect(other[key], `${lang}.${key}`).toBeTruthy();
-        const holes = (s: string) => (s.match(/\{\w+\}/g) ?? []).sort().join();
-        if (key !== '_status') expect(holes(other[key]!), `${lang}.${key}`).toBe(holes(en[key]!));
-      }
-    }
+  it('has no empty string', () => {
+    for (const [key, text] of Object.entries(tourText)) expect(text.trim(), key).not.toBe('');
   });
-  it('fills placeholders and falls back to English', () => {
-    expect(t('step_of', { n: 2, total: 5 }, 'en')).toBe('Step 2 of 5');
-    expect(t('end_time', { s: 41 }, 'hi')).toContain('41');
+  it('fills placeholders', () => {
+    expect(t('step_of', { n: 2, total: 5 })).toBe('Step 2 of 5');
+    expect(t('end_time', { s: 41 })).toContain('41');
   });
 });

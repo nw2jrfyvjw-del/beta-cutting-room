@@ -1,4 +1,5 @@
 import type { BlockInfo, BlockKind, GradedPiece, Job, MarkerOverlay, SpecSheet, MarkerResult, MatchRule, PatternDocument, PatternInspection, Pt, RepeatBand, SeamCheck, SeamReport, SizeChart, StyleOperation, ValidationReport } from '@beta/marker-wasm';
+import { ask } from '../ask';
 import { icon } from '../icons';
 import { downloadFile } from '../transport';
 import { PatternHistory } from '../pattern-state';
@@ -8,7 +9,7 @@ import { loadEditorCore } from '../editor-core';
 import { BLOCK_ART, FACE_ART, LAYOUT_ART, NAP_ART, REPEAT_ART } from './art';
 import { placed, ruleReports, stripeStep, styleRuleOf, type MarkerMatch, type RuleReport } from './match-report';
 import { arrangeOps, installCanvas } from './canvas';
-import { currentLanguage, t, type StyleKey } from './i18n';
+import { t, type StyleKey } from './i18n';
 import * as S from './state';
 import { boundsOf } from './view';
 import { formatLength, fromMm, parseLength, percent, step as stepCount, toMm, WIDTH_PRESETS, widthProblem, type LengthUnit } from './units';
@@ -16,17 +17,35 @@ import { byId, find, refreshTitle, setScreenTitle } from '../screens';
 import { appUnit, longLength, onUnit } from '../units-pref';
 import { boxText, fitMarker, mmPerPx, panBox, pieceFacts, readableMarker, zoomBox, type Box } from './marker-view';
 import { bySize } from '../sizes';
+import { label as floorLabel } from '../floor-i18n';
+import { installPatternEditor } from '../pattern-editor';
+import { loadPatternCore, missingNote, type PatternCore } from '@beta/marker-wasm';
 import { labelsSvg, placedLabels, prepareLabels } from '../marker-labels';
 import { foldEdgeWarning, markerYield } from '../yield';
+import { PRESETS, QUALITY, qualityText } from '../quality';
+import { localStore } from '../browser-store';
+import { jobDb, type FabricGroup, sharedJobDb } from '../library/jobdb';
+import { setCurrentStyle } from '../library/context';
+import { gsmOf, saveStyle } from '../library/styles';
 
 /** Style: from scratch to cut. One guided flow in 8 steps (Style, Pattern, Grade, Lay, Gaps, Stripes, Marker, Cut).
  * Each step has a clear Next and can be revisited. All garment geometry and checks call Rust through adapter.ts. */
 export const STYLE_SCREEN = 12;
+/** Set-up steps inside the process step "Marker". */
+const MARKER_STEPS: S.Step[] = ['lay', 'gaps', 'stripes', 'marker', 'cut'];
+/** The floor steps after the marker, each on its own screen (Floor pages for spread, cut and sewing). */
+const LATER_STEPS: Array<['cut_plan' | 'rolls' | 'spread' | 'cut' | 'bundles' | 'sewing_step', number, string?]> = [
+  ['cut_plan', 1], ['rolls', 6], ['spread', 8, 'spreading'], ['cut', 8, 'tracking'], ['bundles', 7], ['sewing_step', 8, 'sewing'],
+];
 export interface StyleHost { message(text: string, error?: boolean): void; editorState(): DocumentState }
 
 const esc = (v: unknown): string => String(v ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]!));
 const tx = (key: StyleKey, values?: Record<string, string | number>) => esc(t(key, values));
 /** Engine messages in plain words. A list of check issues (JSON from Rust) becomes a count and the first two reasons. */
+/** Longest style name (C13-18). The field says so as the name gets close, and when a paste is cut. */
+const NAME_MAX = 80;
+const nameLimitText = (n: number): string => n >= NAME_MAX ? t('name_at_limit', { n: NAME_MAX }) : n >= NAME_MAX - 20 ? t('name_chars_left', { n: NAME_MAX - n }) : '';
+
 export function errorText(e: unknown): string {
   const text = e instanceof Error ? e.message : String(e);
   if (/unknown variant `[a-z_]+`/.test(text)) return t('err_engine_old');
@@ -39,7 +58,8 @@ export function errorText(e: unknown): string {
   } catch { return text; }
 }
 const STEP_ICON: Record<S.Step, string> = { style: 'style', pattern: 'pattern', grade: 'grade', lay: 'spread', gaps: 'gap', stripes: 'stripes', marker: 'marker', cut: 'cut' };
-const BUDGETS: Array<[StyleKey, number]> = [['time_fast', 20], ['time_better', 60], ['time_best', 180]];
+/** Search time: the same quality names as every other screen (C11-17). */
+const BUDGETS = QUALITY.map(q => [qualityText(q), q.seconds] as const);
 const pts = (list: Pt[]) => list.map(([x, y]) => `${x},${-y}`).join(' ');
 const human = (name: string) => name.replaceAll('_', ' ').replace(/^./, c => c.toUpperCase());
 
@@ -70,6 +90,8 @@ export interface StyleFacts {
 
 export function installStyle(host: StyleHost, content: HTMLElement): { root: HTMLElement; control: StyleControl } {
   let state: S.Session = S.restore() ?? S.initialSession();
+  // fix16a (C16-05): the style restored here is the open style for New order.
+  setCurrentStyle(state.jobStyleId ?? null);
   // One unit for the whole app (top bar). The saved session follows it.
   state = { ...state, unit: appUnit(), lay: { ...state.lay, widthUnit: appUnit() } };
   let engine: StyleEngine | null = null, engineError = '', loading: Promise<void> | null = null;
@@ -78,7 +100,7 @@ export function installStyle(host: StyleHost, content: HTMLElement): { root: HTM
   let base: PatternInspection | null = null, seams: SeamReport[] = [], extraChecks: SeamCheck[] = [], extraReports: SeamReport[] = [];
   let gradePiece = '', gradePoint = '', nest: Record<string, GradedPiece[]> = {}, hiddenSizes = new Set<string>();
   let matchPick: { a?: { piece: string; point: string }; pieceA: string; pieceB: string } = { pieceA: '', pieceB: '' };
-  let budget = 20, abort: AbortController | null = null, progress = { elapsed: 0, best: null as MarkerResult | null };
+  let budget = PRESETS.quick, abort: AbortController | null = null, progress = { elapsed: 0, best: null as MarkerResult | null };
   /** Set when the last search found a longer marker and the previous checked marker was kept (shown on the Marker step). */
   let kept: { foundMm: number } | null = null;
   let layers = { stripes: true, matches: true, previous: false, sizes: true, labels: true };
@@ -102,6 +124,7 @@ export function installStyle(host: StyleHost, content: HTMLElement): { root: HTM
     <section class="st-how" id="st-how" hidden aria-labelledby="st-how-title"></section>
     <div class="st-body" id="st-body"></div>
     <div class="st-canvas" id="st-canvas" hidden></div>
+    <div class="st-formulas" id="st-formulas" hidden></div>
     <p id="st-live" class="sr-only" role="status" aria-live="polite"></p>
     <input type="file" id="st-open-file" accept=".json,.betastyle,application/json" hidden>`;
   content.append(root);
@@ -119,17 +142,100 @@ export function installStyle(host: StyleHost, content: HTMLElement): { root: HTM
   const LLtile = (mm: number, digits = 3) => { const v = longLength(mm, unit(), digits); return `${v.value}<small>${v.unit}</small>`; };
 
   function emptyDoc(): PatternDocument { return { format: 'beta-pattern.doc/v1', name: '', sizes: ['M'], base_size: 'M', measurements: { M: {} }, variables: {}, drawing: {}, pieces: [] }; }
-  function persist(): void { window.clearTimeout(saveTimer); saveTimer = window.setTimeout(() => { if (!S.save(state)) host.message(t('storage_full'), true); }, 300); }
+  // fix12 (C12-03): the marker is kept with the style in this browser (IndexedDB), so a reload brings it back.
+  // "Saved" in the status bar comes from the session write, which now waits for the marker write.
+  const MARKER_KEY = 'style-marker';
+  let storedMarker: { result: MarkerResult | null; stale: boolean } | null = null, restoringMarker = !!state.doc?.pieces.length;
+  async function writeMarker(): Promise<boolean> {
+    const m = state.marker;
+    if (touring || m.status === 'running') return true;
+    const result = m.status === 'done' && m.job && m.result ? m.result : null;
+    if (storedMarker && storedMarker.result === result && storedMarker.stale === m.stale) return true;
+    window.dispatchEvent(new Event('beta-saving'));
+    try {
+      if (result) await localStore().set(MARKER_KEY, { job: m.job, result, stale: m.stale, style: state.info.name, at: Date.now() });
+      else await localStore().remove(MARKER_KEY);
+      storedMarker = { result, stale: m.stale };
+      return true;
+    } catch { host.message(t('marker_not_kept'), true); window.dispatchEvent(new Event('beta-save-failed')); return false; }
+  }
+  async function persistNow(): Promise<void> {
+    if (!(await writeMarker())) return;
+    if (!S.save(state)) host.message(t('storage_full'), true);
+    queueStyleSync();
+  }
+  function persist(): void { window.clearTimeout(saveTimer); saveTimer = window.setTimeout(() => void persistNow(), 300); }
   function update(next: S.Session, redraw = true): void { state = next; persist(); if (redraw) render(); }
+  /** Put the marker saved with this style back (after a reload or after the tour). */
+  async function restoreMarker(): Promise<void> {
+    if (!engine || !state.doc || state.marker.status !== 'idle') { restoringMarker = false; return; }
+    let saved: { job?: Job; result?: MarkerResult; stale?: boolean } | undefined;
+    try { saved = await localStore().get(MARKER_KEY); } catch { saved = undefined; }
+    if (!saved?.job || !saved.result?.placements?.length || state.marker.status !== 'idle') { restoringMarker = false; if (state.step === 'marker') render(); return; }
+    let job = saved.job, result = saved.result, stale = !!saved.stale;
+    const doc = state.doc, settings = S.jobSettings(state), settingsKey = JSON.stringify(settings);
+    try {
+      const current = await engine.toJob(doc, settings);
+      result = (await loadEditorCore()).reuse(current, { job, result });
+      job = current; stale = false;
+    } catch { stale = true; }
+    if (doc !== state.doc || settingsKey !== JSON.stringify(S.jobSettings(state))) stale = true;
+    const report = await engine.validate(job, result).catch(() => undefined);
+    const overlay = await engine.overlay(job, result, {}).catch(() => undefined);
+    await attachMatches(overlay, report, job, result);
+    restoringMarker = false;
+    if (state.marker.status !== 'idle') return;
+    if (doc !== state.doc || settingsKey !== JSON.stringify(S.jobSettings(state))) stale = true;
+    state = { ...state, marker: { status: 'done', job, result, report, overlay, stale } };
+    storedMarker = { result, stale };
+    render();
+  }
+
+  // fix12 (C12-01): the style goes into the job database as soon as it has a name and a piece, so New order can use
+  // it. Rust reads its pieces and sizes; the same record is updated while the pattern changes.
+  let styleTimer = 0, styleKey = '';
+  function styleFabrics(): FabricGroup[] {
+    const lay = state.lay, layType = lay.layout === 'tubular' ? 'tube' : lay.layout, current = lay.material ?? 'shell';
+    const before = jobDb.style(state.jobStyleId ?? '')?.fabrics ?? [];
+    return S.materials(state.doc).map(id => {
+      const old = before.find(f => f.id === id);
+      const shell = id === 'shell';
+      return { id, name: shell ? (state.info.fabric.trim() || 'Main fabric') : (old?.name ?? (t(`material_${id}` as StyleKey) || human(id))),
+        widthMm: id === current ? lay.widthMm : old?.widthMm ?? lay.widthMm, gsm: shell ? gsmOf(state.info.fabric) : old?.gsm ?? 0,
+        price: old?.price ?? 0, priceUnit: old?.priceUnit ?? 'per_m', layType: id === current ? layType : old?.layType ?? layType };
+    });
+  }
+  function queueStyleSync(delayMs = 1500): void {
+    window.clearTimeout(styleTimer);
+    if (touring || !state.info.name.trim() || !state.doc?.pieces.length) return;
+    styleTimer = window.setTimeout(() => void syncStyle(), delayMs);
+  }
+  async function syncStyle(): Promise<void> {
+    if (touring || !state.info.name.trim() || !state.doc?.pieces.length || !jobDb.source().ready) return;
+    const doc = { ...state.doc, name: state.info.name.trim() }, fabrics = styleFabrics();
+    const key = JSON.stringify([state.jobStyleId ?? '', state.info.name.trim(), doc, fabrics]);
+    if (key === styleKey && jobDb.style(state.jobStyleId ?? '')) return;
+    try {
+      const saved = await saveStyle({ id: state.jobStyleId, name: state.info.name.trim(), styleFile: doc, fabrics });
+      styleKey = key;
+      if (saved.id !== state.jobStyleId) { state = { ...state, jobStyleId: saved.id }; S.save(state); }
+      setCurrentStyle(saved.id);
+      if (saved.created) host.message(t('style_saved_jobdb', { name: state.info.name.trim() }));
+    } catch (error) { host.message(`${t('style_not_saved_jobdb')} ${errorText(error)}`, true); }
+  }
+  // fix14b: on a shared server, a draft kept in this browser is saved there only after the person edits it, never
+  // just because they signed in.
+  window.addEventListener('beta-jobdb', () => { if (!sharedJobDb()) queueStyleSync(200); });
 
   // ---------- Engine ----------
   function ensureEngine(): Promise<void> {
     loading ??= (async () => {
       const r = await loadStyleEngine();
-      if (!r.ok) { engineError = r.error; render(); return; }
+      if (!r.ok) { engineError = r.error; restoringMarker = false; render(); return; }
       engine = r.engine;
       try { blocks = await engine.blocks(); chart = await engine.sizeChart(chartPreset); } catch (error) { engineError = errorText(error); }
       await refreshDoc(); render(); canvas.reset();
+      await restoreMarker();
     })();
     return loading;
   }
@@ -153,8 +259,12 @@ export function installStyle(host: StyleHost, content: HTMLElement): { root: HTM
     } catch (error) { host.message(errorText(error), true); return false; }
   }
   async function useDoc(doc: PatternDocument, start: S.Session['start']): Promise<void> {
+    const before = state.start;
     history = new PatternHistory(doc); state = S.setDoc(state, doc, start);
-    state = { ...state, marker: { status: 'idle', stale: false } }; persist();
+    // A new start is a new style; the arrangement of the same block (same start) keeps the record.
+    const sameStart = JSON.stringify(start) === JSON.stringify(before) && !!state.jobStyleId;
+    state = { ...state, marker: { status: 'idle', stale: false }, ...(sameStart ? {} : { jobStyleId: undefined }) }; restoringMarker = false; persist();
+    setCurrentStyle(state.jobStyleId ?? null);
     gradePiece = ''; gradePoint = ''; extraChecks = []; await refreshDoc(); canvas.reset(); render();
   }
   async function undoRedo(redo: boolean): Promise<void> {
@@ -192,30 +302,41 @@ export function installStyle(host: StyleHost, content: HTMLElement): { root: HTM
   }
   function renderChrome(): void {
     const at = S.STEPS.indexOf(state.step);
-    $('st-steps').innerHTML = S.STEPS.map((s, i) => {
-      const open = !S.blocker(state, s), done = i < at && open;
-      return `<li><button type="button" id="st-step-${s}" data-st-step="${s}" ${s === state.step ? 'aria-current="step"' : ''} aria-disabled="${!open}" aria-description="${tx(`step_${s}_hint`)}" title="${tx(`step_${s}`)}"><span class="step-no" aria-hidden="true">${done ? icon('check') : i + 1}</span><span class="step-name">${tx(`step_${s}`)}</span></button></li>`;
-    }).join('');
+    // One production process: Style, Pattern, Grade, then Marker (its set-up steps Lay, Gaps, Stripes, Nest and Cut
+    // files), then the floor steps on their own screens. Buttons keep their ids for the shell's process bar.
+    const stepButton = (s: S.Step, no: number | null) => {
+      const i = S.STEPS.indexOf(s), open = !S.blocker(state, s), done = i < at && open;
+      return `<button type="button" id="st-step-${s}" data-st-step="${s}" ${s === state.step ? 'aria-current="step"' : ''} aria-disabled="${!open}" aria-description="${tx(`step_${s}_hint`)}" title="${tx(`step_${s}`)}"><span class="step-no" aria-hidden="true">${done ? icon('check') : no ?? '·'}</span><span class="step-name">${tx(`step_${s}`)}</span></button>`;
+    };
+    const inMarker = MARKER_STEPS.includes(state.step);
+    const markerDone = S.STEPS.indexOf(state.step) > S.STEPS.indexOf('cut');
+    $('st-steps').innerHTML = (['style', 'pattern', 'grade'] as S.Step[]).map((s, i) => `<li>${stepButton(s, i + 1)}</li>`).join('')
+      + `<li class="st-group${inMarker ? ' st-group-on' : ''}" role="group" aria-label="${tx('process_marker')}"><span class="st-group-name"><span class="step-no" aria-hidden="true">${markerDone ? icon('check') : 4}</span>${tx('process_marker')}</span><ol class="st-sub">${MARKER_STEPS.map(s => `<li>${stepButton(s, null)}</li>`).join('')}</ol></li>`
+      + LATER_STEPS.map(([key, screen, page], i) => `<li class="st-later"><button type="button" data-st-later="${screen}"${page ? ` data-st-page="${page}"` : ''} title="${esc(floorLabel(key))}"><span class="step-no" aria-hidden="true">${i + 5}</span><span class="step-name">${esc(floorLabel(key))}</span></button></li>`).join('');
     // Layout reads only while the screen is shown: on a hidden or parked screen they would force a whole-page layout.
     const list = $('st-steps');
     if (!root.hidden && root.isConnected) {
-      list.parentElement!.classList.remove('compact');
-      if (list.scrollWidth > list.clientWidth + 2) list.parentElement!.classList.add('compact');
+      fitSteps(list);
       const cur = list.querySelector<HTMLElement>('[aria-current=step]')?.parentElement;
       if (cur && (cur.offsetLeft < list.scrollLeft || cur.offsetLeft + cur.offsetWidth > list.scrollLeft + list.clientWidth)) list.scrollLeft = cur.offsetLeft - 24;
     }
     // Back and Next are updated in place (not re-created), so keyboard focus stays on them between steps.
     const next = S.nextStep(state.step), prev = S.prevStep(state.step);
+    // fix15a (C15-22): the button names the step as the step bar shows it ("Lay · Marker" after Grade: Lay is the first
+    // step of the bar's Marker group).
+    const group: S.Step[] = ['lay', 'gaps', 'stripes', 'marker'];
+    const stepName = (s: S.Step) => group.includes(s) && !group.includes(state.step) ? `${t(`step_${s}`)} · ${t('process_marker')}` : t(`step_${s}`);
     const back = $<HTMLButtonElement>('st-back'); back.hidden = !prev;
     if (prev) { back.innerHTML = `${icon('arrow-left')}<span class="st-back-text">${tx('back_to', { step: t(`step_${prev}`) })}</span>`; back.setAttribute('aria-label', t('back_to', { step: t(`step_${prev}`) })); }
     const nextBtn = $<HTMLButtonElement>('st-next');
     nextBtn.dataset.st = next ? 'next' : 'home';
-    nextBtn.innerHTML = next ? `<span>${tx('next_to', { step: t(`step_${next}`) })}</span>${icon('arrow-right')}` : `${icon('check')}<span>${tx('finish')}</span>`;
-    if (next) nextBtn.setAttribute('aria-label', t('next_aria', { step: t(`step_${next}`) })); else nextBtn.removeAttribute('aria-label');
+    nextBtn.innerHTML = next ? `<span>${tx('next_to', { step: stepName(next) })}</span>${icon('arrow-right')}` : `${icon('check')}<span>${tx('finish')}</span>`;
+    if (next) nextBtn.setAttribute('aria-label', t('next_aria', { step: stepName(next) })); else nextBtn.removeAttribute('aria-label');
     // One status for the whole app sits in the top bar; here only loading or a failure is shown.
     const engineChip = engine ? '' : engineError ? `<span class="chip bad">${icon('alert')}${tx('engine_failed')}</span>` : `<span class="chip">${tx('engine_loading')}</span>`;
     const how = howOpen();
-    $('st-bar-tools').innerHTML = `${engineChip}<button type="button" class="icon-btn ghost st-how-btn" data-st="how" aria-expanded="${how}" aria-controls="st-how" aria-label="${tx('how_title')}" data-tip="${tx('how_title')}">${icon('help')}</button>
+    const modes = state.step === 'pattern' && state.doc ? `<div class="segmented st-mode" role="group" aria-label="${tx('mode_label')}"><button type="button" data-st="mode-draw" aria-pressed="${patternMode === 'draw'}">${icon('pointer')}${tx('mode_draw')}</button><button type="button" data-st="mode-formulas" aria-pressed="${patternMode === 'formulas'}" data-tip="${tx('mode_formulas_tip')}">${icon('pattern')}${tx('mode_formulas')}</button></div>` : '';
+    $('st-bar-tools').innerHTML = `${modes}${engineChip}<button type="button" class="icon-btn ghost st-how-btn" data-st="how" aria-expanded="${how}" aria-controls="st-how" aria-label="${tx('how_title')}" data-tip="${tx('how_title')}">${icon('help')}</button>
         <details class="menu st-file-menu"><summary aria-label="${tx('file_menu')}">${icon('save')}<span class="st-file-text">${tx('file_menu')}</span></summary><div class="menu-panel" role="group" aria-label="${tx('file_menu')}">
           <button type="button" data-st="save-file" ${state.doc ? '' : 'disabled'}>${tx('save_style')}<small>.json</small></button><button type="button" data-st="open-file">${tx('open_style')}</button>
           <hr><button type="button" data-st="restart">${tx('start_again')}</button></div></details>`;
@@ -223,19 +344,28 @@ export function installStyle(host: StyleHost, content: HTMLElement): { root: HTM
     renderHow(how);
     if (!root.hidden) refreshTitle();
   }
-  // Top-bar title while this screen is shown: "Make a style · <name> · Step n of 8" above the step's own title.
+  // Top-bar title while this screen is shown: "Make a style · <name> · <step>" above the step's own title.
   setScreenTitle(STYLE_SCREEN, () => {
     const at = S.STEPS.indexOf(state.step);
-    return { eyebrow: [t('nav'), state.info.name, t('step_of', { n: at + 1, total: S.STEPS.length })].filter(Boolean).join(' · '), title: t(`step_${state.step}_title`), heading: true };
+    const where = MARKER_STEPS.includes(state.step) ? `${t('process_marker')} · ${t(`step_${state.step}`)}` : t(`step_${state.step}`);
+    return { eyebrow: [t('nav'), state.info.name, at >= 0 ? where : ''].filter(Boolean).join(' · '), title: t(`step_${state.step}_title`), heading: true };
   });
-  // The step bar may start or stop overflowing when the window or the language changes.
-  new ResizeObserver(() => { const list = byId('st-steps'); if (!list || root.hidden) return; list.parentElement!.classList.remove('compact'); if (list.scrollWidth > list.clientWidth + 2) list.parentElement!.classList.add('compact'); }).observe(root.querySelector('.st-steps')!);
+  // The step bar may start or stop overflowing when the window changes.
+  new ResizeObserver(() => { const list = byId('st-steps'); if (!list || root.hidden) return; fitSteps(list); }).observe(root.querySelector('.st-steps')!);
+  /** Step names that do not fit: first the floor steps show only their numbers, then the other steps but the current one. */
+  function fitSteps(list: HTMLElement): void {
+    const nav = list.parentElement!; nav.classList.remove('compact', 'compact-later');
+    if (list.scrollWidth <= list.clientWidth + 2) return;
+    nav.classList.add('compact-later');
+    if (list.scrollWidth > list.clientWidth + 2) nav.classList.add('compact');
+  }
   // ---------- How this works (one short strip per step; open the first time a step is shown) ----------
   const HOW_KEY = 'beta-style-how-seen';
   let howSeen = new Set<string>(), howToggled: Partial<Record<S.Step, boolean>> = {};
   try { howSeen = new Set(JSON.parse(localStorage.getItem(HOW_KEY) ?? '[]') as string[]); } catch { /* first visit */ }
   let touring = false;
-  function howOpen(): boolean { return !touring && (howToggled[state.step] ?? !howSeen.has(state.step)); }
+  // Closed until asked for ("?"), so the work area starts right under the bar.
+  function howOpen(): boolean { return !touring && (howToggled[state.step] ?? false); }
   /** The three numbered actions are folded on a first visit (one line of help) and shown when opened with "?". */
   const howSteps: Partial<Record<S.Step, boolean>> = {};
   function markHowSeen(step: S.Step): void {
@@ -254,22 +384,44 @@ export function installStyle(host: StyleHost, content: HTMLElement): { root: HTM
     const active = document.activeElement as HTMLElement | null, keep = active && root.contains(active) && active.id ? active.id : '';
     renderChrome();
     const pattern = state.step === 'pattern';
-    $('st-canvas').hidden = !pattern; body.hidden = pattern;
+    $('st-canvas').hidden = !pattern || patternMode === 'formulas'; $('st-formulas').hidden = !pattern || patternMode !== 'formulas'; body.hidden = pattern;
+    if (pattern && patternMode === 'formulas') void showFormulas();
     if (!pattern) body.innerHTML = engineError && state.step !== 'style' ? engineNotice() : ({ style: styleHtml, pattern: () => '', grade: gradeHtml, lay: layHtml, gaps: gapsHtml, stripes: stripesHtml, marker: markerHtml, cut: cutHtml } as Record<S.Step, () => string>)[state.step]();
-    if (pattern) canvas.refresh();
+    if (pattern && patternMode === 'draw') canvas.refresh();
     markerSize = ''; if (state.step === 'marker') window.requestAnimationFrame(redrawMarker);
     if (focusTitle) {
       const bar = byId('st-bar'), was = document.activeElement as HTMLElement | null;
       if (was && bar?.contains(was) && was.isConnected) was.focus({ preventScroll: true });
       else if (keep.startsWith('st-step-') && byId(keep)) byId(keep)!.focus({ preventScroll: true });
       else byId('topbar-title')?.focus({ preventScroll: true });
-      say(`${t('step_of', { n: S.STEPS.indexOf(state.step) + 1, total: S.STEPS.length })}: ${t(`step_${state.step}_title`)}`);
+      say(`${t(`step_${state.step}`)}: ${t(`step_${state.step}_title`)}`); // C11-18: no "of 8" next to the 10-step process bar
       window.scrollTo(0, 0); byId('content')?.scrollTo(0, 0);
     }
     else if (keep) { const el = byId(keep); if (el) el.focus({ preventScroll: true }); else pendingFocus = keep; }
     // The spec sheet is measured after the step has painted (the engine call takes a moment on big styles).
     if (state.step === 'grade') { void loadNest(); window.requestAnimationFrame(() => window.setTimeout(loadSpec, 0)); }
     if (state.step === 'stripes' && layers.sizes) void loadGraded();
+  }
+  // ---------- Pattern step, advanced mode: the formula editor on this style's pattern ----------
+  // The same pattern document as the drawing: every point and line as a formula from the measurements. Its own
+  // grading, checks and output modes are hidden here (the Grade and Cut files steps do that for the style).
+  let patternMode: 'draw' | 'formulas' = 'draw';
+  let formulaUI: ReturnType<typeof installPatternEditor> | undefined, patternCore: PatternCore | undefined;
+  async function showFormulas(): Promise<void> {
+    if (!state.doc) return;
+    try { patternCore ??= await loadPatternCore(); } catch { host.message(t('formulas_need_engine'), true); patternMode = 'draw'; render(); return; }
+    if (!formulaUI) {
+      formulaUI = installPatternEditor($('st-formulas'), {
+        get: () => state.doc ?? emptyDoc(), saved: () => true, ready: () => !!patternCore, core: () => patternCore,
+        accept: async doc => { history.apply(doc); state = S.setDoc(state, doc); persist(); await refreshDoc(); },
+        call: async () => { throw new Error(t('formulas_need_engine')); },
+        download: (data, name, mime) => { void downloadFile(typeof data === 'string' ? new Blob([data], { type: mime ?? 'text/plain' }) : data, name); },
+        screen: index => goScreen(index),
+        exportDxf: async () => { goStep('cut'); },
+        sendMarker: async () => { goStep('lay'); },
+      });
+    } else formulaUI.sync(state.doc);
+    formulaUI.activate();
   }
   const engineNotice = () => `<div class="notice error st-engine-error" role="alert">${icon('alert')}<div><strong>${tx('engine_failed')}</strong><p>${tx('engine_failed_hint')}</p><details><summary>${tx('details')}</summary><p><code>${esc(engineError)}</code></p><p>${tx('engine_failed_dev')}</p></details></div></div>`;
   const card = (title: string, inner: string, cls = '') => `<section class="card st-card ${cls}"><h2>${title}</h2>${inner}</section>`;
@@ -283,7 +435,7 @@ export function installStyle(host: StyleHost, content: HTMLElement): { root: HTM
     const gallery = [...blocks.map(b => [b.id, b.name, b.pieces.length] as const), ['blank', t('blank_sheet'), 0] as const];
     const current = state.start?.kind === 'block' ? state.start.block : state.start?.kind === 'blank' ? 'blank' : '';
     return `${engineError ? engineNotice() : ''}<div class="st-grid two">
-      ${card(tx('about_style'), `<div class="st-fields">${field('name', 'style_name', `required maxlength="80" aria-required="true" placeholder="${tx('style_name_placeholder')}"`)}${field('number', 'style_number', 'maxlength="40"')}${field('garment', 'garment_type', 'maxlength="60"')}${field('season', 'season', 'maxlength="40"')}${field('fabric', 'main_fabric', 'maxlength="60"')}</div>
+      ${card(tx('about_style'), `<div class="st-fields">${field('name', 'style_name', `required maxlength="${NAME_MAX}" aria-required="true" aria-describedby="st-name-limit" placeholder="${tx('style_name_placeholder')}"`)}<p class="hint st-name-limit" id="st-name-limit" role="status">${nameLimitText(info.name.length)}</p>${field('number', 'style_number', 'maxlength="40"')}${field('garment', 'garment_type', 'maxlength="60"')}${field('season', 'season', 'maxlength="40"')}${field('fabric', 'main_fabric', 'maxlength="60"')}</div>
         <label class="st-field">${tx('notes')}<textarea id="st-info-notes" data-info="notes" rows="2" maxlength="500">${esc(info.notes)}</textarea></label><p class="hint">${tx('buyer_free_hint')}</p>`)}
       ${card(tx('size_range'), `<label class="st-field">${tx('size_chart')}<select id="st-preset"><option value="indian_adult" ${chartPreset === 'indian_adult' ? 'selected' : ''}>${tx('preset_indian')}</option><option value="iso_example" ${chartPreset === 'iso_example' ? 'selected' : ''}>${tx('preset_iso')}</option></select></label>
         <fieldset class="st-sizes"><legend>${tx('sizes_in_style')}</legend>${sizes.map(s => `<label class="st-size-chip"><input type="checkbox" data-range="${esc(s)}" ${!state.doc || chosen.includes(s) ? 'checked' : ''}><span>${esc(s)}</span></label>`).join('') || `<p class="hint">${tx('engine_loading')}</p>`}</fieldset>
@@ -295,7 +447,7 @@ export function installStyle(host: StyleHost, content: HTMLElement): { root: HTM
   }
   async function startFrom(id: string): Promise<void> {
     if (!engine) { await ensureEngine(); if (!engine) return; }
-    if (state.doc && (state.doc.pieces.length || Object.keys(state.doc.drawing).length) && !window.confirm(t('confirm_replace'))) return;
+    if (state.doc && (state.doc.pieces.length || Object.keys(state.doc.drawing).length) && !(await ask(t('confirm_replace'), t('confirm_replace_yes')))) return;
     const block = id === 'blank' ? undefined : id as BlockKind, info = blocks.find(b => b.id === id);
     if (!state.info.name.trim()) state = S.setInfo(state, { name: info ? t('new_style_of', { block: info.name }) : t('new_style') });
     if (info && !state.info.garment) state = S.setInfo(state, { garment: info.name });
@@ -325,7 +477,7 @@ export function installStyle(host: StyleHost, content: HTMLElement): { root: HTM
       <table class="st-rule-table"><thead><tr><th scope="col">${tx('size')}</th><th scope="col">${tx('move_x')} (${uName()})</th><th scope="col">${tx('move_y')} (${uName()})</th></tr></thead><tbody>${d.sizes.map(s => `<tr><th scope="row">${esc(s)}${s === d.base_size ? ` · ${tx('base')}` : ''}</th><td><input inputmode="decimal" data-rule-x="${esc(s)}" value="${esc(formatLength(rule?.deltas[s]?.[0] ?? 0, unit()))}" ${s === d.base_size ? 'disabled' : ''} aria-label="${tx('move_x')} ${esc(s)}"></td><td><input inputmode="decimal" data-rule-y="${esc(s)}" value="${esc(formatLength(rule?.deltas[s]?.[1] ?? 0, unit()))}" ${s === d.base_size ? 'disabled' : ''} aria-label="${tx('move_y')} ${esc(s)}"></td></tr>`).join('')}</tbody></table>
       <div class="st-row"><button type="button" class="primary" data-st="save-rule">${tx('use_rule')}</button>${piece.grade_points?.[gradePoint] ? `<button type="button" class="danger" data-st="remove-rule">${tx('remove_rule')}</button>` : ''}<button type="button" class="ghost" data-st="close-rule">${tx('close')}</button></div></div>` : `<p class="hint">${tx('pick_point_for_rule')}</p>`;
     const reports = [...seams, ...extraReports], review = reviewText();
-    const seamTable = reports.length ? `<div class="table-scroll"><table class="st-seams"><caption>${tx('seam_caption')}</caption><thead><tr><th scope="col">${tx('seam')}</th>${d.sizes.map(s => `<th scope="col">${esc(s)}</th>`).join('')}</tr></thead><tbody>${reports.map(r => `<tr><th scope="row">${esc(r.check.name)}<small>${esc(pieceName(r.check.a.piece))} ↔ ${esc(pieceName(r.check.b.piece))}</small></th>${r.rows.map(row => `<td><span class="chip ${row.pass ? 'ok' : 'bad'}">${row.pass ? icon('check') : icon('alert')}${esc(signed(row.difference_mm))}</span></td>`).join('')}</tr>`).join('')}</tbody></table></div>` : `<p class="hint">${tx('no_seam_checks')}</p>`;
+    const seamTable = reports.length ? `<div class="table-scroll"><table class="st-seams"><caption>${tx('seam_caption')}</caption><thead><tr><th scope="col">${tx('seam')}</th>${d.sizes.map(s => `<th scope="col">${esc(s)}</th>`).join('')}</tr></thead><tbody>${reports.map(r => `<tr><th scope="row">${esc(r.check.name)}<small>${esc(pieceName(r.check.a.piece))} ↔ ${esc(pieceName(r.check.b.piece))}</small></th>${r.rows.map(row => `<td><span class="chip ${row.pass ? 'ok' : 'bad'}" title="${esc(tx('seam_cell_title', { diff: signed(row.difference_mm), ease: signed(row.required_ease_mm ?? 0) }))}">${row.pass ? icon('check') : icon('alert')}${esc(signed(row.error_mm ?? row.difference_mm))}</span></td>`).join('')}</tr>`).join('')}</tbody></table></div>` : `<p class="hint">${tx('no_seam_checks')}</p>`;
     const opts = d.pieces.map(p => `<option value="${esc(p.id)}">${esc(p.name)}</option>`).join('');
     return `<div class="st-grid grade">
       ${card(tx('size_chart'), table, 'st-chart-card')}
@@ -383,7 +535,8 @@ export function installStyle(host: StyleHost, content: HTMLElement): { root: HTM
     try {
       const file = await engine.exportSpecSheet(state.doc, format);
       const path = await downloadFile(new Blob([new Uint8Array(file.bytes)], { type: file.mime }), file.filename);
-      host.message(path ? t('saved_file', { file: path }) : t('save_cancelled'));
+      // int15 (C15-16): names this computer could not draw print as code points; say which.
+      host.message(path ? t('saved_file', { file: path }) + missingNote(file.text_needed ?? []) : t('save_cancelled'));
     } catch (error) { host.message(errorText(error), true); }
     finally { button.disabled = false; }
   }
@@ -447,13 +600,14 @@ export function installStyle(host: StyleHost, content: HTMLElement): { root: HTM
         <p class="hint" id="st-width-other">${widthBad ? `<span class="error-text">${tx(`width_${widthBad}` as StyleKey)}</span>` : tx('width_other', { value: formatLength(l.widthMm, unit() === 'inch' ? 'cm' : 'inch', true) })}</p>
         <div class="st-row st-presets" role="group" aria-label="${tx('common_widths')}">${presets.map(p => `<button type="button" class="small" data-width-preset="${p}" aria-pressed="${Math.abs(toMm(p, 'inch') - l.widthMm) < 0.5}">${unit() === 'inch' ? `${p} in` : `${formatLength(toMm(p, 'inch'), 'cm', true)} <small>(${p}″)</small>`}</button>`).join('')}</div>
         ${l.layout !== 'open' ? `<p class="hint">${tx('folded_width_hint')}</p>` : ''}
-        ${groups.length > 1 ? `<label class="st-field">${tx('fabric_for_marker')}<select id="st-material">${groups.map(g => `<option value="${esc(g)}" ${g === l.material ? 'selected' : ''}>${tx(`material_${g}` as StyleKey) || esc(g)} · ${state.doc!.pieces.filter(p => (p.material || 'shell') === g).length} ${tx('pieces_word')}</option>`).join('')}</select></label><p class="hint">${tx('fabric_for_marker_hint')}</p>` : ''}`)}
-      ${card(tx('spread_mode'), radioCards('layout', [['open', LAYOUT_ART.open, t('layout_open')], ['folded', LAYOUT_ART.folded, t('layout_folded')], ['tubular', LAYOUT_ART.tubular, t('layout_tubular')]], l.layout))}
+        ${groups.length > 1 ? `<label class="st-field">${tx('fabric_for_marker')}<select id="st-material">${groups.map(g => `<option value="${esc(g)}" ${g === l.material ? 'selected' : ''}>${tx(`material_${g}` as StyleKey) || esc(g)} · ${tx('n_pieces', { n: state.doc!.pieces.filter(p => (p.material || 'shell') === g).length })}</option>`).join('')}</select></label><p class="hint">${tx('fabric_for_marker_hint')}</p>` : ''}`)}
+      ${card(tx('spread_mode'), radioCards('layout', [['open', LAYOUT_ART.open, `${t('layout_open')}<small>${t('layout_open_layers')}</small>`], ['folded', LAYOUT_ART.folded, `${t('layout_folded')}<small>${t('layout_folded_layers')}</small>`], ['tubular', LAYOUT_ART.tubular, `${t('layout_tubular')}<small>${t('layout_tubular_layers')}</small>`]], l.layout))}
       ${card(tx('face'), radioCards('face', [['up', FACE_ART.up, t('face_up')], ['down', FACE_ART.down, t('face_down')], ['face_to_face', FACE_ART.face_to_face, t('face_to_face')]], l.face) + `<p class="hint">${tx('face_hint')}</p>`)}
       ${card(tx('nap'), radioCards('nap', [['none', NAP_ART.none, t('nap_none')], ['one_way', NAP_ART.one_way, t('nap_one_way')], ['one_way_per_bundle', NAP_ART.one_way_per_bundle, t('nap_per_garment')]], l.nap) + `<label class="check"><input type="checkbox" id="st-flip" ${l.allowFlip ? 'checked' : ''}>${tx('allow_flip')}</label>`)}
     </div>
     ${card(tx('plies_ratio'), `<div class="st-row"><div class="st-field"><span id="st-plies-label">${tx('plies')}</span><span class="st-stepper" role="group" aria-labelledby="st-plies-label"><button type="button" class="icon-btn" data-plies="-${even ? 2 : 1}" aria-label="${tx('fewer_plies')}">${icon('minus')}</button><input id="st-plies" type="number" min="1" max="${S.MAX_PLIES}" step="${even ? 2 : 1}" value="${l.plies}" aria-labelledby="st-plies-label" aria-describedby="st-plies-error" ${S.layProblem(l) === 'lay_plies' ? 'aria-invalid="true"' : ''}><button type="button" class="icon-btn" data-plies="${even ? 2 : 1}" aria-label="${tx('more_plies')}">${icon('plus')}</button></span></div>
-        ${lengthField('st-end', tx('end_allowance'), l.endAllowanceMm)}<p class="hint">${even ? tx('plies_even') : tx('plies_hint')}</p><p class="error-text st-field-error" id="st-plies-error" role="alert">${S.pliesProblem(l.plies, l) ? tx(S.pliesProblem(l.plies, l)!, { max: S.MAX_PLIES }) : ''}</p></div>
+        ${lengthField('st-end', tx('end_allowance'), l.endAllowanceMm)}<p class="hint">${even ? tx('plies_even') : tx('plies_hint')}</p>
+        <fieldset class="st-shrink"><legend>${tx('shrinkage')}</legend><div class="st-row"><label class="st-field" for="st-shrink-length">${tx('shrinkage_length')}<span class="sc-num"><input id="st-shrink-length" inputmode="decimal" autocomplete="off" value="${l.shrinkage?.lengthPct ?? 0}"><span>%</span></span></label><label class="st-field" for="st-shrink-width">${tx('shrinkage_width')}<span class="sc-num"><input id="st-shrink-width" inputmode="decimal" autocomplete="off" value="${l.shrinkage?.widthPct ?? 0}"><span>%</span></span></label></div><p class="hint">${tx('shrinkage_hint')}</p></fieldset><p class="error-text st-field-error" id="st-plies-error" role="alert">${S.pliesProblem(l.plies, l) ? tx(S.pliesProblem(l.plies, l)!, { max: S.MAX_PLIES }) : ''}</p></div>
       <div class="table-scroll"><table class="st-ratio"><caption>${tx('ratio_caption')}</caption><thead><tr><th scope="col">${tx('size')}</th><th scope="col">${tx('in_marker')}</th><th scope="col">${tx('order_qty')}</th><th scope="col">${tx('lays_needed')}</th></tr></thead><tbody>
       ${state.doc!.sizes.map(s => { const r = l.ratio[s] ?? 0, o = l.order[s] ?? 0, per = r * passes; return `<tr><th scope="row">${esc(s)}</th><td><span class="st-stepper"><button type="button" class="icon-btn small" data-ratio="${esc(s)}" data-delta="-1" aria-label="${tx('fewer_size', { size: s })}">${icon('minus')}</button><output aria-label="${tx('in_marker')} ${esc(s)}">${r}</output><button type="button" class="icon-btn small" data-ratio="${esc(s)}" data-delta="1" aria-label="${tx('more_size', { size: s })}">${icon('plus')}</button></span></td>
         <td><input class="st-order" type="number" min="0" max="1000000" step="1" data-order="${esc(s)}" value="${o}" aria-label="${tx('order_qty')} ${esc(s)}"></td><td>${o > 0 && per > 0 ? (o / per).toFixed(1) : '—'}</td></tr>`; }).join('')}</tbody></table></div>
@@ -520,7 +674,7 @@ export function installStyle(host: StyleHost, content: HTMLElement): { root: HTM
     const matches = r.kind === 'none' ? '' : card(tx('match_points'), `<p class="hint">${tx('match_hint')}</p>
       <div class="st-match-pick"><div><label class="st-field">${tx('piece_a')}<select id="st-match-a">${opts(matchPick.pieceA)}</select></label><svg class="st-match-svg" id="st-match-svg-a" role="group" aria-label="${tx('match_svg', { side: 'A' })}">${matchSvg(matchPick.pieceA, 'a')}</svg></div>
         <div><label class="st-field">${tx('piece_b')}<select id="st-match-b">${opts(matchPick.pieceB)}</select></label><svg class="st-match-svg" id="st-match-svg-b" role="group" aria-label="${tx('match_svg', { side: 'B' })}">${matchSvg(matchPick.pieceB, 'b')}</svg></div></div>
-      <p class="st-match-step" role="status">${matchPick.a ? tx('match_pick_b', { point: matchPick.a.point }) : tx('match_pick_a')}</p>
+      <p class="st-match-step" role="status">${matchPick.a ? tx('match_pick_b', { point: pointName(matchPick.a.piece, matchPick.a.point) }) : tx('match_pick_a')}</p>
       <label class="st-field st-inline">${tx('match_axes')}<select id="st-match-axes">${(r.kind === 'checks' ? ['both', 'y', 'x'] : r.direction === 'along' ? ['y'] : ['x']).map(a => `<option value="${a}">${tx(`axes_${a}` as StyleKey)}</option>`).join('')}</select></label>
       ${matchListHtml()}`, 'st-matches');
     return `<div class="st-grid two">
@@ -538,7 +692,9 @@ export function installStyle(host: StyleHost, content: HTMLElement): { root: HTM
     const pieces = base.pieces.filter(p => p.graded).slice(0, 4);
     let x = 0, out = '', defs = '';
     const b0 = pieces.map(p => boundsOf(p.graded!.piece.outline)!);
-    const top = Math.max(...b0.map(b => b[3] - b[1]));
+    // C13-31: the view follows everything drawn, also the larger sizes laid over each piece (they used to be cut off).
+    let minX = -20, minY = -Math.max(...b0.map(b => b[3] - b[1])) - 40, maxX = 0, maxY = 20;
+    const seen = (px: number, py: number) => { minX = Math.min(minX, px - 20); maxX = Math.max(maxX, px + 20); minY = Math.min(minY, py - 30); maxY = Math.max(maxY, py + 20); };
     pieces.forEach((p, i) => {
       const b = b0[i]!, dx = x - b[0], dy = -b[1];
       const path = p.graded!.piece.outline.map(([a, c]) => `${(a + dx).toFixed(1)},${(-(c + dy)).toFixed(1)}`).join(' ');
@@ -554,12 +710,13 @@ export function installStyle(host: StyleHost, content: HTMLElement): { root: HTM
       if (layers.sizes) out += (state.doc?.sizes ?? []).filter(s => s !== state.doc!.base_size).map(s => {
         const g = graded[s]?.find(q => q.piece.id === p.id || q.piece.id === `${p.id}-${s}`); if (!g) return '';
         const gb = boundsOf(g.piece.outline)!, sx = x + (b[2] - b[0]) / 2 - (gb[0] + gb[2]) / 2, sy = -gb[1];
-        return `<polygon class="st-stripe-size" style="stroke:var(--size-${state.doc!.sizes.indexOf(s) % 6})" points="${g.piece.outline.map(([a, c]) => `${(a + sx).toFixed(1)},${(-(c + sy)).toFixed(1)}`).join(' ')}"><title>${esc(s)}</title></polygon>`;
+        return `<polygon class="st-stripe-size" style="stroke:var(--size-${state.doc!.sizes.indexOf(s) % 6})" points="${g.piece.outline.map(([a, c]) => { seen(a + sx, -(c + sy)); return `${(a + sx).toFixed(1)},${(-(c + sy)).toFixed(1)}`; }).join(' ')}"><title>${esc(s)}</title></polygon>`;
       }).join('');
       out += `<polygon class="st-stripe-outline" points="${path}"/><text x="${(x + (b[2] - b[0]) / 2).toFixed(1)}" y="${(-(b[3] - b[1]) - 14).toFixed(1)}" text-anchor="middle" class="st-stripe-name">${esc(state.doc?.pieces.find(q => q.id === p.id)?.name ?? p.id)}</text>`;
+      seen(x, -(b[3] - b[1]) - 14); seen(x + b[2] - b[0], 0);
       x += b[2] - b[0] + 60;
     });
-    return `<defs>${defs}</defs><g data-view="${-20} ${(-top - 40).toFixed(1)} ${(x + 20).toFixed(1)} ${(top + 60).toFixed(1)}">${out}</g>`;
+    return `<defs>${defs}</defs><g data-view="${minX.toFixed(1)} ${minY.toFixed(1)} ${(maxX - minX).toFixed(1)} ${(maxY - minY).toFixed(1)}">${out}</g>`;
   }
   function matchSvg(pieceId: string, side: 'a' | 'b'): string {
     const p = base?.pieces.find(q => q.id === pieceId)?.graded; if (!p) return '';
@@ -574,7 +731,15 @@ export function installStyle(host: StyleHost, content: HTMLElement): { root: HTM
     const m = state.marker; if (m.status !== 'done' || !m.overlay) return null;
     return ruleReports(state.repeat.matches.length, m.job, (m.overlay as { matches?: MarkerMatch[] }).matches ?? []);
   }
-  const pointName = (pieceId: string, anchor: string) => `${pieceName(pieceId)} · ${human(anchor.replace(/^match_\d+([ab])$/, (_, side: string) => `${t('match_point_word')} ${side.toUpperCase()}`))}`;
+  /** fix16a (C16-15): a point as people say it ("Sleeve point C", "Front underarm"), never an internal id such as
+   * "front.B" or the side of an unnamed match ("Point A"): an unnamed match point names the outline point it sits on. */
+  const pointName = (pieceId: string, anchor: string) => {
+    const piece = state.doc?.pieces.find(p => p.id === pieceId);
+    const target = /^match_\d+[ab]$/.test(anchor) ? String((piece?.anchors as Record<string, unknown> | undefined)?.[anchor] ?? anchor) : anchor;
+    const local = target.startsWith(`${pieceId}.`) ? target.slice(pieceId.length + 1) : target.includes('.') ? target.split('.').pop()! : target;
+    const word = /^[A-Za-z]\d*$/.test(local) ? `${t('match_point_word').toLowerCase()} ${local.toUpperCase()}` : /^match_\d+[ab]$/.test(local) ? t('match_point_word').toLowerCase() : human(local).toLowerCase();
+    return `${pieceName(pieceId)} ${word}`;
+  };
   function ruleText(m: MatchRule): string { return `${esc(pointName(m.a.piece_id, m.a.point_id))} ↔ ${m.b ? esc(pointName(m.b.piece_id, m.b.point_id)) : tx('fabric_repeat')}`; }
   function ruleChip(r: RuleReport | undefined): string {
     if (!r) return `<span class="chip">${tx('match_unchecked')}</span>`;
@@ -597,7 +762,7 @@ export function installStyle(host: StyleHost, content: HTMLElement): { root: HTM
       ${!rep ? `<p class="hint">${tx('match_check_hint')}</p>` : ''}`;
   }
   async function pickMatch(side: 'a' | 'b', point: string): Promise<void> {
-    if (side === 'a') { matchPick.a = { piece: matchPick.pieceA, point }; render(); say(t('match_pick_b', { point })); return; }
+    if (side === 'a') { matchPick.a = { piece: matchPick.pieceA, point }; render(); say(t('match_pick_b', { point: pointName(matchPick.pieceA, point) })); return; }
     if (!matchPick.a) { say(t('match_pick_a')); return; }
     const a = matchPick.a, b = { piece: matchPick.pieceB, point }, d = state.doc!;
     if (a.piece === b.piece && a.point === b.point) { host.message(t('err_same_point'), true); return; }
@@ -619,7 +784,8 @@ export function installStyle(host: StyleHost, content: HTMLElement): { root: HTM
   let live: { job: Job; result: MarkerResult; overlay?: MarkerOverlay } | null = null;
   let liveNext: { job: Job; result: MarkerResult } | null = null, liveBusy = false;
   /** Marker view in mm (SVG user units); null = fit the whole marker. Kept while the user stays on the marker. */
-  let mbox: Box | null = null, showWhole = false;
+  // fix16a (C16-18): the whole marker shows first (a long tube marker was drawn cut off); Fit toggles to the close view.
+  let mbox: Box | null = null, showWhole = true;
   type Shown = { job: Job; result: MarkerResult; overlay?: MarkerOverlay; live: boolean };
   function shown(): Shown | null {
     const m = state.marker;
@@ -662,8 +828,8 @@ export function installStyle(host: StyleHost, content: HTMLElement): { root: HTM
           // Folded/tube: useful yield (fabric that ends up in garments) leads; the footprint is the smaller second figure (fold7).
           ? `${tile(`<abbr title="${tx('yield_tip')}">${tx('yield_word')}</abbr>`, `${percent(y.usefulYield!)}<small>%</small>`)}<div class="secondary"><span><abbr title="${tx('footprint_tip')}">${tx('footprint')}</abbr></span><strong>${percent(y.efficiency)}<small>%</small></strong></div>`
           : tile(tx('efficiency'), `${percent(r.efficiency)}<small>%</small>`)}
-        ${tile(tx('per_garment'), gm ? `${longLength(r.length / gm, unit()).value}<small>${len.unit}</small>` : '—')}
-        ${tile(tx('spread_length'), `${longLength(ov?.spread_length_mm ?? r.length + 2 * l.endAllowanceMm, unit()).value}<small>${len.unit}</small>`)}
+        ${tile(tx('per_garment'), gm && ov ? `${longLength(ov.spread_length_mm / gm, unit()).value}<small>${len.unit}</small>` : '—')}
+        ${tile(tx('spread_length'), `${ov ? longLength(ov.spread_length_mm, unit()).value : '&mdash;'}<small>${len.unit}</small>`)}
         ${src.live ? '' : tile(tx('checks'), rep ? !rep.ok ? tx('checks_bad', { n: rep.errors.length }) : surplus ? tx('checks_surplus', { n: surplus }) : tx('checks_ok') : '—', rep && !rep.ok ? 'error-text' : surplus ? 'warn-text' : '')}
         ${matched.length ? tile(tx('stripe_match'), bad ? tx('matched_some', { ok: matched.length - bad, total: matched.length }) : tx('matched_all', { total: matched.length }), bad ? 'error-text' : '') : ''}</div>`;
   }
@@ -700,7 +866,7 @@ export function installStyle(host: StyleHost, content: HTMLElement): { root: HTM
     const progressBox = running ? `<div class="st-progress${src?.live ? ' inline' : ''}" role="status" aria-live="polite"><span class="st-spinner" aria-hidden="true"></span><strong>${src?.live ? tx('live_best') : tx('marker_working')}</strong><progress max="1" value="${Math.min(1, progress.elapsed / budget)}" aria-label="${tx('search_time')}"></progress><span class="st-progress-text">${progressText()}</span></div>` : '';
     return `<div class="st-marker">
       <div class="st-marker-top"><ul class="st-chips">${chips.map(([text, step]) => `<li><button type="button" class="chip" data-goto="${step}" aria-label="${tx('change_setting', { setting: text })}">${esc(text)}</button></li>`).join('')}</ul>
-        <div class="st-row"><div class="segmented" role="group" aria-label="${tx('search_time')}">${BUDGETS.map(([k, s]) => `<button type="button" data-budget="${s}" aria-pressed="${s === budget}" ${running ? 'disabled' : ''}>${tx(k)}</button>`).join('')}</div>
+        <div class="st-row"><div class="segmented" role="group" aria-label="${tx('search_time')}">${BUDGETS.map(([k, s]) => `<button type="button" data-budget="${s}" aria-pressed="${s === budget}" ${running ? 'disabled' : ''}>${esc(k)}</button>`).join('')}</div>
         ${running ? `<button type="button" class="danger" data-st="stop">${icon('stop')}${tx('stop_use_best')}</button>` : `<button type="button" class="primary" data-st="nest" id="st-nest-run">${icon('play')}${r ? tx('nest_again') : tx('nest')}</button>`}</div></div>
       ${notes}
       ${r && !running ? focusBanner() : ''}
@@ -708,7 +874,7 @@ export function installStyle(host: StyleHost, content: HTMLElement): { root: HTM
           <ul class="st-legend" aria-label="${tx('legend')}">${markerLegend(src.job)}</ul>
           ${src.live ? '' : `<button type="button" class="small ghost st-edit-hand" data-st="open-editor" title="${tx('open_editor_hint')}" aria-label="${tx('open_editor')}">${icon('marker')}<span>${tx('open_editor')}</span></button>`}</div>
           <div class="st-marker-stage"><svg id="st-marker-svg" tabindex="0" role="img" aria-roledescription="${tx('marker_drawing')}" data-match-source="${matchSource}" aria-label="${tx(src.live ? 'marker_live_aria' : 'marker_aria', { ...LL(src.result.length), e: percent(src.result.efficiency) })}" aria-describedby="st-marker-keys">${markerSvg()}</svg>
-          ${zoom}<p class="st-marker-keys" id="st-marker-keys">${tx('marker_keys')}</p><div class="st-pinfo" id="st-pinfo" role="status" hidden></div></div>` : running ? `<div class="canvas-empty">${icon('marker')}<strong>${tx('marker_working')}</strong><span>${tx('marker_working_text')}</span></div>` : `<div class="canvas-empty">${icon('marker')}<strong>${tx('no_marker')}</strong><span>${tx('no_marker_text')}</span></div>`}${src?.live ? '' : progressBox}</div>
+          ${zoom}<p class="st-marker-keys" id="st-marker-keys">${tx('marker_keys')}</p><div class="st-pinfo" id="st-pinfo" role="status" hidden></div></div>` : running ? `<div class="canvas-empty">${icon('marker')}<strong>${tx('marker_working')}</strong><span>${tx('marker_working_text')}</span></div>` : restoringMarker ? `<div class="canvas-empty" role="status">${icon('marker')}<strong>${tx('marker_restoring')}</strong><span>${tx('marker_restoring_text')}</span></div>` : `<div class="canvas-empty">${icon('marker')}<strong>${tx('no_marker')}</strong><span>${tx('no_marker_text')}</span></div>`}${src?.live ? '' : progressBox}</div>
       ${statsHtml()}
       ${rep && !rep.ok && !running ? `<details class="advanced"><summary>${tx('check_details')}</summary><ul>${rep.errors.map(e => `<li><strong>${esc(e.code)}</strong> ${esc(e.message)}</li>`).join('')}</ul></details>` : ''}</div>`;
   }
@@ -731,14 +897,15 @@ export function installStyle(host: StyleHost, content: HTMLElement): { root: HTM
   function currentBox(): Box {
     const src = shown()!, [w, h] = markerBox();
     if (mbox) return mbox;
-    // Long markers start readable (about half the height, from the start); Fit again shows the whole length.
+    // The whole length first; on a long marker Fit shows a readable part from the start (about half the height) and back.
     const readable = readableMarker(src.result.length, src.job.fabric.width, w, h, 12, 40);
-    return showWhole || readable.whole ? fitMarker(src.result.length, src.job.fabric.width, w, h, 12, 40) : readable.box;
+    // fix16c (C16-30): the 60-second tour shows the whole marker (on a phone the readable view cut off its end).
+    return showWhole || touring || readable.whole ? fitMarker(src.result.length, src.job.fabric.width, w, h, 12, 40) : readable.box;
   }
   /** Millimetres per screen pixel in the marker drawing. */
   function markerScale(): number { return mmPerPx(currentBox(), markerBox()[0]); }
   function setBox(next: Box | null): void { mbox = next; markerSize = ''; redrawMarker(); hidePieceInfo(); }
-  /** Fit: the readable view first; on a long marker, pressing Fit again shows the whole length (and back). */
+  /** Fit: the whole marker first; on a long marker, pressing Fit shows a readable part from the start (and back). */
   function fitOrWhole(): void { if (!mbox) showWhole = !showWhole; else showWhole = false; setBox(null); }
   /** Overlay switches, each with its key swatch (stripes, match rings, previous marker). */
   function layerSwitches(): string {
@@ -909,7 +1076,12 @@ export function installStyle(host: StyleHost, content: HTMLElement): { root: HTM
       const overlay = await engine.overlay(job, result, { ...(old ? { previous: old } : {}) }).catch(error => { host.message(errorText(error), true); return undefined; });
       await attachMatches(overlay, report, job, result);
       update({ ...state, marker: { status: 'done', job, result, report, overlay, previous: old, stale: false } });
-      say(retained ? `${t('kept_title')} ${t('kept_previous', { kept: lengthText(result.length), found: lengthText(found.length) })}` : t('nest_done', { ...LL(result.length), e: percent(result.efficiency) }));
+      // fix16a (C16-18): a folded or tube marker headlines its yield, as the tiles do.
+      const y = markerYield(state.lay.layout, result, report);
+      const doneText = retained ? `${t('kept_title')} ${t('kept_previous', { kept: lengthText(result.length), found: lengthText(found.length) })}` : y.headline === 'yield' && y.usefulYield != null ? t('nest_done_yield', { ...LL(result.length), e: percent(y.usefulYield) }) : t('nest_done', { ...LL(result.length), e: percent(result.efficiency) });
+      say(doneText);
+      // fix16a (C16-02): an error message of an earlier try does not stay next to the new marker.
+      host.message(doneText);
     } catch (error) {
       update({ ...state, marker: { ...state.marker, status: state.marker.result ? 'done' : 'failed', error: errorText(error), stale: state.marker.stale } });
       host.message(errorText(error), true);
@@ -923,24 +1095,32 @@ export function installStyle(host: StyleHost, content: HTMLElement): { root: HTM
 
   // ---------- 8 Cut ----------
   function cutHtml(): string {
-    const m = state.marker, r = m.result!, l = state.lay, f = S.layFabric(r.length, l), gm = S.garmentsPerMarker(l);
+    const m = state.marker, r = m.result!, l = state.lay, f = S.layFabric(state.marker.overlay?.spread_length_mm ?? 0, l), gm = S.garmentsPerMarker(l);
     const tile = (label: string, value: string) => `<div><span>${label}</span><strong>${value}</strong></div>`;
     return `<div class="st-stats st-cut-tiles">${tile(tx('marker_length'), LLtile(r.length))}${tile(tx('spread_length'), LLtile(f.perPlyMm))}${tile(tx('plies'), String(l.plies))}${tile(`<span title="${tx('pass_tip')}">${tx('passes')}</span>`, String(f.passes))}${tile(tx('fabric_needed'), LLtile(f.totalMm, 2))}${tile(tx('garments_in_lay'), String(gm * f.passes))}</div>
       ${foldEdgeHtml(r)}
       <div class="st-grid two">
-      ${card(tx('files_pattern'), `<p class="hint">${tx('files_pattern_hint')}</p><div class="st-files"><button type="button" data-export="pattern-pdf-a4">${icon('print')}${tx('pattern_pdf_a4')}</button><button type="button" data-export="pattern-pdf-a3">${icon('print')}${tx('pattern_pdf_a3')}</button><button type="button" data-export="pattern-dxf">${icon('download')}${tx('pattern_dxf')}</button><button type="button" data-export="pattern-plt">${icon('download')}${tx('pattern_plt')}</button>${engine?.exportSpecSheet ? `<button type="button" data-spec-export="pdf">${icon('print')}${tx('spec_pdf')}</button><button type="button" data-spec-export="xlsx">${icon('download')}${tx('spec_xlsx')}</button>` : ''}<button type="button" data-st="save-file">${icon('save')}${tx('save_style')}</button></div>`)}
+      ${card(tx('files_pattern'), `<p class="hint">${tx('files_pattern_hint')}</p><label class="st-print-size">${tx('pattern_print_size')}<select id="st-print-size">${(state.doc?.sizes ?? []).map(z => `<option value="${esc(z)}"${z === state.doc?.base_size ? ' selected' : ''}>${esc(z)}${z === state.doc?.base_size ? ` (${tx('base')})` : ''}</option>`).join('')}<option value="">${tx('all_sizes', { n: state.doc?.sizes.length ?? 0 })}</option></select></label><div class="st-files"><button type="button" data-export="pattern-pdf-a4">${icon('print')}${tx('pattern_pdf_a4')}</button><button type="button" data-export="pattern-pdf-a3">${icon('print')}${tx('pattern_pdf_a3')}</button><button type="button" data-export="pattern-dxf">${icon('download')}${tx('pattern_dxf')}</button><button type="button" data-export="pattern-plt">${icon('download')}${tx('pattern_plt')}</button>${engine?.exportSpecSheet ? `<button type="button" data-spec-export="pdf">${icon('print')}${tx('spec_pdf')}</button><button type="button" data-spec-export="xlsx">${icon('download')}${tx('spec_xlsx')}</button>` : ''}<button type="button" data-st="save-file">${icon('save')}${tx('save_style')}</button></div>`)}
       ${card(tx('files_marker'), `<label class="check"><input type="checkbox" id="st-guides" ${state.repeat.kind === 'none' ? 'disabled' : ''}>${tx('stripe_guides')}</label><div class="st-files"><button type="button" data-export="marker-tiled">${icon('print')}${tx('marker_tiled')}</button>${(['plt', 'pdf', 'dxf'] as const).map(f => `<button type="button" data-export="marker-${f}">${icon(f === 'pdf' ? 'print' : 'download')}${tx(`marker_${f}`)}</button>`).join('')}</div>
         `)}
       </div>
-      ${card(tx('next_in_cutting_room'), `<div class="st-files"><button type="button" class="primary" data-st="cut-plan">${icon('plan')}${tx('make_cut_plan')}</button><button type="button" data-st="spreading">${icon('spread')}${tx('print_spreading')}</button><button type="button" data-st="open-editor">${icon('marker')}${tx('open_editor')}</button><button type="button" data-st="bundles">${icon('bundles')}${tx('make_bundles')}</button></div><p class="hint">${tx('next_in_cutting_room_hint')}</p>`)}`;
+      ${card(tx('next_in_cutting_room'), `<div class="st-files"><button type="button" class="primary" data-st="save-order">${icon('save')}${tx('save_to_order')}</button><button type="button" data-st="cut-plan">${icon('plan')}${tx('make_cut_plan')}</button><button type="button" data-st="spreading">${icon('spread')}${tx('print_spreading')}</button><button type="button" data-st="open-editor">${icon('marker')}${tx('open_editor')}</button><button type="button" data-st="bundles">${icon('bundles')}${tx('make_bundles')}</button></div><p class="hint">${tx('next_in_cutting_room_hint')}</p>`)}`;
   }
   async function exportFile(kind: string, button: HTMLButtonElement): Promise<void> {
     if (!engine || !state.doc) return;
+    if (kind.startsWith('marker-') && S.blocker(state, 'cut')) { host.message(t('why_no_marker'), true); return; }
     const old = button.innerHTML; button.disabled = true;
     const name = (state.info.number || state.info.name || 'style').replace(/[^\w.-]+/g, '-').slice(0, 60) || 'style';
     try {
       let blob: Blob, file: string;
-      if (kind.startsWith('pattern-pdf')) { blob = new Blob([new Uint8Array(await engine.exportPatternPdf(state.doc, kind.endsWith('a3') ? 'A3' : 'A4'))], { type: 'application/pdf' }); file = `${name}-pattern-1to1.pdf`; }
+      if (kind.startsWith('pattern-pdf')) {
+        // C11-23: one size per file by default (every size in one file was 145 pages for a T-shirt); the file is named
+        // after what it holds: "ST-2401-pattern-M-A4-tiles.pdf".
+        const size = (byId('st-print-size') as HTMLSelectElement | null)?.value ?? state.doc.base_size, paper = kind.endsWith('a3') ? 'A3' : 'A4';
+        const doc = size && state.doc.sizes.includes(size) ? { ...state.doc, sizes: [size] } : state.doc;
+        blob = new Blob([new Uint8Array(await engine.exportPatternPdf(doc, paper))], { type: 'application/pdf' });
+        file = `${name}-pattern-${size ? size.replace(/[^\w.-]+/g, '-') : 'all-sizes'}-${paper}-tiles.pdf`;
+      }
       else if (kind === 'pattern-dxf') { blob = new Blob([await engine.exportPatternDxf(state.doc)], { type: 'application/dxf' }); file = `${name}-pattern.dxf`; }
       else if (kind === 'pattern-plt') { blob = new Blob([await engine.exportPatternPlt(state.doc)], { type: 'application/vnd.hp-hpgl' }); file = `${name}-pattern.plt`; }
       else {
@@ -986,6 +1166,9 @@ export function installStyle(host: StyleHost, content: HTMLElement): { root: HTM
     if (!banner) { banner = document.createElement('div'); banner.id = 'st-back-banner'; banner.className = 'notice st-back-banner'; main.prepend(banner); }
     banner.innerHTML = `<span>${icon('style')}${tx('from_style', { name: state.info.name })}</span><button type="button" data-back="keep">${icon('arrow-left')}${tx('back_to_style')}</button><button type="button" class="primary" data-back="use">${icon('check')}${tx('use_edited')}</button>`;
   }
+  // C11-44: another document opened in the marker editor (a DXF, the sample) is not this style's marker any more:
+  // the banner follows the editor's document, not only the screen change.
+  window.addEventListener('beta-editor-document', () => { if (find('#app')?.dataset.activeScreen === '0') editorBanner(); else byId('st-back-banner')?.remove(); });
   document.addEventListener('click', event => {
     const b = (event.target as Element).closest<HTMLButtonElement>('#st-back-banner [data-back]'); if (!b) return;
     if (b.dataset.back === 'use') void useEdited(); else goScreen(STYLE_SCREEN);
@@ -995,7 +1178,7 @@ export function installStyle(host: StyleHost, content: HTMLElement): { root: HTM
     try {
       const report = await engine.validate(ed.job, ed.result), overlay = await engine.overlay(ed.job, ed.result, state.marker.previous ? { previous: state.marker.previous } : {});
       await attachMatches(overlay, report, ed.job, ed.result);
-      state = { ...state, marker: { ...state.marker, status: 'done', job: ed.job, result: ed.result, report, overlay, stale: false } };
+      state = { ...state, marker: { ...state.marker, status: 'done', job: ed.job, result: ed.result, report, overlay, stale: false } }; persist();
       goScreen(STYLE_SCREEN); goStep('cut'); host.message(t('edited_used'));
     } catch (error) { host.message(errorText(error), true); }
   }
@@ -1003,6 +1186,8 @@ export function installStyle(host: StyleHost, content: HTMLElement): { root: HTM
   // ---------- Events ----------
   root.addEventListener('click', event => {
     const el = (event.target as Element).closest<HTMLElement>('button, [data-grade-point], [data-match-point]'); if (!el || !root.contains(el)) return;
+    if (['save-order', 'cut-plan', 'spreading', 'open-editor', 'bundles'].includes(el.dataset.st ?? '') && S.blocker(state, 'cut')) { flashWhy(t('why_no_marker')); return; }
+    if (el.dataset.stLater) { goScreen(Number(el.dataset.stLater), el.dataset.stPage); return; }
     if (el.dataset.stStep) { goStep(el.dataset.stStep as S.Step); return; }
     if (el.dataset.block) { void startFrom(el.dataset.block); return; }
     if (el.dataset.gotoStep || el.dataset.goto) { goStep((el.dataset.goto ?? el.dataset.gotoStep) as S.Step); return; }
@@ -1030,8 +1215,10 @@ export function installStyle(host: StyleHost, content: HTMLElement): { root: HTM
       case 'how-steps': howSteps[state.step] = !(howSteps[state.step] ?? !!howToggled[state.step]); renderHow(true); root.querySelector<HTMLElement>('.st-how-more')?.focus(); break;
       case 'how-close': howToggled[state.step] = false; markHowSeen(state.step); renderChrome(); root.querySelector<HTMLElement>('.st-how-btn')?.focus(); break;
       case 'save-file': void saveFile(); break;
+      case 'mode-draw': patternMode = 'draw'; render(); break;
+      case 'mode-formulas': patternMode = 'formulas'; render(); break;
       case 'open-file': $<HTMLInputElement>('st-open-file').click(); break;
-      case 'restart': if (window.confirm(t('confirm_restart'))) { S.clearSaved(); state = S.initialSession(); history = new PatternHistory(emptyDoc()); base = null; seams = []; canvas.reset(); render(true); } break;
+      case 'restart': void ask(t('confirm_restart'), t('confirm_restart_yes')).then(ok => { if (ok) { S.clearSaved(); state = S.initialSession(); history = new PatternHistory(emptyDoc()); base = null; seams = []; canvas.reset(); render(true); } }); break;
       case 'add-size': void addSize(); break;
       case 'save-rule': void saveRule(); break;
       case 'remove-rule': void commit([{ op: 'attach_rule', piece: gradePiece, point: gradePoint, rule: null }], t('rule_removed')); break;
@@ -1043,6 +1230,9 @@ export function installStyle(host: StyleHost, content: HTMLElement): { root: HTM
       case 'stop': abort?.abort(); say(t('stopping')); break;
       case 'focus-clear': focusRule = null; render(); break;
       case 'open-editor': openEditor(); break;
+      // fix12 (last pass): save the marker to an order straight from here (the first order is made in the dialog).
+      // fix16a (C16-05): the dialog offers the orders of this style first (and a new order for it).
+      case 'save-order': { const m = state.marker; if (m.job && m.result) window.dispatchEvent(new CustomEvent('beta-save-marker', { detail: { job: { ...m.job, name: state.info.name || m.job.name }, result: m.result, checked: !!m.report?.ok, ...(state.jobStyleId ? { styleId: state.jobStyleId } : {}) } })); break; }
       case 'cut-plan': cutPlan(); break;
       case 'spreading': openEditor(); window.setTimeout(() => goScreen(8, 'spreading'), 50); break;
       case 'bundles': openEditor(); window.setTimeout(() => goScreen(7), 50); break;
@@ -1054,7 +1244,14 @@ export function installStyle(host: StyleHost, content: HTMLElement): { root: HTM
   });
   root.addEventListener('input', event => {
     const el = event.target as HTMLInputElement;
-    if (el.dataset.info) { state = S.setInfo(state, { [el.dataset.info]: el.value }); persist(); if (el.dataset.info === 'name') renderChrome(); }
+    if (el.dataset.info) { state = S.setInfo(state, { [el.dataset.info]: el.value }); persist(); if (el.dataset.info === 'name') { renderChrome(); const note = byId('st-name-limit'); if (note) note.textContent = nameLimitText(el.value.length); } }
+  });
+  // C13-18: a pasted name longer than the limit is cut by the browser; say so instead of cutting it silently.
+  root.addEventListener('paste', event => {
+    const el = event.target as HTMLInputElement;
+    if (el.dataset?.info !== 'name') return;
+    const text = event.clipboardData?.getData('text') ?? '', kept = el.value.length - (el.selectionEnd ?? 0) + (el.selectionStart ?? 0);
+    if (kept + text.length > NAME_MAX) window.setTimeout(() => { const note = byId('st-name-limit'); if (note) note.textContent = t('name_cut', { n: NAME_MAX }); }, 0);
   });
   root.addEventListener('change', event => {
     const el = event.target as HTMLInputElement & HTMLSelectElement;
@@ -1077,6 +1274,14 @@ export function installStyle(host: StyleHost, content: HTMLElement): { root: HTM
         update(S.setLay(state, { plies: v })); return;
       }
       case 'st-end': case 'st-end2': { const v = mm(); if (need(v)) update(S.setLay(state, { endAllowanceMm: v })); return; }
+      // fix15a (C14-08): the tested shrinkage of the fabric, as the roll test gives it.
+      case 'st-shrink-length': case 'st-shrink-width': {
+        const v = Number(el.value.replace(',', '.').trim());
+        if (!Number.isFinite(v) || v < -5 || v > 15) { el.setAttribute('aria-invalid', 'true'); say(t('shrinkage_range')); return; }
+        el.removeAttribute('aria-invalid');
+        const now = state.lay.shrinkage ?? { lengthPct: 0, widthPct: 0 };
+        update(S.setLay(state, { shrinkage: el.id === 'st-shrink-length' ? { ...now, lengthPct: v } : { ...now, widthPct: v } })); return;
+      }
       case 'st-piece-gap': { const v = mm(); if (need(v)) update(S.setGaps(state, { pieceGap: v })); return; }
       case 'st-edge-gap': { const v = mm(); if (need(v)) update(S.setGaps(state, { edgeGap: v })); return; }
       case 'st-period-x': { const v = mm(); if (need(v)) update(S.setRepeat(state, { periodX: v })); return; }
@@ -1114,7 +1319,7 @@ export function installStyle(host: StyleHost, content: HTMLElement): { root: HTM
   async function applyPreset(preset: 'indian_adult' | 'iso_example'): Promise<void> {
     if (!engine) return;
     const c = await engine.sizeChart(preset);
-    if (!window.confirm(t('confirm_preset', { sizes: c.sizes.join(' · ') }))) { render(); return; }
+    if (!(await ask(t('confirm_preset', { sizes: c.sizes.join(' · ') }), t('confirm_preset_yes')))) { render(); return; }
     await commit([{ op: 'set_chart', chart: c }], t('chart_updated'));
   }
   async function addSize(): Promise<void> {
@@ -1128,7 +1333,7 @@ export function installStyle(host: StyleHost, content: HTMLElement): { root: HTM
   }
   async function removeSize(size: string): Promise<void> {
     const d = state.doc!; if (d.sizes.length < 2) return;
-    if (!window.confirm(t('confirm_remove_size', { size }))) return;
+    if (!(await ask(t('confirm_remove_size', { size }), t('confirm_remove_size_yes', { size })))) return;
     const sizes = d.sizes.filter(s => s !== size), m = structuredClone(d.measurements); delete m[size];
     await setChart({ sizes, base_size: sizes.includes(d.base_size) ? d.base_size : sizes[0]!, measurements: m });
   }
@@ -1188,14 +1393,12 @@ export function installStyle(host: StyleHost, content: HTMLElement): { root: HTM
     state = { ...state, unit: next, lay: { ...state.lay, widthUnit: next } }; persist();
     if (!root.hidden) { render(); canvas.refresh(); }
   });
-  // Language changes re-render the flow (html[data-language] is set by the app switch).
-  let language = currentLanguage();
+  // The sidebar shows this screen's own name.
   const navLabel = () => {
-    const b = find<HTMLElement>(`[data-screen="${STYLE_SCREEN}"] .nav-label`); if (b) { b.textContent = t('nav'); b.lang = currentLanguage(); }
+    const b = find<HTMLElement>(`[data-screen="${STYLE_SCREEN}"] .nav-label`); if (b) b.textContent = t('nav');
     // The top bar title was set before this label changed.
     if (!root.hidden) refreshTitle();
   };
-  new MutationObserver(() => { if (currentLanguage() !== language) { language = currentLanguage(); navLabel(); if (!root.hidden) render(); } }).observe(document.documentElement, { attributes: true, attributeFilter: ['data-language'] });
   window.setTimeout(navLabel, 0);
   render();
   void fromMm;
@@ -1216,6 +1419,7 @@ export function installStyle(host: StyleHost, content: HTMLElement): { root: HTM
       else { S.clearSaved(); state = S.initialSession(); }
       history = new PatternHistory(state.doc ?? emptyDoc()); gradePiece = ''; gradePoint = ''; extraChecks = []; kept = null;
       await refreshDoc(); canvas.reset(); render();
+      storedMarker = null; await restoreMarker();
     },
     async sample({ block, name, sizes, lay }) {
       if (!engine) { await ensureEngine(); }
@@ -1240,16 +1444,16 @@ export function installStyle(host: StyleHost, content: HTMLElement): { root: HTM
       return state.marker.status === 'done' && !!state.marker.result;
     },
     stop() { abort?.abort(); },
-    touring(on) { touring = on; root.classList.toggle('st-touring', on); renderChrome(); },
+    touring(on) { touring = on; root.classList.toggle('st-touring', on); renderChrome(); markerSize = ''; if (state.step === 'marker') window.requestAnimationFrame(redrawMarker); },
     progress: () => ({ running: state.marker.status === 'running', elapsedS: progress.elapsed, budgetS: budget, bestLengthMm: progress.best?.length ?? state.marker.result?.length ?? null, efficiency: progress.best?.efficiency ?? state.marker.result?.efficiency ?? null }),
     facts() {
       const d = state.doc; if (!d) return null;
-      const r = state.marker.result, l = state.lay, f = r ? S.layFabric(r.length, l) : null, gm = S.garmentsPerMarker(l);
+      const r = state.marker.result, l = state.lay, f = r ? S.layFabric(state.marker.overlay?.spread_length_mm ?? 0, l) : null, gm = S.garmentsPerMarker(l);
       const all = [...seams, ...extraReports];
       return { name: state.info.name, pieces: d.pieces.length, pieceNames: d.pieces.map(p => p.name), sizes: [...d.sizes], baseSize: d.base_size,
         seamChecks: all.length, seamChecksOk: all.filter(x => seamOk(x)).length,
         widthMm: l.widthMm, layout: l.layout, plies: l.plies, passes: S.layFabric(0, l).passes, garmentsPerMarker: gm,
-        lengthMm: r?.length ?? null, efficiency: r ? headlineFigure(markerYield(l.layout, r, state.marker.report)) : null, checksOk: state.marker.report ? state.marker.report.ok : null,
+        lengthMm: r?.length ?? null, efficiency: r ? headlineFigure(markerYield(l.layout, r, state.marker.report)) : null, checksOk: state.marker.stale ? false : state.marker.report ? state.marker.report.ok : null,
         fabricMm: f ? f.totalMm : null, garmentsInLay: f ? gm * f.passes : null };
     },
   };

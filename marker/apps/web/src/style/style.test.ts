@@ -7,8 +7,6 @@ import * as S from './state';
 import { joinCores, loadStyleEngine, matchStatus, practiceRequested } from './adapter';
 import { clipLine } from './mock';
 import en from './locales/en.json';
-import hi from './locales/hi.json';
-import ta from './locales/ta.json';
 import { t } from './i18n';
 import { planPayload } from '../workflows';
 import { demoJob } from '../demo';
@@ -157,7 +155,7 @@ describe('style flow state', () => {
   });
   it('keeps the marker but marks it out of date when settings change', () => {
     let s = S.setDoc(S.setInfo(S.initialSession(), { name: 'Tee' }), doc(1));
-    s = { ...s, marker: { status: 'done', stale: false, result: {} as never } };
+    s = { ...s, marker: { status: 'done', stale: false, job: {} as never, result: {} as never, report: { ok: true } as never } };
     expect(S.blocker(s, 'cut')).toBeNull();
     expect(S.setGaps(s, { pieceGap: 2 }).marker.stale).toBe(true);
     expect(S.blocker({ ...s, marker: { ...s.marker, status: 'running' } }, 'lay')).toBe('busy');
@@ -174,30 +172,33 @@ describe('style flow state', () => {
     expect(j.material).toBe('shell');
     expect(S.materials(s.doc)).toEqual(['shell', 'lining']);
     expect(S.jobSettings(S.setRepeat(s, { kind: 'none' })).fabric.repeat).toBeNull();
+    // fix15a (C14-08): Make a style's fabric shrinkage goes to the engine (0 % when an older session has none).
+    expect(j.fabric.shrinkage).toEqual({ length_pct: 0, width_pct: 0 });
+    expect(S.jobSettings(S.setLay(s, { shrinkage: { lengthPct: 1.5, widthPct: 0.5 } })).fabric.shrinkage).toEqual({ length_pct: 1.5, width_pct: 0.5 });
   });
   it('works out spread length and fabric for open and folded lays', () => {
-    expect(S.layFabric(5000, { endAllowanceMm: 20, plies: 40, layout: 'open' })).toEqual({ perPlyMm: 5040, totalMm: 201600, passes: 40 });
-    expect(S.layFabric(5000, { endAllowanceMm: 20, plies: 40, layout: 'folded' })).toEqual({ perPlyMm: 5040, totalMm: 100800, passes: 20 });
-    expect(S.layFabric(5000, { endAllowanceMm: 20, plies: 40, layout: 'tubular' }).passes).toBe(20);
+    expect(S.layFabric(5040, { endAllowanceMm: 20, plies: 40, layout: 'open' })).toEqual({ perPlyMm: 5040, totalMm: 201600, passes: 40 });
+    expect(S.layFabric(5040, { endAllowanceMm: 20, plies: 40, layout: 'folded' })).toEqual({ perPlyMm: 5040, totalMm: 100800, passes: 20 });
+    expect(S.layFabric(5040, { endAllowanceMm: 20, plies: 40, layout: 'tubular' }).passes).toBe(20);
   });
   it('hands the cut planner plies (layers), never passes: cut order v2 halves folded plies itself', () => {
     // marker/docs/PLIES.md: 40 plies of folded fabric = 20 passes. Handing over 20 would halve twice (10 passes).
     const lay = { ...S.initialSession().lay, layout: 'folded' as const, plies: 40, endAllowanceMm: 15, order: { M: 120, L: 40 } };
-    expect(S.layFabric(5000, lay).passes).toBe(20);
+    expect(S.layFabric(5030, lay).passes).toBe(20);
     const form = S.cutPlanHandoff(lay, ['S', 'M', 'L']);
     expect(form).toEqual({ quantities: [0, 120, 40], maxPlies: 40, endAllowanceMm: 15 });
     const payload = planPayload(demoJob, { quantities: { M: 120, L: 40 }, maxPlies: form.maxPlies, maxGarments: 4, overcut: 0, time: 1, endAllowance: form.endAllowanceMm, layCost: 0 });
     expect(payload.order.format).toBe('beta-marker.cutorder/v2');
     expect(payload.order.max_plies).toBe(40);
     const open = { ...lay, layout: 'open' as const };
-    expect(S.layFabric(5000, open).passes).toBe(40);
+    expect(S.layFabric(5030, open).passes).toBe(40);
     expect(S.cutPlanHandoff(open, ['M']).maxPlies).toBe(40);
   });
   it('saves and restores the session, never the marker', () => {
     const store = new Map<string, string>();
     const storage = { getItem: (k: string) => store.get(k) ?? null, setItem: (k: string, v: string) => void store.set(k, v), removeItem: (k: string) => void store.delete(k) };
     let s = S.setDoc(S.setInfo(S.initialSession(), { name: 'Tee' }), doc(1));
-    s = { ...S.go(s, 'grade'), marker: { status: 'done', stale: false, result: {} as never } };
+    s = { ...S.go(s, 'grade'), marker: { status: 'done', stale: false, job: {} as never, result: {} as never, report: { ok: true } as never } };
     expect(S.save(s, storage)).toBe(true);
     const back = S.restore(storage)!;
     expect(back.step).toBe('grade'); expect(back.info.name).toBe('Tee'); expect(back.marker.status).toBe('idle');
@@ -266,20 +267,12 @@ describe('engine adapter', () => {
 });
 
 describe('style strings', () => {
-  it('has a draft for every language, marked for review, with the same placeholders', () => {
-    for (const [name, lang] of Object.entries({ hi, ta }) as Array<[string, Record<string, string>]>) {
-      expect(lang._status, name).toMatch(/review/i);
-      for (const [key, text] of Object.entries(lang)) {
-        if (key === '_status') continue;
-        expect(key in en, `${name}.${key}`).toBe(true);
-        const holes = (s: string) => (s.match(/\{\w+\}/g) ?? []).sort().join();
-        expect(holes(text), `${name}.${key}`).toBe(holes((en as Record<string, string>)[key]!));
-      }
-    }
+  it('has no empty string', () => {
+    for (const [key, text] of Object.entries(en)) expect(text.trim(), key).not.toBe('');
   });
-  it('fills placeholders and falls back to English', () => {
-    expect(t('n_pieces', { n: 3 }, 'en')).toBe('3 pieces');
-    expect(t('step_of', { n: 2, total: 8 }, 'ta')).toMatch(/2/);
+  it('fills placeholders', () => {
+    expect(t('n_pieces', { n: 3 })).toBe('3 pieces');
+    expect(t('step_of', { n: 2, total: 8 })).toMatch(/2/);
   });
 });
 
@@ -295,4 +288,12 @@ describe('plies', () => {
     expect(S.pliesProblem(41, folded)).toBe('plies_even_error');
     expect(S.pliesProblem(41, open)).toBeNull();
   });
+});
+
+it('never releases an earlier marker for changed settings or unchecked work',()=>{
+ let s=S.setDoc({...S.initialSession(),info:{...S.initialSession().info,name:'Panel'}},doc());
+ s={...s,marker:{status:'done',stale:false,job:{} as never,result:{} as never,report:{ok:true} as never}};
+ expect(S.blocker(s,'cut')).toBeNull();
+ expect(S.blocker(S.setLay(s,{material:'rib'}),'cut')).toBe('no_marker');
+ expect(S.blocker({...s,marker:{...s.marker,report:undefined}},'cut')).toBe('no_marker');
 });

@@ -37,6 +37,7 @@ fn fixture() -> (Job, MarkerResult) {
         meta: BTreeMap::new(),
     };
     let r = MarkerResult {
+        search: None,
         format: RESULT_FORMAT.into(),
         job_name: j.name.clone(),
         width: 100.,
@@ -80,21 +81,35 @@ fn explicit_layers_serve_two_garments_with_exact_handed_counts() {
     j.pieces[0].outline = vec![[0., 0.], [10., 0.], [10., 10.], [3., 10.]];
     j.pieces[0].quantity = 1;
     j.pieces[0].mirror_quantity = 1;
-    j.order = Some(Order { sizes: BTreeMap::from([("M".into(), 2)]) });
+    j.order = Some(Order {
+        sizes: BTreeMap::from([("M".into(), 2)]),
+    });
     for (i, p) in r.placements.iter_mut().enumerate() {
         p.bundle = Some(i as u32);
         p.layer_allocations = vec![
-            Some(LayerAllocation { bundle: i as u32, mirrored: false }),
-            Some(LayerAllocation { bundle: 1 - i as u32, mirrored: true }),
+            Some(LayerAllocation {
+                bundle: i as u32,
+                mirrored: false,
+            }),
+            Some(LayerAllocation {
+                bundle: 1 - i as u32,
+                mirrored: true,
+            }),
         ];
     }
     assert!(validate(&j, &r).ok, "{:?}", validate(&j, &r).errors);
     r.placements[1].layer_allocations[1] = None;
     assert!(has(&j, &r, "missing_piece"));
     assert!(has(&j, &r, "bundle"));
-    r.placements[1].layer_allocations[1] = Some(LayerAllocation { bundle: 1, mirrored: true });
+    r.placements[1].layer_allocations[1] = Some(LayerAllocation {
+        bundle: 1,
+        mirrored: true,
+    });
     assert!(has(&j, &r, "bundle")); // Global count alone cannot catch this.
-    r.placements[1].layer_allocations[1] = Some(LayerAllocation { bundle: 0, mirrored: false });
+    r.placements[1].layer_allocations[1] = Some(LayerAllocation {
+        bundle: 0,
+        mirrored: false,
+    });
     assert!(has(&j, &r, "layer_allocation"));
     assert!(has(&j, &r, "extra_piece"));
 }
@@ -105,15 +120,26 @@ fn shared_layers_participate_in_both_garments_shade_nap_and_match_checks() {
     j.fabric.layout = Layout::Folded;
     j.pieces[0].quantity = 1;
     j.pieces[0].mirror_quantity = 1;
-    j.order = Some(Order { sizes: BTreeMap::from([("M".into(), 2)]) });
+    j.order = Some(Order {
+        sizes: BTreeMap::from([("M".into(), 2)]),
+    });
     for (i, p) in r.placements.iter_mut().enumerate() {
         p.bundle = Some(i as u32);
         p.layer_allocations = vec![
-            Some(LayerAllocation { bundle: i as u32, mirrored: false }),
-            Some(LayerAllocation { bundle: 1 - i as u32, mirrored: true }),
+            Some(LayerAllocation {
+                bundle: i as u32,
+                mirrored: false,
+            }),
+            Some(LayerAllocation {
+                bundle: 1 - i as u32,
+                mirrored: true,
+            }),
         ];
     }
-    j.fabric.shade = Some(ShadeRule { axis: ShadeAxis::Length, band_mm: 15. });
+    j.fabric.shade = Some(ShadeRule {
+        axis: ShadeAxis::Length,
+        band_mm: 15.,
+    });
     assert!(has(&j, &r, "shade"));
     j.fabric.shade = None;
     j.fabric.nap = Nap::OneWayPerBundle;
@@ -123,18 +149,32 @@ fn shared_layers_participate_in_both_garments_shade_nap_and_match_checks() {
     j.fabric.nap = Nap::None;
     r.placements[1].rotation_deg = 0.;
     r.placements[1].translate = [25., 0.];
-    j.fabric.repeat = Some(Repeat { period_x: Some(20.), ..Default::default() });
-    j.pieces[0].match_points = vec![MatchPoint { id: "stripe".into(), point: [0., 0.] }];
+    j.fabric.repeat = Some(Repeat {
+        period_x: Some(20.),
+        ..Default::default()
+    });
+    j.pieces[0].match_points = vec![MatchPoint {
+        id: "stripe".into(),
+        point: [0., 0.],
+    }];
     j.match_rules = vec![MatchRule {
-        a: PointRef { piece_id: "square".into(), point_id: "stripe".into() },
-        b: None, axes: MatchAxes::X, offset: [0., 0.],
+        a: PointRef {
+            piece_id: "square".into(),
+            point_id: "stripe".into(),
+        },
+        b: None,
+        axes: MatchAxes::X,
+        offset: [0., 0.],
     }];
     assert!(has(&j, &r, "match"));
     let rows = validate(&j, &r).matches;
     assert_eq!(rows.len(), 4);
     for garment in 0..2 {
         assert_eq!(rows.iter().filter(|m| m.garment == garment).count(), 2);
-        assert!(rows.iter().any(|m| m.garment == garment && m.status == MatchStatus::Off));
+        assert!(
+            rows.iter()
+                .any(|m| m.garment == garment && m.status == MatchStatus::Off)
+        );
     }
 }
 
@@ -145,7 +185,13 @@ fn explicit_surplus_is_not_useful_and_cannot_cross_sizes_or_open_fabric() {
     j.pieces[0].quantity = 1;
     r.placements.truncate(1);
     r.placements[0].bundle = Some(0);
-    r.placements[0].layer_allocations = vec![Some(LayerAllocation { bundle: 0, mirrored: false }), None];
+    r.placements[0].layer_allocations = vec![
+        Some(LayerAllocation {
+            bundle: 0,
+            mirrored: false,
+        }),
+        None,
+    ];
     let report = validate(&j, &r);
     assert!(report.ok, "{:?}", report.errors);
     assert!(report.warnings.iter().any(|w| w.code == "surplus_copy"));
@@ -160,8 +206,13 @@ fn explicit_surplus_is_not_useful_and_cannot_cross_sizes_or_open_fabric() {
     assert_eq!(old.useful_yield, report.useful_yield);
     assert_eq!(old.surplus_copies, 1);
     assert_eq!(layer_copies(j.fabric.layout, &r.placements[0]), (1, 0));
-    j.order = Some(Order { sizes: BTreeMap::from([("M".into(), 1), ("L".into(), 1)]) });
-    r.placements[0].layer_allocations[0].as_mut().unwrap().bundle = 1;
+    j.order = Some(Order {
+        sizes: BTreeMap::from([("M".into(), 1), ("L".into(), 1)]),
+    });
+    r.placements[0].layer_allocations[0]
+        .as_mut()
+        .unwrap()
+        .bundle = 1;
     assert!(has(&j, &r, "layer_allocation"));
     j.fabric.layout = Layout::Open;
     assert!(has(&j, &r, "layer_allocation"));
@@ -173,12 +224,20 @@ fn declared_symmetric_full_layers_can_fill_two_normal_demands() {
     j.fabric.layout = Layout::Folded;
     j.pieces[0].quantity = 1;
     j.pieces[0].fold_line = Some([[0., 5.], [10., 5.]]);
-    j.order = Some(Order { sizes: BTreeMap::from([("M".into(), 2)]) });
+    j.order = Some(Order {
+        sizes: BTreeMap::from([("M".into(), 2)]),
+    });
     r.placements.truncate(1);
     r.placements[0].bundle = Some(0);
     r.placements[0].layer_allocations = vec![
-        Some(LayerAllocation { bundle: 0, mirrored: false }),
-        Some(LayerAllocation { bundle: 1, mirrored: false }),
+        Some(LayerAllocation {
+            bundle: 0,
+            mirrored: false,
+        }),
+        Some(LayerAllocation {
+            bundle: 1,
+            mirrored: false,
+        }),
     ];
     assert!(validate(&j, &r).ok, "{:?}", validate(&j, &r).errors);
     let report = validate(&j, &r);
@@ -216,12 +275,17 @@ fn symmetric_on_fold_mirror_is_half_choice_not_full_flip_permission() {
 fn layer_wire_fixture_round_trips_and_old_json_defaults() {
     let fixture: serde_json::Value = serde_json::from_str(include_str!(
         "../../../../packages/marker-wasm/test/fixtures/contract.json"
-    )).unwrap();
+    ))
+    .unwrap();
     for raw in fixture["layer_allocation_examples"].as_array().unwrap() {
         let p: Placement = serde_json::from_value(raw.clone()).unwrap();
-        assert_eq!(serde_json::to_value(&p).unwrap()["layer_allocations"], raw["layer_allocations"]);
+        assert_eq!(
+            serde_json::to_value(&p).unwrap()["layer_allocations"],
+            raw["layer_allocations"]
+        );
     }
-    let old: Placement = serde_json::from_value(fixture["result"]["placements"][0].clone()).unwrap();
+    let old: Placement =
+        serde_json::from_value(fixture["result"]["placements"][0].clone()).unwrap();
     assert!(old.layer_allocations.is_empty());
 }
 

@@ -1,0 +1,414 @@
+{
+  "cases": [
+    {
+      "group": "lectra:1-25",
+      "id": "lectra-74611",
+      "path": "inputs/lectra-74611.json",
+      "pieces": 18,
+      "reference": 77.0202987363525,
+      "set": "eval",
+      "sha256": "118c873bac3eb7440d9fd19bece2c00126a5fc1a23072b41fb0463d5ac56e4cf",
+      "suite": "lectra"
+    },
+    {
+      "group": "lectra:1-25",
+      "id": "lectra-72895",
+      "path": "inputs/lectra-72895.json",
+      "pieces": 18,
+      "reference": 78.9584580539473,
+      "set": "eval",
+      "sha256": "c9d593ba5798a8b004f02e9d380d1257cb2af1804d69ef46eb94b19367637ffd",
+      "suite": "lectra"
+    },
+    {
+      "group": "lectra:26-75",
+      "id": "lectra-37664",
+      "path": "inputs/lectra-37664.json",
+      "pieces": 43,
+      "reference": 67.4098107112185,
+      "set": "eval",
+      "sha256": "249ed72ac8d9304b0433d3f1fb70344a758b59b3addb1d17bcf50b4e921f46e1",
+      "suite": "lectra"
+    },
+    {
+      "group": "lectra:26-75",
+      "id": "lectra-34356",
+      "path": "inputs/lectra-34356.json",
+      "pieces": 34,
+      "reference": 85.5289525304975,
+      "set": "eval",
+      "sha256": "4853daec6f52d43c0d033a5d7c0b73f8820a91c46c485b611647d15994f2ed32",
+      "suite": "lectra"
+    },
+    {
+      "group": "lectra:26-75",
+      "id": "lectra-25299",
+      "path": "inputs/lectra-25299.json",
+      "pieces": 60,
+      "reference": 72.6033562795441,
+      "set": "eval",
+      "sha256": "366b3cf7bdbe519d2ca006ba0515f7bddcfea0d91ec581eb666465b0f11e169f",
+      "suite": "lectra"
+    },
+    {
+      "group": "lectra:76-150",
+      "id": "lectra-80135",
+      "path": "inputs/lectra-80135.json",
+      "pieces": 145,
+      "reference": 61.76203579471736,
+      "set": "eval",
+      "sha256": "5305c6eecea343018e6ec4ebb62fef7903f8581196b76ff489edc5f4ab24c4dc",
+      "suite": "lectra"
+    },
+    {
+      "group": "lectra:76-150",
+      "id": "lectra-53410",
+      "path": "inputs/lectra-53410.json",
+      "pieces": 136,
+      "reference": 88.10479678069612,
+      "set": "eval",
+      "sha256": "36d21506dbc23ec8ecfee97ab7f7ad8a2288aaacf6a44c26544f8148b42eec33",
+      "suite": "lectra"
+    },
+    {
+      "group": "lectra:76-150",
+      "id": "lectra-57991",
+      "path": "inputs/lectra-57991.json",
+      "pieces": 125,
+      "reference": 71.86226204000029,
+      "set": "eval",
+      "sha256": "4fe55197a86abf69df02eb3a38f8f47ef05212647ba1db366f588c72ef79423a",
+      "suite": "lectra"
+    },
+    {
+      "group": "lectra:76-150",
+      "id": "lectra-4232",
+      "path": "inputs/lectra-4232.json",
+      "pieces": 84,
+      "reference": 67.745860351582,
+      "set": "eval",
+      "sha256": "e91cdee5320c5f2a335699bd3fc36ba390ff83aaf705d55400aa561aee6af33f",
+      "suite": "lectra"
+    },
+    {
+      "group": "lectra:76-150",
+      "id": "lectra-51003",
+      "path": "inputs/lectra-51003.json",
+      "pieces": 92,
+      "reference": 77.6635005263498,
+      "set": "eval",
+      "sha256": "197425bdbeff64f55115f02e6490ec2426cd0afff0ac6d73fd3f3ea7007377db",
+      "suite": "lectra"
+    },
+    {
+      "group": "lectra:76-150",
+      "id": "lectra-54188",
+      "path": "inputs/lectra-54188.json",
+      "pieces": 84,
+      "reference": 69.2080250526237,
+      "set": "eval",
+      "sha256": "7e81e2700b185a2d6077e2102d7e23c12fe9940876cf49a388c5cd0a62e79293",
+      "suite": "lectra"
+    },
+    {
+      "group": "lectra:76-150",
+      "id": "lectra-25999",
+      "path": "inputs/lectra-25999.json",
+      "pieces": 116,
+      "reference": 91.8507519180278,
+      "set": "dev",
+      "sha256": "9d03e241a853376b96e8e921b986eee0e984f0c624395804e98e1734393a57a0",
+      "suite": "lectra"
+    },
+    {
+      "group": "lectra:76-150",
+      "id": "lectra-47077",
+      "path": "inputs/lectra-47077.json",
+      "pieces": 94,
+      "reference": 96.5084011199095,
+      "set": "dev",
+      "sha256": "bb942907f0a4876f6ce05a427d36d36ebfab5fb8ffa10b73e027d72e21b26fcb",
+      "suite": "lectra"
+    },
+    {
+      "group": "lectra:76-150",
+      "id": "lectra-7829",
+      "path": "inputs/lectra-7829.json",
+      "pieces": 140,
+      "reference": 82.450753781461,
+      "set": "dev",
+      "sha256": "84fabf76be2242fd61bc7ffee9448b7861a2a552dbb8488bfe2a95b3b1088734",
+      "suite": "lectra"
+    },
+    {
+      "group": "lectra:76-150",
+      "id": "lectra-27040",
+      "path": "inputs/lectra-27040.json",
+      "pieces": 143,
+      "reference": 87.16327016353779,
+      "set": "dev",
+      "sha256": "d3e0cb821035df0bd0bc1be3eed0dd572d4060c19577cb0553ff7e9f7ec686a0",
+      "suite": "lectra"
+    },
+    {
+      "group": "lectra:151+",
+      "id": "lectra-85363",
+      "path": "inputs/lectra-85363.json",
+      "pieces": 668,
+      "reference": 66.72604291912683,
+      "set": "eval",
+      "sha256": "5400c73bddc8f411d222d3aa07e8934e7a841862fea6d9a832c740d988973d3c",
+      "suite": "lectra"
+    },
+    {
+      "group": "lectra:151+",
+      "id": "lectra-53658",
+      "path": "inputs/lectra-53658.json",
+      "pieces": 200,
+      "reference": 87.5022994741522,
+      "set": "eval",
+      "sha256": "e16b78677f43d52825e6966426944fe2b88d6c6cc4a88bf9c38db5414b76f368",
+      "suite": "lectra"
+    },
+    {
+      "group": "lectra:151+",
+      "id": "lectra-33718",
+      "path": "inputs/lectra-33718.json",
+      "pieces": 508,
+      "reference": 84.59275257254045,
+      "set": "eval",
+      "sha256": "2f7d2e808fbdab8da26fd9300ff617fd4ca3a9f5b467f65c2989d8c7486952c3",
+      "suite": "lectra"
+    },
+    {
+      "group": "lectra:151+",
+      "id": "lectra-10582",
+      "path": "inputs/lectra-10582.json",
+      "pieces": 260,
+      "reference": 85.75833383579679,
+      "set": "eval",
+      "sha256": "7d474f141c22cc384170183e9a4abfe689c766fd58991ee0e9c0f45c961cbf8b",
+      "suite": "lectra"
+    },
+    {
+      "group": "lectra:151+",
+      "id": "lectra-77595",
+      "path": "inputs/lectra-77595.json",
+      "pieces": 320,
+      "reference": 91.55671926398821,
+      "set": "eval",
+      "sha256": "bdd925a59b4cf85c8110c198f0fea1f3f9f8804df7353546596af89792105ed4",
+      "suite": "lectra"
+    },
+    {
+      "group": "lectra:151+",
+      "id": "lectra-1816",
+      "path": "inputs/lectra-1816.json",
+      "pieces": 162,
+      "reference": 74.68138349290791,
+      "set": "eval",
+      "sha256": "200dc0d2f65f0dfa49a1bc2dc994ab30c2a021b4a81f575ad7f0710b28e79587",
+      "suite": "lectra"
+    },
+    {
+      "group": "lectra:151+",
+      "id": "lectra-41006",
+      "path": "inputs/lectra-41006.json",
+      "pieces": 170,
+      "reference": 65.7302688982573,
+      "set": "eval",
+      "sha256": "ddf6cf14b6697beea010b98be9cd1adcaa8b0d57ec2b0623a6f8c50e41ac4df2",
+      "suite": "lectra"
+    },
+    {
+      "group": "lectra:151+",
+      "id": "lectra-22684",
+      "path": "inputs/lectra-22684.json",
+      "pieces": 242,
+      "reference": 83.9075102662947,
+      "set": "eval",
+      "sha256": "d703abd3ed41cafc104c3dd0d43a019ddfb625b9b1c6ef782f68760e2fb5898f",
+      "suite": "lectra"
+    },
+    {
+      "group": "lectra:151+",
+      "id": "lectra-33224",
+      "path": "inputs/lectra-33224.json",
+      "pieces": 192,
+      "reference": 62.52033805909329,
+      "set": "dev",
+      "sha256": "89be19287ca9e5834d4cd903b478f4cab200e5c604b68267770fe4ca8910c810",
+      "suite": "lectra"
+    },
+    {
+      "group": "lectra:151+",
+      "id": "lectra-33075",
+      "path": "inputs/lectra-33075.json",
+      "pieces": 616,
+      "reference": 65.71709871377361,
+      "set": "dev",
+      "sha256": "98858f76c9bfdc2f615ec492d8af215c3bc1bf0e0cc6a90ee484deaaca599ca4",
+      "suite": "lectra"
+    },
+    {
+      "group": "lectra:151+",
+      "id": "lectra-96058",
+      "path": "inputs/lectra-96058.json",
+      "pieces": 154,
+      "reference": 87.42400921291349,
+      "set": "dev",
+      "sha256": "114d6f5edeaeaeb6f69afa9bb27953e807f0333da684b04c629185f4054861e2",
+      "suite": "lectra"
+    },
+    {
+      "group": "lectra:151+",
+      "id": "lectra-36408",
+      "path": "inputs/lectra-36408.json",
+      "pieces": 270,
+      "reference": 78.9927344628916,
+      "set": "dev",
+      "sha256": "3177693388d6496c713e3a9368ee1b0ae78bde4931b66e33192630568bc688bd",
+      "suite": "lectra"
+    },
+    {
+      "group": "garment:dense",
+      "id": "dense-shirt-open-clean",
+      "path": "inputs/dense-shirt-open-clean.json",
+      "pieces": 150,
+      "reference": null,
+      "set": "eval",
+      "sha256": "8145e186c49631e39ad9ffd2cfc70ed3ef0796104ee438ef4417f3be126d6778",
+      "suite": "garment"
+    },
+    {
+      "group": "garment:folded",
+      "id": "dense-shirt-folded-clean",
+      "path": "inputs/dense-shirt-folded-clean.json",
+      "pieces": 150,
+      "reference": null,
+      "set": "eval",
+      "sha256": "8383cffbae6f78318312a1287834101595ea9c6c80c685829e422201b6aaf399",
+      "suite": "garment"
+    },
+    {
+      "group": "garment:defect",
+      "id": "dense-kurta-open-defect",
+      "path": "inputs/dense-kurta-open-defect.json",
+      "pieces": 70,
+      "reference": null,
+      "set": "eval",
+      "sha256": "bbf7eddea19fd82c662a15643d5f508c1db049199523c72e7b478ed78e4b65e6",
+      "suite": "garment"
+    },
+    {
+      "group": "garment:folded+defect",
+      "id": "dense-tshirt-folded-defect",
+      "path": "inputs/dense-tshirt-folded-defect.json",
+      "pieces": 70,
+      "reference": null,
+      "set": "eval",
+      "sha256": "2bad70bf76f368591cf1908ca11cf3dc3671dbdcb0f3edd789180ab69836b985",
+      "suite": "garment"
+    },
+    {
+      "group": "garment:open",
+      "id": "freesewing-simon-open-clean",
+      "path": "inputs/freesewing-simon-open-clean.json",
+      "pieces": 114,
+      "reference": null,
+      "set": "eval",
+      "sha256": "4ec54ea941e4487f0d920d784064bd2773dfe670d784d41e607d9e4e12ad1f0c",
+      "suite": "garment"
+    },
+    {
+      "group": "garment:folded+defect",
+      "id": "freesewing-teagan-folded-defect",
+      "path": "inputs/freesewing-teagan-folded-defect.json",
+      "pieces": 24,
+      "reference": null,
+      "set": "eval",
+      "sha256": "3f6095fa877f0ca24a0a407b8100340926ca230745964f5e7b1e5803cfe8b3e8",
+      "suite": "garment"
+    },
+    {
+      "group": "garment:folded+defect",
+      "id": "beta-polo-folded-defect",
+      "path": "inputs/beta-polo-folded-defect.json",
+      "pieces": 32,
+      "reference": null,
+      "set": "eval",
+      "sha256": "9121141cc1bc98663cf382c06f06f9013dec7782bcc1efd444a832cc0ead0aaf",
+      "suite": "garment"
+    },
+    {
+      "fixed": "inputs/freesewing-titan-open-lock.fixed.json",
+      "fixed_sha256": "2eccb9b6e76a5659ed86f1fe107c06c862a6543c7b5cd86351623f45e375c1d6",
+      "group": "garment:lock",
+      "id": "freesewing-titan-open-lock",
+      "path": "inputs/freesewing-titan-open-lock.json",
+      "pieces": 24,
+      "reference": null,
+      "set": "eval",
+      "sha256": "ec6c682ebeb8b5438baadee41e7f00d16943400d4417fba55b9f157e09b7b83d",
+      "suite": "garment"
+    },
+    {
+      "fixed": "inputs/beta-trouser-open-lock.fixed.json",
+      "fixed_sha256": "1b6412bc01c0fdbf734135575256398ccd9403499b5de22900f5a69ab41911a4",
+      "group": "garment:lock",
+      "id": "beta-trouser-open-lock",
+      "path": "inputs/beta-trouser-open-lock.json",
+      "pieces": 36,
+      "reference": null,
+      "set": "eval",
+      "sha256": "847a8fe67b13dbb4b8d32e511814f91a13baae0a130ed4bbdb8d1f99c5f8afcf",
+      "suite": "garment"
+    },
+    {
+      "group": "garment:dense",
+      "id": "dense-polo-open-clean",
+      "path": "inputs/dense-polo-open-clean.json",
+      "pieces": 80,
+      "reference": null,
+      "set": "dev",
+      "sha256": "b7a4daaf15452dfc1517444babe3ea3fd131fd074b06de267da5e025aa5a185d",
+      "suite": "garment"
+    },
+    {
+      "group": "garment:folded+defect",
+      "id": "beta-shirt-folded-defect",
+      "path": "inputs/beta-shirt-folded-defect.json",
+      "pieces": 60,
+      "reference": null,
+      "set": "dev",
+      "sha256": "edd1076f3af06dd2350ca1a17f951fa9c382cd913f52d1031ce579989a45fb9a",
+      "suite": "garment"
+    },
+    {
+      "group": "garment:defect",
+      "id": "beta-kurta-open-defect",
+      "path": "inputs/beta-kurta-open-defect.json",
+      "pieces": 28,
+      "reference": null,
+      "set": "dev",
+      "sha256": "635e5b780ee74819f8478cdf3ed4ba6d2a8aabe8b44d9e2856ba5be2add49bd0",
+      "suite": "garment"
+    },
+    {
+      "fixed": "inputs/beta-track_pant-open-lock.fixed.json",
+      "fixed_sha256": "74d4b70dddbe1afb465453a213f114ed33f86de6f5acfb520dd3d4f80a0be3db",
+      "group": "garment:lock",
+      "id": "beta-track_pant-open-lock",
+      "path": "inputs/beta-track_pant-open-lock.json",
+      "pieces": 36,
+      "reference": null,
+      "set": "dev",
+      "sha256": "56d697cd0173fae73cf8f9b99e31ca9cb0b57265364cd452418ecb28e2a67804",
+      "suite": "garment"
+    }
+  ],
+  "frozen_before_trials": true,
+  "schema": "beta-round10-cases/1",
+  "selection": "Lectra: SHA-256 of round10-nest10:<id> inside each round 0.9 piece group (eval first, then dev). Garments: fixed list; dense = S2 M3 L3 XL2 (T-shirt S3 M4 L4 XL3); locks = three largest placements of the round 0.9 four-worker layout.",
+  "source_plan_sha256": "a493c01ee0ab5b5d2c6d002a5708a34b22b9d4706c1186eca6e7db919a3254e3"
+}

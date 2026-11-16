@@ -16,7 +16,7 @@ pub struct Args {
     /// Cuttable fabric width in millimetres.
     #[arg(long)]
     width: Option<f64>,
-    // Keep optional import controls indirect so the lead-owned command enum
+    // Keep optional import controls indirect so the maintainer-owned command enum
     // does not grow with every format option.
     #[command(flatten)]
     extra: Box<ExtraArgs>,
@@ -168,6 +168,7 @@ pub fn run(args: Args) -> Result<()> {
                     units: Units::Mm,
                     warnings: imported.warnings,
                     pairs_assumed: false,
+                    unsupported: vec![],
                 },
                 Some(imported.result),
             )

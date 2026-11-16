@@ -7,6 +7,9 @@
 
 mod adaptive;
 pub mod browser;
+mod control;
+#[cfg(not(target_arch = "wasm32"))]
+pub mod production;
 mod profile;
 mod safety;
 mod tuning;
@@ -15,6 +18,7 @@ pub use tuning::{ConstructionOrder, PortfolioStrategy, SearchTuning, nest_with_t
 mod tests;
 mod v02;
 
+use crate::control::SearchTerminator;
 use anyhow::{Context, Result, ensure};
 use beta_marker_core::geometry::{grain_alignment_deg, norm_deg, transform_points};
 use beta_marker_core::{Demand, Job, MarkerResult, Placement, RESULT_FORMAT};
@@ -28,7 +32,6 @@ use serde::{Deserialize, Serialize};
 use sparrow::config::{DEFAULT_SPARROW_CONFIG, ShrinkDecayStrategy};
 use sparrow::consts::{DEFAULT_FAIL_DECAY_RATIO_CMPR, DEFAULT_MAX_CONSEQ_FAILS_EXPL};
 use sparrow::util::listener::{ReportType, SolutionListener};
-use sparrow::util::terminator::BasicTerminator;
 use std::collections::BTreeMap;
 use std::time::Duration;
 
@@ -218,21 +221,35 @@ fn nest_single(
         best: f64::INFINITY,
         candidate: None,
         callback,
+        checked_s: 0.0,
+        pending: None,
     };
-    let solution = sparrow::optimizer::optimize(
-        instance,
-        Xoshiro256PlusPlus::seed_from_u64(seed),
-        &mut listener,
-        &mut BasicTerminator::new(),
-        &config.expl_cfg,
-        &config.cmpr_cfg,
-        initial.as_ref(),
-    )
-    .context("sparrow could not construct or optimise a marker")?;
+    let solution = match guarded_optimizer(&mut listener, |listener| {
+        sparrow::optimizer::optimize(
+            instance,
+            Xoshiro256PlusPlus::seed_from_u64(seed),
+            listener,
+            &mut SearchTerminator::new(),
+            &config.expl_cfg,
+            &config.cmpr_cfg,
+            initial.as_ref(),
+        )
+        .map(Box::new)
+        .context("sparrow could not construct or optimise a marker")
+    })? {
+        OptimizerOutcome::Solution(solution) => *solution,
+        #[cfg(not(target_arch = "wasm32"))]
+        OptimizerOutcome::Checked(mut result) => {
+            result.seed = Some(seed);
+            result.runtime_s = started.elapsed().as_secs_f64();
+            return Ok(*result);
+        }
+    };
     let retained = listener.candidate.take();
     let placements = map_solution(&solution, &mapping, job, shift)?;
     let metrics = beta_marker_core::compute_metrics(job, &placements);
     let mut result = MarkerResult {
+        search: None,
         format: RESULT_FORMAT.into(),
         job_name: job.name.clone(),
         width: job.fabric.width,
@@ -493,56 +510,130 @@ fn map_solution(
     Ok(placements)
 }
 
+/// Share of search time that may be spent checking intermediate layouts.
+/// Dense markers report hundreds of small improvements; checking each one
+/// synchronously took up to half of a search thread in the round 1.0 study.
+const CHECK_SHARE: f64 = 0.05;
+
 struct ProgressListener<'a> {
     job: &'a Job,
     mapping: &'a [Demand],
     shift: f64,
     started: Instant,
+    /// Shortest length seen, checked or not.
     best: f64,
+    /// Newest checked layout, kept for a failed final repair or native optimizer fault.
     candidate: Option<MarkerResult>,
     callback: &'a mut dyn FnMut(NestProgress),
+    checked_s: f64,
+    /// Newest unchecked improvement while the check budget is spent.
+    pending: Option<MarkerResult>,
+}
+
+#[derive(Debug)]
+enum OptimizerOutcome<T> {
+    Solution(T),
+    #[cfg(not(target_arch = "wasm32"))]
+    Checked(Box<MarkerResult>),
+}
+
+// Native callers include batch and costing paths outside the production worker
+// wrapper. An optimizer fault must never release unchecked partial progress.
+fn guarded_optimizer<'a, T>(
+    listener: &mut ProgressListener<'a>,
+    search: impl FnOnce(&mut ProgressListener<'a>) -> Result<T>,
+) -> Result<OptimizerOutcome<T>> {
+    #[cfg(target_arch = "wasm32")]
+    {
+        // WebAssembly uses aborting panics; the browser worker owns fault recovery.
+        search(listener).map(OptimizerOutcome::Solution)
+    }
+    #[cfg(not(target_arch = "wasm32"))]
+    {
+        match std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| search(listener))) {
+            Ok(result) => result.map(OptimizerOutcome::Solution),
+            Err(_) => {
+                listener.publish(true);
+                let mut result = listener.candidate.take().context(
+                    "The nesting search stopped unexpectedly before it found a checked marker. Try again.",
+                )?;
+                ensure!(
+                    beta_marker_core::validate(listener.job, &result).ok,
+                    "The nesting search stopped unexpectedly without a valid checked marker. Try again."
+                );
+                result.runtime_s = listener.started.elapsed().as_secs_f64();
+                result.warnings.push(
+                    "The nesting search stopped unexpectedly. BETA kept the last checked marker."
+                        .into(),
+                );
+                Ok(OptimizerOutcome::Checked(Box::new(result)))
+            }
+        }
+    }
+}
+
+impl ProgressListener<'_> {
+    /// Check and publish the newest improvement within the time budget. The
+    /// final report is always checked; skipped layouts are superseded by it.
+    pub(crate) fn publish(&mut self, force: bool) {
+        let elapsed = self.started.elapsed().as_secs_f64();
+        if !force && self.checked_s > CHECK_SHARE * elapsed {
+            return;
+        }
+        let Some(candidate) = self.pending.take() else {
+            return;
+        };
+        let checking = Instant::now();
+        let ok = beta_marker_core::validate(self.job, &candidate).ok;
+        self.checked_s += checking.elapsed().as_secs_f64();
+        if !ok
+            || self
+                .candidate
+                .as_ref()
+                .is_some_and(|c| c.length <= candidate.length)
+        {
+            return;
+        }
+        self.candidate = Some(candidate.clone());
+        (self.callback)(NestProgress {
+            seconds: self.started.elapsed().as_secs_f64(),
+            length: candidate.length,
+            result: candidate,
+        });
+    }
 }
 
 impl SolutionListener for ProgressListener<'_> {
     fn report(&mut self, report: ReportType, solution: &SPSolution) {
-        if matches!(
+        let fresh = matches!(
             report,
             ReportType::ExplFeas | ReportType::CmprFeas | ReportType::Final
-        ) && let Ok(placements) = map_solution(solution, self.mapping, self.job, self.shift)
+        );
+        let force = matches!(report, ReportType::Final);
+        if fresh && let Ok(placements) = map_solution(solution, self.mapping, self.job, self.shift)
         {
             let metrics = beta_marker_core::compute_metrics(self.job, &placements);
-            if metrics.length >= self.best {
-                return;
-            }
-            let candidate = MarkerResult {
-                format: RESULT_FORMAT.into(),
-                job_name: self.job.name.clone(),
-                width: self.job.fabric.width,
-                length: metrics.length,
-                piece_area: metrics.piece_area,
-                efficiency: metrics.efficiency,
-                useful_piece_area: metrics.useful_piece_area,
-                useful_yield: metrics.useful_yield,
-                surplus_copies: metrics.surplus_copies,
-                engine: "sparrow 0.3.0".into(),
-                seed: None,
-                runtime_s: 0.0,
-                placements,
-                warnings: vec![],
-            };
-            if !beta_marker_core::validate(self.job, &candidate).ok {
-                return;
-            }
-            let length = metrics.length;
-            if length < self.best {
-                self.best = length;
-                self.candidate = Some(candidate.clone());
-                (self.callback)(NestProgress {
-                    seconds: self.started.elapsed().as_secs_f64(),
-                    length,
-                    result: candidate,
+            if metrics.length < self.best {
+                self.best = metrics.length;
+                self.pending = Some(MarkerResult {
+                    search: None,
+                    format: RESULT_FORMAT.into(),
+                    job_name: self.job.name.clone(),
+                    width: self.job.fabric.width,
+                    length: metrics.length,
+                    piece_area: metrics.piece_area,
+                    efficiency: metrics.efficiency,
+                    useful_piece_area: metrics.useful_piece_area,
+                    useful_yield: metrics.useful_yield,
+                    surplus_copies: metrics.surplus_copies,
+                    engine: "sparrow 0.3.0".into(),
+                    seed: None,
+                    runtime_s: 0.0,
+                    placements,
+                    warnings: vec![],
                 });
             }
         }
+        self.publish(force);
     }
 }

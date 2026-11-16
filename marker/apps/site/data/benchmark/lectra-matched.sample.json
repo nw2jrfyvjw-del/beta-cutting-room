@@ -4,12 +4,12 @@
   "title": "Lectra dataset, Lectra's own time per task",
   "kind": "lectra",
   "status": "sample",
-  "status_note": "Sample data copied from the documented round-2 results (marker/docs/benchmarks.md). The benchmark runner's own export replaces this file.",
+  "status_note": "Sample data copied from the documented results of 18 October 2026 (marker/docs/benchmarks.md). The benchmark runner's own export replaces this file.",
   "order": 20,
   "date": "2026-10-18",
   "summary_text": "60 tasks chosen before the run. BETA had the same number of seconds that Lectra's record shows for each task (244 to 608 s, median 304 s).",
   "software": {
-    "beta_version": "0.2 (round 2)",
+    "beta_version": "0.2 (18 October 2026)",
     "engine_revision": "3022b1285ff7",
     "engine": "sparrow 0.3.0 on jagua-rs 1.0 (unmodified), BETA garment rules, independent validator"
   },
@@ -252,7 +252,7 @@
   },
   "sources": [
     {
-      "label": "Round-2 matched-duration report",
+      "label": "Matched-duration report, 18 October 2026",
       "url": "marker/bench/results/2026-10-18-lectra-match.md"
     }
   ]

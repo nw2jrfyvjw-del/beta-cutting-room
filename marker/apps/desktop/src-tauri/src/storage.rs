@@ -12,7 +12,10 @@ pub(crate) struct Settings {
     pub plotter_units_per_mm: f64,
     pub iso_profile: beta_marker_export::IsoProfile,
     pub worker_threads: usize,
-    pub language: String,
+    /// Settings and projects saved by 0.8 and earlier have `"language": "en"`. The app is English only: the value is
+    /// read and ignored, and never written again.
+    #[serde(rename = "language", skip_serializing)]
+    pub legacy_language: Option<serde::de::IgnoredAny>,
 }
 impl Default for Settings {
     fn default() -> Self {
@@ -21,8 +24,8 @@ impl Default for Settings {
             units: "mm".into(),
             plotter_units_per_mm: 40.0,
             iso_profile: Default::default(),
-            worker_threads: 2,
-            language: "en".into(),
+            worker_threads: beta_marker_nest::production::default_cores().min(64),
+            legacy_language: None,
         }
     }
 }
@@ -44,7 +47,6 @@ impl Settings {
             (1..=64).contains(&self.worker_threads),
             "Choose 1 to 64 worker threads"
         );
-        ensure!(self.language == "en", "Only English is available yet");
         Ok(())
     }
 }
@@ -111,7 +113,10 @@ pub(crate) fn validate_project(value: &Value) -> anyhow::Result<()> {
 mod tests {
     use super::*;
     fn scratch() -> PathBuf {
-        std::env::var_os("CARGO_TARGET_DIR").map(PathBuf::from).unwrap_or_else(std::env::temp_dir).join("desktop-tests")
+        std::env::var_os("CARGO_TARGET_DIR")
+            .map(PathBuf::from)
+            .unwrap_or_else(std::env::temp_dir)
+            .join("desktop-tests")
     }
     #[test]
     fn settings_reject_invalid_units_and_threads() {
@@ -122,6 +127,17 @@ mod tests {
         s.units = "mm".into();
         s.worker_threads = 0;
         assert!(s.validate().is_err());
+    }
+    #[test]
+    fn settings_from_older_versions_keep_their_values_and_drop_the_language() {
+        let old = serde_json::json!({"fabric_width_mm": 1600.0, "units": "cm", "worker_threads": 2, "language": "hi"});
+        let s: Settings = serde_json::from_value(old).unwrap();
+        assert!(s.validate().is_ok());
+        assert_eq!(
+            (s.fabric_width_mm, s.units.as_str(), s.worker_threads),
+            (1600.0, "cm", 2)
+        );
+        assert!(serde_json::to_value(&s).unwrap().get("language").is_none());
     }
     #[test]
     fn project_rejects_missing_state() {
@@ -146,15 +162,26 @@ mod tests {
     }
     #[test]
     fn project_roundtrip_and_previous_copy_keep_the_marker_and_settings() {
-        let fixture:Value=serde_json::from_str(include_str!("../../../../packages/marker-wasm/test/fixtures/cutting-room.json")).unwrap();
-        let folder=scratch().join(format!("beta-project-test-{}.betaproj",std::process::id()));
-        let mut project=serde_json::json!({"format":"beta-cutting-room.project/v1","editor":{"job":fixture["job"],"result":fixture["result"]},"storage":{"beta-cutting-room-v1":"{}"},"settings":Settings::default()});
-        save_project(&folder,&project).unwrap();
-        assert_eq!(read(&project_file(&folder)).unwrap(),project);
-        project["settings"]["units"]=serde_json::json!("inch");save_project(&folder,&project).unwrap();
-        assert_eq!(read(&folder.join("project.beta-backup")).unwrap()["settings"]["units"],"mm");
-        assert_eq!(read(&project_file(&folder)).unwrap()["settings"]["units"],"inch");
-        std::fs::remove_file(project_file(&folder)).unwrap();std::fs::remove_file(folder.join("project.beta-backup")).unwrap();std::fs::remove_dir(folder).unwrap();
+        let fixture: Value = serde_json::from_str(include_str!(
+            "../../../../packages/marker-wasm/test/fixtures/cutting-room.json"
+        ))
+        .unwrap();
+        let folder = scratch().join(format!("beta-project-test-{}.betaproj", std::process::id()));
+        let mut project = serde_json::json!({"format":"beta-cutting-room.project/v1","editor":{"job":fixture["job"],"result":fixture["result"]},"storage":{"beta-cutting-room-v1":"{}"},"settings":Settings::default()});
+        save_project(&folder, &project).unwrap();
+        assert_eq!(read(&project_file(&folder)).unwrap(), project);
+        project["settings"]["units"] = serde_json::json!("inch");
+        save_project(&folder, &project).unwrap();
+        assert_eq!(
+            read(&folder.join("project.beta-backup")).unwrap()["settings"]["units"],
+            "mm"
+        );
+        assert_eq!(
+            read(&project_file(&folder)).unwrap()["settings"]["units"],
+            "inch"
+        );
+        std::fs::remove_file(project_file(&folder)).unwrap();
+        std::fs::remove_file(folder.join("project.beta-backup")).unwrap();
+        std::fs::remove_dir(folder).unwrap();
     }
-
 }

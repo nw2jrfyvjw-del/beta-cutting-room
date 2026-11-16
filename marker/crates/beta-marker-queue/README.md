@@ -51,7 +51,7 @@ The runner independently validates and flushes the best geometry before sending
 Known limit: the in-process API cannot safely abort or retime construction. The
 guard is observable and keeps the same continuous call; it is not a hard timeout.
 Pause/cancel waits for that call, including construction/search/checking overhead.
-Single long nests cannot save intermediate full geometry until the quality agent
+Single long nests cannot save intermediate full geometry until the nesting engine
 adds a full-geometry progress callback or persistent engine session. Planning and
 batch jobs still save checked markers between phases/trials. No future slice may
 be below 60 s or below measured construction time, and it must start from a valid
@@ -69,7 +69,7 @@ breaks ties. A failure cannot erase an earlier checked checkpoint.
 `max_workers` limits engine workers in this queue. Execution is serial and the
 current planner uses two workers, so Plan/Pipeline/WidthTrials require at least
 two. Nest can run with one. Values above two are currently an upper bound; the
-queue deliberately uses at most two on the shared machine. The coordinator is
+queue deliberately uses at most two so other work on the computer keeps running. The coordinator is
 separate from engine workers. Different queue folders have separate limits.
 
 ## Typed tasks
@@ -101,7 +101,7 @@ writes `summary.json`. It returns when no queued jobs remain (not a daemon).
 
 ## CLI registration and use
 
-The command module lives in `beta-marker-cli/src/cmd/queue.rs`; the lead owns its
+The command module lives in `beta-marker-cli/src/cmd/queue.rs`; the maintainer owns its
 registration. Until workspace integration, use the crate's standalone workspace
 from the marker directory:
 
@@ -140,8 +140,7 @@ before running. Overnight time is `{"tier":"overnight","seconds":3600}`.
 ## Integration and licences
 
 Remove this crate's temporary `[workspace]` table and add it to marker workspace
-members/dependencies. No core contract edit is required. The integration report
-in `beta-marker-plan/OPS_REPORT.md` gives exact CLI lines and check results.
+members/dependencies. No core contract edit is required. 
 
 No new external package is introduced by this queue. Direct external dependencies
 are existing anyhow/serde/serde_json (MIT OR Apache-2.0); the CLI harness uses

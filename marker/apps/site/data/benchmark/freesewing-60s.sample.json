@@ -72,7 +72,7 @@
     "commands": [
       "./bench/tools/quality_confirmation.ps1 -Executable <beta-marker.exe> -EvidenceRoot <new-folder> -Jobs 2 -Workers 3"
     ],
-    "doc": "marker/bench/results/2026-10-19-v03-handoff.md"
+    "doc": "marker/docs/benchmarks.md"
   },
   "sources": [
     {

@@ -4,6 +4,32 @@ use beta_marker_core::{Job, MarkerResult, Order};
 use beta_marker_plan::{CutOrder, CutPlan, PlanOptions};
 use std::collections::BTreeMap;
 
+/// Keep garment sticker numbers unique per size across this order's lays.
+/// Repeated parts of one garment deliberately share a number.
+pub(crate) fn continue_stickers(
+    bundles: &mut [beta_marker_cutroom::bundles::Bundle],
+    previous: &BTreeMap<String, u32>,
+) -> Result<BTreeMap<String, u32>> {
+    let mut next = previous.clone();
+    for bundle in bundles {
+        let offset = previous.get(&bundle.size).copied().unwrap_or(0);
+        for sticker in &mut bundle.stickers {
+            sticker.number = sticker
+                .number
+                .checked_add(offset)
+                .context("Sticker number overflow.")?;
+            sticker.last_number = sticker
+                .last_number
+                .checked_add(offset)
+                .context("Sticker number overflow.")?;
+            next.entry(bundle.size.clone())
+                .and_modify(|last| *last = (*last).max(sticker.last_number))
+                .or_insert(sticker.last_number);
+        }
+    }
+    Ok(next)
+}
+
 fn invoke(
     job: &Job,
     options: &beta_marker_nest::NestOptions,
@@ -151,8 +177,12 @@ fn checked_plan(order: &CutOrder, plan: &CutPlan) -> Result<()> {
         for (size, n) in &lay.ratio {
             *totals.entry(size.clone()).or_default() += u64::from(*n) * u64::from(lay.passes);
         }
-        fabric +=
-            (result.length + 2.0 * plan.options.end_allowance_mm) * f64::from(lay.passes) / 1000.0;
+        fabric += beta_marker_core::rules::pass_length_mm(
+            beta_marker_core::rules::stripe_repeat_mm(&job),
+            result.length,
+            plan.options.end_allowance_mm,
+        ) * f64::from(lay.passes)
+            / 1000.0;
     }
     ensure!(
         (fabric - plan.total_fabric_m).abs() <= 1e-6 * (1.0 + fabric),
@@ -636,6 +666,7 @@ pub(crate) fn execute(
             }
             let mut bundles = Vec::new();
             let mut first_bundle = 1;
+            let mut sticker_offsets = BTreeMap::new();
             for lay in &spread.lays {
                 active(queue, id)?;
                 let index = requests
@@ -646,6 +677,27 @@ pub(crate) fn execute(
                 job.order = Some(Order {
                     sizes: plan.lays[index].ratio.clone(),
                 });
+                let mut title = job
+                    .meta
+                    .get("beta_title")
+                    .and_then(|v| v.as_object())
+                    .cloned()
+                    .unwrap_or_default();
+                title.insert("order".into(), serde_json::json!(order.name));
+                title.insert("plies".into(), serde_json::json!(plan.lays[index].plies));
+                if let Some(settings) = report {
+                    for (key, value) in [
+                        ("style", &settings.meta.style),
+                        ("fabric", &settings.meta.fabric),
+                        ("date", &settings.meta.date),
+                    ] {
+                        if !value.trim().is_empty() {
+                            title.insert(key.into(), serde_json::json!(value));
+                        }
+                    }
+                }
+                job.meta
+                    .insert("beta_title".into(), serde_json::Value::Object(title));
                 let result = plan.lays[index].result.as_ref().context("Missing marker")?;
                 let physical = beta_marker_cutroom::integration::from_spread(
                     &job,
@@ -655,7 +707,7 @@ pub(crate) fn execute(
                     &order.name,
                     colour,
                 )?;
-                let parts = beta_marker_cutroom::bundles::bundle_lay(
+                let mut parts = beta_marker_cutroom::bundles::bundle_lay(
                     &physical,
                     beta_marker_cutroom::bundles::BundleRules {
                         first_bundle,
@@ -665,6 +717,7 @@ pub(crate) fn execute(
                 first_bundle = first_bundle
                     .checked_add(u32::try_from(parts.len())?)
                     .context("Bundle id overflow")?;
+                sticker_offsets = continue_stickers(&mut parts, &sticker_offsets)?;
                 bundles.extend(parts);
                 atomic_json(&out.join(format!("{}-job.json", lay.lay.id)), &job)?;
                 atomic_json(&out.join(format!("{}-result.json", lay.lay.id)), result)?;
@@ -696,7 +749,7 @@ pub(crate) fn execute(
             atomic_json(&out.join("result.json"), &plan)?;
             if let Some(settings) = report {
                 active(queue, id)?;
-                let pack = beta_marker_cutroom::production::build(
+                let mut pack = beta_marker_cutroom::production::build(
                     &beta_marker_cutroom::production::ReportInput {
                         meta: settings.meta.clone(),
                         job: order.job.clone(),
@@ -712,10 +765,17 @@ pub(crate) fn execute(
                         actuals: None,
                     },
                 )?;
+                let efficiency = beta_marker_plan::cost::marker_efficiency(&order.job, &plan)?;
+                pack.notes.insert(
+                    0,
+                    beta_marker_plan::cost::marker_efficiency_note(efficiency),
+                );
                 atomic_json(&out.join("report.json"), &pack)?;
                 atomic_bytes(
                     &out.join("report.xlsx"),
-                    &beta_marker_cutroom::production::xlsx(&pack)?,
+                    &beta_marker_export::canonical_xlsx(&beta_marker_cutroom::production::xlsx(
+                        &pack,
+                    )?)?,
                 )?;
                 atomic_bytes(
                     &out.join("report.pdf"),

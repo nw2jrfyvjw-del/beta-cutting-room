@@ -12,7 +12,7 @@ export interface FeedbackInput {
   contact?: string;
 }
 /** Filled in by the app and shown to the user before sending. Never file names, paths or factory data. */
-export interface FeedbackContext { screen: string; version: string; platform: Platform; os: string; language: string }
+export interface FeedbackContext { screen: string; version: string; platform: Platform; os: string }
 /** Optional and opt-in. Only anonymous numbers, never names or geometry. */
 export interface MarkerNumbers { pieces: number | null; efficiencyPct: number | null; timeLimitS: number | null }
 export interface Report { title: string; body: string; text: string }
@@ -23,12 +23,10 @@ const KIND_PREFIX: Record<FeedbackKind, string> = { bug: '[Bug]', missing: '[Mis
 const DETAILS_HEADING: Record<FeedbackKind, string> = { bug: 'What happened', missing: 'What I need', idea: 'My feedback' };
 const STEPS_HEADING: Record<FeedbackKind, string> = { bug: 'Steps to repeat the problem', missing: 'How I would use it', idea: 'Example' };
 const PLATFORM_NAME: Record<Platform, string> = { desktop: 'Desktop app', server: 'Browser with a BETA server', browser: 'Browser only (runs on this device)' };
-const LANGUAGE_NAME: Record<string, string> = { en: 'English', hi: 'Hindi', ta: 'Tamil' };
 export const TITLE_MAX = 120;
 
 export const kindName = (kind: FeedbackKind): string => KIND_NAME[kind];
 export const platformName = (platform: Platform): string => PLATFORM_NAME[platform];
-export const languageName = (code: string): string => LANGUAGE_NAME[code] ?? 'English';
 
 const clean = (value: string | undefined): string => (value ?? '').replace(/\r\n?/g, '\n').replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f]/g, '').trim();
 
@@ -66,8 +64,7 @@ export function buildReport(input: FeedbackInput, context: FeedbackContext, numb
   lines.push('### About this computer',
     `- BETA Cutting Room ${clean(context.version)}`,
     `- ${PLATFORM_NAME[context.platform]}`,
-    `- Operating system: ${clean(context.os) || 'Unknown'}`,
-    `- App language: ${languageName(context.language)}`, '');
+    `- Operating system: ${clean(context.os) || 'Unknown'}`, '');
   if (safe) {
     lines.push('### Anonymous marker numbers (added by the user)');
     if (safe.pieces !== null) lines.push(`- Pieces: ${safe.pieces}`);

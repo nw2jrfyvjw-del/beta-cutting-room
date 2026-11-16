@@ -1,7 +1,9 @@
+import { engineUrl } from './assets';
 /** Cutting room in the browser: cut plans, rolls, spreading, bundles, tickets,
  * marker reports and PLT import. The same Rust routes as `beta-marker serve`,
  * in a separate WASM module that loads only when a cutting-room screen needs it. */
 import type { CutPlan, PlanRequest } from './types';
+import { withModuleText, type PdfTextModule } from './pdf-text';
 
 /** Current cut order format: `max_plies` counts plies (layers). */
 export const CUT_ORDER_FORMAT = 'beta-marker.cutorder/v2';
@@ -13,27 +15,29 @@ export interface CutRoomCore {
   request(url: string, body: Uint8Array): CutRoomReply;
 }
 interface RawReply { readonly status: number; readonly mime: string; readonly extension: string | undefined; readonly body: Uint8Array; free(): void }
-interface RawCutRoom {
+interface RawCutRoom extends Partial<PdfTextModule> {
   default(options: { module_or_path: URL }): Promise<unknown>;
   api_request(url: string, body: Uint8Array): RawReply;
   plan(request: string, onProgress: (json: string) => boolean): string;
 }
-export function bindCutRoomCore(raw: Pick<RawCutRoom, 'api_request'>): CutRoomCore {
+export function bindCutRoomCore(raw: Pick<RawCutRoom, 'api_request' | 'pdf_text_begin' | 'pdf_text_end'>): CutRoomCore {
+  const once = (url: string, body: Uint8Array): CutRoomReply => {
+    const reply = raw.api_request(url, body);
+    try { return { status: reply.status, mime: reply.mime, extension: reply.extension ?? null, body: reply.body }; }
+    finally { reply.free(); }
+  };
   return {
-    request(url, body) {
-      const reply = raw.api_request(url, body);
-      try { return { status: reply.status, mime: reply.mime, extension: reply.extension ?? null, body: reply.body }; }
-      finally { reply.free(); }
-    },
+    // C14-29: a PDF with names in other scripts is made again with pictures of those names.
+    request: (url, body) => withModuleText(raw, () => once(url, body)).value,
   };
 }
 function moduleHref(moduleUrl?: string | URL): string {
   const base = typeof document === 'undefined' ? globalThis.location?.href : document.baseURI;
-  return new URL(String(moduleUrl ?? CUT_ROOM_MODULE), base).href;
+  return engineUrl(String(moduleUrl ?? CUT_ROOM_MODULE), base).href;
 }
 async function loadRaw(url: string): Promise<RawCutRoom> {
   const raw = await import(/* @vite-ignore */ url) as RawCutRoom;
-  await raw.default({ module_or_path: new URL('./beta_marker_cutroom_wasm_bg.wasm', url) });
+  await raw.default({ module_or_path: engineUrl('./beta_marker_cutroom_wasm_bg.wasm', url) });
   return raw;
 }
 /** Load local assets on demand. No HTTP API or external service is used. */

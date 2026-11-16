@@ -52,7 +52,7 @@ describe('explicit feedback link opening', () => {
   });
   it('accepts real report links with Unicode, newlines and encoded path text in the report body', () => {
     const report = buildReport({ kind: 'bug', title: 'Original synthetic report', details: 'Original test\nதமிழ்: C:\\sample\\file.json' },
-      { screen: 'Help', version: '0.4.0', platform: 'desktop', os: 'Windows', language: 'en' });
+      { screen: 'Help', version: '0.4.0', platform: 'desktop', os: 'Windows' });
     expect(allowedFeedbackLink(issueUrl(report, 'bug').url)).toBe(true);
     expect(allowedFeedbackLink(mailtoUrl(report).url)).toBe(true);
   });

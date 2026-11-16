@@ -1,8 +1,8 @@
 # Frequently asked questions
 
-These answers cover public 0.7 and clearly marked unreleased 0.8 work.
+These answers describe BETA Cutting Room 1.0.0.
 See [features](FEATURES.md) for screen locations and [getting started](GETTING-STARTED.md)
-for short tasks. The first eight answers are the proposed shared website FAQ.
+for short tasks. The first eight answers are also on the website.
 
 ## 1. Is it free?
 
@@ -18,19 +18,19 @@ have separate terms; keep their notices. See [credits](../README.md#credits-and-
 
 Sohit and contributors built it with help from modern AI tools. It is a fun,
 young project. It needs real users and independent review. The repository
-history records contributions; see [how to help](public-root/CONTRIBUTING.md).
+history records contributions; see [how to help](../../CONTRIBUTING.md).
 
 ## 4. Can I trust software built with AI?
 
 Judge the checks and results, not the tool used to write it. Tests and an
 independent marker validator help, but do not prove fit or machine safety.
-Check scale, fit, layer counts and output before production. See [release limits](RELEASE-0.7.0.md).
+Treat 1.0 as a pilot. No permission-cleared sewn-sample series, measured real-phone-photo trial or named plotter/cutter acceptance trial is published. Check scale, fit, layer counts and output before production. See [release limits](RELEASE-1.0.0.md#honest-limits).
 
 ## 5. Does it replace Gerber, Lectra, Tukatech, Optitex or Gemini?
 
 That is not established. BETA covers useful workflows but lacks commercial
 CAD breadth, certified exchange and proven hardware support. There is no
-general superiority claim. See [status](CUTTING-ROOM-STATUS.md) and [benchmarks](benchmarks.md).
+general superiority claim. See [features and limits](FEATURES.md), the [1.0.0 known limits](RELEASE-1.0.0.md) and [benchmarks](benchmarks.md).
 
 ## 6. Where does my factory data go?
 
@@ -46,10 +46,13 @@ browser storage can be cleared or evicted. See [installation](INSTALL.md).
 
 ## 8. How good is the nesting, in numbers?
 
-Historical native Lectra sample: at 60 s, 300 tasks, mean -0.73 percentage
-points, median -1.22, 84 wins / 12 ties / 204 losses. At recorded duration on
-60 tasks: mean +0.42, median -0.30, 25 / 3 / 32. These are not 0.8 rerun or
-phone results. See the [method and caveats](benchmarks.md).
+BETA is behind Lectra on average. The newest full public comparison ran on
+0.8.0: 300 tasks from Lectra's public client dataset at 60 s, mean 1.39 points
+below Lectra's recorded efficiency (median 1.57 below), 77 wins / 12 ties /
+211 losses. 1.0 has no new full Lectra run; its nesting gains (+0.70 points for
+eight cores over one, +0.98 over the 0.9 eight-core setting, on 28 cases) were
+measured against BETA's own earlier versions only. See the
+[method and caveats](benchmarks.md).
 
 ## 9. What is the business model?
 
@@ -113,7 +116,7 @@ workflow grades from charts/rules; photos do not recover those rules. See
 
 ## 19. Can I save a paper-pattern library?
 
-Experimental 0.8 saves one reusable style set with outlines and fabric profiles.
+Photo to marker saves one reusable style set with outlines and fabric profiles.
 It excludes source photos and restarts review/tape checks on reopening. It is
 not a searchable multi-style library. See [paper sets](PAPER-PATTERNS-MSME-2026-10-26.md).
 
@@ -131,7 +134,11 @@ two folded/tube. A lay is the stack for a marker. See [examples and file version
 ## 22. Can it handle stripes, checks, nap and shrinkage?
 
 Yes, within supported repeat/match rules and measured shrinkage inputs. Inspect
-the overlay and rule report. GSM does not infer shrinkage or stretch. See
+the overlay and rule report. Left and right copies are matched hand to hand (left
+sleeve to left front). The lay sheet carries the stripe repeat, where the first
+stripe sits from the table head and the match pairs, or the one-way nap; on
+striped fabric each pass is a whole number of repeats, in the cut plan and on the
+floor. GSM does not infer shrinkage or stretch. See
 [Style rules](../../pattern/docs/STYLE-API.md).
 
 ## 23. Are the blocks ready for production?
@@ -147,15 +154,15 @@ are not provided. See [production tools](../../pattern/docs/PRODUCTION-TOOLS.md)
 
 ## 25. Can it compare fabric widths and order cost?
 
-Experimental 0.8 compares open-fabric width offers, ratio menus and optional
+The cost comparison (experimental) compares open-fabric width offers, ratio menus and optional
 eligible stock using measured nesting. It is a bounded shortlist, not an exact
-global optimum. Zero prices are not quotations. See [workflow limits](WORKFLOW-IMPROVEMENTS-2026-10-25.md).
+global optimum. Zero prices are not quotations. See [Features](FEATURES.md) for the limits.
 
-## 26. Does it support Hindi and Tamil?
+## 26. Which languages does it support?
 
-Draft translations exist. They need native-speaking factory review, and some
-new panels remain English. Please report unclear words with screen context;
-see [contributing](public-root/CONTRIBUTING.md).
+English only. Screens, printouts, the manual and support are in English. If a
+word is unclear on the cutting floor, please report it with screen context;
+see [contributing](../../CONTRIBUTING.md).
 
 ## 27. What about Mac, Linux and phones?
 
@@ -165,21 +172,28 @@ route. No packaged Mac desktop is promised. See [installation](INSTALL.md).
 
 ## 28. Can I host it for my factory?
 
-Yes. The Rust server defaults to loopback. Remote use needs a bearer token,
-HTTPS proxy, firewall rules and backups. It has no per-user roles or shared
-document library. See [self-hosting](SELF-HOSTING.md).
+Yes. The Rust server defaults to loopback. Remote use needs per-user sign-in
+or a bearer token, an HTTPS proxy, firewall rules and backups. With
+`BETA_JOB_FILE` and `BETA_JOB_USERS` the server keeps one shared job database
+for all PCs, with sign-in (a password of at least 8 characters), six roles
+(admin, pattern, marker, cutting, store, viewer) and an audit log with the old
+and new values of every change. Other people's changes appear after a few
+seconds. Without a connection the app refuses changes; nothing is kept to send
+later. The server locks its job file, checks its change journal at start, and
+makes consistent backups (`beta-marker jobdb backup`, or Download a backup in the
+app). See [self-hosting](SELF-HOSTING.md#shared-job-database-and-roles).
 
 ## 29. Does it connect to ERP or control my spreader?
 
 It exchanges reviewed CSV/XLSX/JSON and generic spreading instructions. There
 is no live Tally/SAP connector, machine tension/speed control or automatic
-sewing receipt. See [module status](CUTTING-ROOM-STATUS.md).
+sewing receipt. See [features](FEATURES.md#cutting-room-and-files) and the [job database API](JOB-API.md).
 
 ## 30. Is there support?
 
 Community issues and Discussions are the current routes; no response-time
 guarantee is offered. Use the app's Feedback button or contact
-sohitqwer@gmail.com. Share only cleared examples. See [contributing](public-root/CONTRIBUTING.md).
+sohitqwer@gmail.com. Share only cleared examples. See [contributing](../../CONTRIBUTING.md).
 
 ## 31. How do I report a bug or security issue?
 
@@ -189,14 +203,14 @@ synthetic input. For security, report privately as described in
 
 ## 32. How can a non-developer help?
 
-Review language, test print scale, time a trial or explain a confusing step.
+Report unclear words, test print scale, time a trial or explain a confusing step.
 Offer a permission-cleared example before uploading it publicly. See
-[contribution options](public-root/CONTRIBUTING.md).
+[contribution options](../../CONTRIBUTING.md).
 
 ## 33. Can developers contribute?
 
 Yes. Keep computation in Rust, test failure cases and preserve validation,
-offline use and licence notices. See [contributing](public-root/CONTRIBUTING.md).
+offline use and licence notices. See [contributing](../../CONTRIBUTING.md).
 
 ## 34. What is next?
 
@@ -210,9 +224,32 @@ No automatic pattern upload or training service is part of the app. AI-assisted
 development is separate from using the software. Review [privacy](PRIVACY.md)
 and your own browser/OS settings.
 
-## 36. What changes in 0.8, and can I try it now?
+## 36. What is new in 1.0?
 
-The branch adds paper sets/tape checks, bounded area improvement, width/cost
-comparison and nesting experiments. They are not yet in the public 0.7 app.
-Follow [features](FEATURES.md) and [roadmap](ROADMAP.md); check Releases for
-what is actually published.
+Small shop mode for phones, a job database with a sample factory, production
+screens, stock and remnants, all colours in one plan, overcut approval, pattern
+revisions with stale markers, history import and a DXF/RUL check. See the
+[release notes](RELEASE-1.0.0.md) and [features](FEATURES.md).
+
+## How long does the first load take?
+
+Use the five-run readiness measurements and raw traces in the [release notes](RELEASE-1.0.0.md#first-load-measurements). A welcome screen is not a ready job database. The check requires a persistent database and a working first interaction. It uses a throttled desktop browser, not a real phone; link speed, CPU and other host work affect the wait.
+
+The measured table is generated from [the readiness dataset](readiness-1.0.0.json). The data records cold, unthrottled-localhost and second-visit profiles; they are not real-phone predictions.
+
+Factory office first opens Home, the explorer, search and the real job database. Imports, sample-factory creation, migration tools and the work screens download when first requested. Opening a tool for the first time can take longer than returning to a loaded screen. Nesting keeps its existing optimization settings.
+
+The complete offline copy downloads in the background after the first screen is usable. Keep the page open until it says **Ready offline**, then test without a connection before relying on it. A usable Home does not mean that the complete offline copy has finished. Updates become available only after every file in the new copy has been checked; an interrupted update keeps the previous complete copy.
+
+## How do I correct a mistaken cut record?
+
+In Orders, Lays, right-click the lay. Admin can choose **Correct actual plies…** to correct its count, or **Correct cut lay…** to return a mistaken cut record to spread. Enter who and why. Issued bundles, damage and recuts must be resolved first. Measured cloth use stays recorded. Print new tickets and stickers after changing actual plies.
+
+## Why does the server refuse its journal?
+
+If confirmed journal changes are missing or damaged, the server and `jobdb check` refuse to start. Keep the job file and its sidecars together. Restore a checked backup with `jobdb restore`, or use `jobdb repair` only after reviewing its stated loss. After a restore or repair, open pages show a notice and must reload before more work.
+
+
+### What happens if the server cannot answer on my first visit?
+
+On a page delivered by a BETA server, a first-visit network or server error makes the app wait and retry. **Use this browser only** explicitly chooses a separate local factory. Sign in after the connection returns; the server keeps the shared work.

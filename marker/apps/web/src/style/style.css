@@ -83,6 +83,7 @@
 .st-choice:has(input:checked) { border-color: var(--accent); background: var(--accent-soft); box-shadow: inset 0 0 0 1px var(--accent); }
 .st-choice:has(input:focus-visible) { outline: 3px solid var(--focus); outline-offset: 2px; }
 .st-choice .s-art { width: 100%; max-width: 150px; height: 78px; }
+.st-choice span small { display: block; font-weight: 500; font-size: var(--fs-s); color: var(--text-2); }
 .s-art { display: block; }
 
 /* ---------- 1 Style ---------- */
@@ -354,8 +355,8 @@
 .st-pinfo dt { color: var(--text-3); }
 .st-pinfo dd { margin: 0; font-weight: 600; font-variant-numeric: tabular-nums; }
 /* Piece name and size on the marker: dark text with a light halo, sized for the zoom (font size set per label). */
-.st-m-labels text { fill: var(--piece-text); font-family: var(--font); font-weight: 650; paint-order: stroke; stroke: color-mix(in srgb, var(--paper) 80%, transparent); stroke-width: .25em; stroke-linejoin: round; pointer-events: none; }
-.st-m-labels .d { font-weight: 600; fill: var(--text-2); }
+.st-m-labels text { fill: var(--piece-text); font-family: var(--font); font-weight: 650; paint-order: stroke; stroke: rgb(255 255 255 / .72); stroke-width: .25em; stroke-linejoin: round; pointer-events: none; }
+.st-m-labels .d { font-weight: 600; fill: var(--piece-text); fill-opacity: .82; }
 .st-key-text { font-style: normal; font-size: 11px; font-weight: 700; color: var(--text-2); }
 /* Marker step: the drawing takes the height that is left, so the stats stay in view at 1366 x 768. */
 @media (min-width: 901px) {
@@ -496,3 +497,142 @@
 .st-stats > div.secondary strong { font-size: var(--fs-m); font-weight: 600; color: var(--text-2); }
 .st-stats abbr { text-decoration: none; cursor: help; }
 .st-fold-edge .hint { display: block; margin-top: 2px; }
+
+/* ================= Round 0.9: production density and one process ================= */
+/* Dense scale on desks (the shell's comfortable density on phones and touch screens stays). */
+@media (min-width: 701px) {
+  :root:not([data-density=comfortable]) .screen.style {
+    --control-h: 28px; --control-h-l: 32px; --icon: 16px;
+    --fs-xs: 11.5px; --fs-s: 12.5px; --fs-m: 13px; --fs-l: 14px; --fs-xl: 16px; --fs-2xl: 18px;
+    --sp-2: 6px; --sp-3: 8px; --sp-4: 12px; --sp-5: 16px;
+    --r-s: 3px; --r: 4px; --r-l: 6px;
+    font-size: var(--fs-m);
+  }
+  .screen.style button, .screen.style .button { min-height: var(--control-h); padding: 3px 10px; gap: 5px; }
+  .screen.style input, .screen.style select { min-height: var(--control-h); padding: 3px 8px; font-size: var(--fs-m); }
+  /* fixui11 (C11-19): table filter fields keep room for their search icon, as on every other screen. */
+  .screen.style .dt-find input.dt-search { padding-left: 24px; font-size: var(--fs-s); min-height: 24px; }
+  .screen.style textarea { padding: 4px 8px; font-size: var(--fs-m); }
+  .screen.style label { gap: 3px; font-size: var(--fs-xs); }
+  .screen.style .icon-btn { width: 30px; min-height: 30px; padding: 0; }
+  .screen.style .check { min-height: 26px; gap: 8px; font-size: var(--fs-s); }
+  .screen.style input[type=checkbox], .screen.style input[type=radio] { width: 16px; height: 16px; min-height: 16px; padding: 0; }
+  .screen.style .hint { font-size: var(--fs-xs); }
+  .screen.style .tag, .screen.style .chip { min-height: 20px; padding: 1px 8px; }
+}
+/* Step row: Style · Pattern · Grade · Marker [Lay · Gaps · Stripes · Nest · Cut files] · the floor steps. */
+.st-bar { min-height: 40px; padding: 3px 8px; gap: 6px; background: var(--surface); }
+.st-steps ol { gap: 0; }
+.st-steps li + li::before { width: 8px; height: 1.5px; margin: 0 2px; }
+.st-steps button[data-st-step], .st-steps button[data-st-later] { min-height: 28px; padding: 0 9px 0 3px; gap: 5px; border: 1px solid transparent; border-radius: var(--r); background: transparent; color: var(--text-2); font-size: var(--fs-s); font-weight: 600; box-shadow: none; }
+.st-steps button[data-st-step]:hover, .st-steps button[data-st-later]:hover { background: var(--surface-3); border-color: var(--line); }
+.st-steps .step-no { width: 20px; height: 20px; font-size: 11px; border-width: 1.5px; }
+.st-steps button[aria-current=step] { background: var(--accent); color: var(--on-accent); border-color: var(--accent); }
+.st-steps button[aria-current=step] .step-no { background: var(--on-accent); color: var(--accent); border-color: var(--on-accent); }
+.st-steps .st-group { display: flex; align-items: center; gap: 0; padding: 1px 3px 1px 2px; border: 1px solid var(--line); border-radius: var(--r-l); background: var(--surface-2); }
+.st-steps .st-group.st-group-on { border-color: var(--accent); background: var(--accent-soft); }
+.st-group-name { display: inline-flex; align-items: center; gap: 5px; padding: 0 6px 0 3px; font-size: var(--fs-s); font-weight: 700; color: var(--text); white-space: nowrap; }
+.st-group-name .step-no { display: inline-grid; place-items: center; border-radius: 50%; border: 1.5px solid var(--line-strong); background: var(--surface); color: var(--text-2); }
+.st-group-on .st-group-name .step-no { border-color: var(--accent); color: var(--accent-text); }
+.st-steps .st-sub { display: flex; align-items: center; margin: 0; padding: 0; list-style: none; gap: 1px; }
+.st-steps .st-sub li + li::before { content: none; }
+.st-steps .st-sub button[data-st-step] { padding: 0 8px 0 4px; }
+.st-steps .st-sub .step-no { width: 14px; height: 14px; border: 0; background: transparent; font-size: 13px; line-height: 1; }
+.st-steps .st-sub button[aria-current=step] .step-no { background: transparent; color: var(--on-accent); }
+.st-steps .st-later button { color: var(--text-3); font-weight: 500; }
+.st-steps .st-later .step-no { border-style: dashed; color: var(--text-3); }
+.st-steps.compact .st-sub button[data-st-step]:not([aria-current]) .step-name, .st-steps.compact .st-later .step-name { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+.st-steps.compact .st-later button { padding: 0 3px; }
+/* When the shell draws the one process bar for the whole app, this row would repeat it: the buttons stay (the shell
+   reads and clicks them), the row is not shown. Back, tools and Next stay. */
+.app-shell:has(#processbar) .screen.style .st-steps { display: none; }
+.app-shell:has(#processbar) .screen.style .st-bar { justify-content: flex-end; }
+.app-shell:has(#processbar) .screen.style .st-back { margin-right: auto; }
+.st-next { min-height: 30px; padding: 0 12px 0 14px; }
+.st-back { min-height: 30px; }
+.st-bar-tools .icon-btn { width: 30px; min-height: 30px; }
+.st-bar-tools details.menu > summary { min-height: 30px; padding: 2px 8px; }
+
+/* Panels instead of big cards: square, flat, full width, small headings. */
+.st-body { max-width: none; padding: 8px 10px 12px; }
+.st-card { padding: 10px 12px; margin-bottom: 8px; border-radius: var(--r-l); box-shadow: none; border: 1px solid var(--line); }
+.st-card h2 { margin: 0 0 8px; font-size: var(--fs-xs); font-weight: 700; letter-spacing: .6px; text-transform: uppercase; color: var(--text-3); }
+.st-card h3 { font-size: var(--fs-s); margin: 8px 0 4px; }
+.st-grid { gap: 8px; }
+.st-grid + .st-card, .st-grid + .st-grid, .st-card + .st-grid { margin-top: 8px; }
+.st-fields { gap: 8px; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); }
+.st-row { gap: 8px; margin: 6px 0; }
+.st-choices { gap: 6px; }
+.st-choice { gap: 2px; padding: 4px 4px 6px; border-width: 1px; border-radius: var(--r); font-size: var(--fs-s); }
+.st-choice .s-art { height: 44px; max-width: 110px; }
+.st-blocks, .st-block-grid { gap: 6px; }
+.st-block { min-height: 96px; padding: 6px 4px; gap: 2px; border-width: 1px; border-radius: var(--r); }
+.st-block .s-art { width: 84px; height: 48px; }
+.st-block > .icon { height: 48px; width: 32px; }
+.st-block strong { font-size: var(--fs-s); }
+.sc-num.big input { min-height: 34px; font-size: var(--fs-xl); }
+.screen.style table th, .screen.style table td { padding-top: 3px; padding-bottom: 3px; }
+.screen.style .table-scroll input { min-height: 26px; padding: 1px 6px; }
+.st-stepper .icon-btn.small { width: 28px; min-height: 28px; }
+.st-stepper input { width: 70px; }
+.st-stats > div { padding: 6px 10px; box-shadow: none; border-radius: var(--r); }
+.st-stats strong { font-size: var(--fs-l); }
+.st-how { padding: 3px 10px; }
+.st-how > button { min-height: 26px; }
+/* Drafting canvas: tool palette, canvas and properties docked; the canvas takes the rest. From 1200 px the properties
+   panel is docked on the right (before: floating and closed below 1500 px). */
+@media (min-width: 1200px) {
+  .sc { grid-template-columns: 150px minmax(0, 1fr) 272px; }
+  .sc-inspector, .sc[data-insp=closed] .sc-inspector { position: static; display: flex; width: auto; height: auto; max-height: none; border: 0; border-left: 1px solid var(--line); border-radius: 0; box-shadow: none; }
+  .sc-insp-toggle, .sc-insp-close { display: none; }
+  .sc-inspector .sc-tabs { margin-right: 0; }
+}
+@media (min-width: 901px) {
+  .sc-palette { padding: 4px; }
+  .sc-tool { min-height: 42px; padding: 3px 2px; font-size: 10.5px; line-height: 1.15; }
+  .sc-inspect input, .sc-inspect select { min-height: 28px; padding: 2px 6px; }
+  .sc-inspect .check { min-height: 26px; }
+  .sc-tool .icon { width: 18px; height: 18px; }
+  .sc-bar { padding: 3px 6px; gap: 4px; min-height: 36px; }
+  .sc-bar .icon-btn { width: 30px; min-height: 30px; }
+  .sc-bar button.small { min-height: 28px; padding: 2px 8px; }
+  .sc-bar .segmented button { min-height: 24px; padding: 1px 7px; }
+  .sc-inspector { padding: 8px 10px; }
+}
+.st-steps.compact-later .st-later .step-name { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+.st-steps.compact-later .st-later button { padding: 0 3px; }
+
+/* Pattern step, advanced mode: the formula editor on the style's pattern (pattern-editor.ts), in the same dense frame. */
+.st-mode { margin-right: 4px; }
+.st-mode button { gap: 4px; }
+.st-formulas { flex: 1 1 auto; min-height: 0; overflow: auto; padding: 6px 10px 10px; background: var(--surface-2); }
+.st-formulas [hidden] { display: none !important; }
+.st-formulas #pd-new, .st-formulas .pd-modes [data-mode=grading], .st-formulas .pd-modes [data-mode=checks], .st-formulas .pd-modes [data-mode=output], .st-formulas .pd-modes [data-mode=guide] { display: none; }
+.st-formulas .pd-toolbar { padding: 4px 6px; gap: 6px; border-radius: var(--r); background: var(--surface); }
+.st-formulas .pd-modes { margin: 6px 0 4px; padding-bottom: 4px; gap: 4px; }
+.st-formulas .pd-layout { grid-template-columns: 170px minmax(0, 1fr) 230px; gap: 8px; }
+.st-formulas .pd-palette, .st-formulas .pd-history { padding: 6px 8px; border-radius: var(--r); background: var(--surface); }
+.st-formulas .pd-palette h2, .st-formulas .pd-history h2 { font-size: var(--fs-xs); font-weight: 700; letter-spacing: .6px; text-transform: uppercase; color: var(--text-3); margin: 2px 0 6px; }
+.st-formulas .pd-palette button { margin: 2px 0; padding: 3px 6px; min-height: 26px; }
+.st-formulas .pd-history li { margin: 2px 0; }
+.st-formulas .pd-history li button { padding: 3px 6px; min-height: 26px; }
+.st-formulas .pd-stage { border-radius: var(--r); }
+.st-formulas .pd-canvas-heading { padding: 4px 8px; }
+.st-formulas #pd-status { margin: 2px 0; font-size: var(--fs-xs); }
+@media (min-width: 901px) {
+  .screen.style[data-step=pattern] .st-formulas:not([hidden]) { display: block; }
+}
+#st-formulas { margin: 0; }
+
+/* fixui11 (C11-22): the Pieces panel fits at 1366 px: long names shorten with an ellipsis (full name in the tooltip),
+   the status chip and the fabric select never push past the panel edge. */
+.sc-piece-list li { min-width: 0; }
+.sc-piece-pick { min-width: 0; max-width: 100%; }
+.sc-piece-pick strong { min-width: 0; flex: 1 1 auto; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; text-align: left; }
+.sc-piece-pick .chip, .sc-piece-pick .swatch { flex: none; }
+.sc-piece-row select { min-width: 0; flex: 1 1 110px; max-width: 100%; }
+/* fixui11 (C11-23): the pattern PDF prints one size (the base size) unless all sizes are chosen. */
+.st-print-size { display: flex; align-items: center; gap: var(--sp-2); margin: 0 0 var(--sp-2); font-size: var(--fs-s); color: var(--text-2); }
+.st-print-size select { width: auto; min-height: var(--control-h, 28px); }
+/* C14-64: the "Make the marker first." note sits to the left of Next, not over the Make marker button below it. */
+@media (min-width: 901px) { .st-why { top: 50%; right: calc(100% + 8px); transform: translateY(-50%); } }

@@ -1,10 +1,12 @@
 node_modules/
+.compression-cache/
 dist/
 target/
+out/
 coverage/
 *.log
 .vite/
 .DS_Store
 ~$*.xlsx
 private/
-package-lock.json
+# package-lock.json is committed in the public repository; CI installs with `npm ci`.

@@ -1,6 +1,6 @@
 # BETA Cutting Room 0.7.0 release record
 
-This release builds on `marker/mvp` at `a143140` (all of round 0.7 merged).
+This release builds on development commit `a143140` (all 0.7 work merged).
 BETA is a fun project created with the help of modern AI tools. These are
 unsigned local release packages. No push, public upload, publication or
 deployment is part of this work, and no server was used.
@@ -109,7 +109,7 @@ packages. Full notices ship with the installer, the ZIP and the static app.
   failed, 9 existing ignored tests (46 test binaries). Pattern Rust workspace:
   **127 passed**, 0 failed or ignored. Ignored tests are not counted as passes.
 - Strict Clippy in both workspaces, all targets, warnings denied: passed.
-  Three new lints from export7 and fit7 code (`chunks_exact`, an 8-argument
+  Three new lints from the 0.7 export and block code (`chunks_exact`, an 8-argument
   helper, a collapsible `if`) are allowed in place, on their existing lines,
   so the tested binaries still match the source line for line. The two
   crates were re-tested after that change (export 27, pattern core passed).
@@ -146,7 +146,7 @@ packages. Full notices ship with the installer, the ZIP and the static app.
   start and check time, not a real-time guarantee). Server checks passed on
   the CLI and on the extracted portable package.
 - Path scans: CLI, desktop executable, installer and all four Pages WASM
-  modules had **zero** user, home, worktree or Cargo-target path matches, and
+  modules had **zero** user, home, source-checkout or Cargo-target path matches, and
   every Pages WASM passed `node deploy/release-build.mjs --verify`.
   Release-helper tests: 3/3.
 - The portable ZIP was read entry by entry: **97 files** match staging, CRCs
@@ -159,8 +159,8 @@ Files are in `$CARGO_TARGET_DIR/releases/0.7.0/`.
 - `BETA-Cutting-Room_0.7.0_x64-setup.exe`: **11,617,671 bytes**. SHA-256: `07e3e7e49332b3554555df46855498d08ed59126e48b17ff3f9348014ae7233e`.
 - `BETA-Cutting-Room_0.7.0_windows-x64-portable.zip`: **13,472,269 bytes**. SHA-256: `ffb220923617fa9e0a5f590ddb71e84bd4b8d438d535dac33bc5bfecb4159eee`.
 - **No Linux package yet.** The glibc 2.31 builder used for 0.5.0 and 0.6.0
-  is on the shared compute server, which this release agent may not use. The
-  website keeps the published 0.6.0 Linux server package until the lead
+  is on the shared compute server, which this release build did not use. The
+  website keeps the published 0.6.0 Linux server package until the maintainer
   builds 0.7.0 there (`deploy/package-linux.py` now also requires the
   cutting-room WASM).
 

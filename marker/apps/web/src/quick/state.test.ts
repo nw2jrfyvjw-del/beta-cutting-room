@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { mockMerge, mockScan } from './mock';
-import { recordTape } from './state';
+import { currentGate, gateKey, setGate, setTolerance, statusOf, photoRescanned, pieceEdited } from './state';
 import {
   accept, acceptAllPending, addPhoto, applyChip, applySession, blocker, chips, clearNest, copies, dismissChip, ensureGarments, garmentsFor, go,
   initialState, isPair, jobPieces, nestFailed, nestFinished, nestProgress, nestStarted, orderSizes, photoFailed, photoScanned, remove,
@@ -44,8 +44,11 @@ describe('quick flow guards', () => {
   });
   it('blocks nesting without a width or garments, and Use without a result', () => {
     let s = ensureGarments(acceptAllPending(scanned()));
+    // The Rust gate decides; until it answers for these exact pieces the step waits.
+    expect(blocker(s,'nest')).toBe('checking');
+    s = setGate(s, { ...{ allowed: true, toleranceMm: 2, reasons: [], photos: [], pieces: [] }, allowed: false, reasons: ['Measure one width'] });
     expect(blocker(s,'nest')).toBe('tape_check');
-    s = recordTape(s,s.pieces[0]!.piece.id,{ endpoints: [[0,0],[100,0]], measured_mm: 100, digital_mm: 100, tolerance_mm: 3, error_mm: 0, pass: true });
+    s = setGate(s, { allowed: true, toleranceMm: 2, reasons: [], photos: [], pieces: [] });
     expect(blocker(s, 'nest')).toBeNull();
     s = setWidth(s, null); expect(blocker(s, 'nest')).toBe('width');
     s = setWidth(s, 1500); s = setGarments(s, 'FREE', 0); expect(blocker(s, 'nest')).toBe('no_garments');
@@ -165,5 +168,33 @@ describe('quick order and nesting state', () => {
     expect(nestFinished(s, true).nest.status).toBe('stopped');
     expect(nestFailed(s, 'Server down').nest.status).toBe('stopped');
     expect(clearNest(s).nest.result).toBeUndefined();
+  });
+});
+
+describe('digitizing gate and provenance in the flow', () => {
+  it('forgets a gate answer when anything it judged changes', () => {
+    let s = ensureGarments(acceptAllPending(scanned()));
+    s = setGate(s, { allowed: true, toleranceMm: 2, reasons: [], photos: [], pieces: [] });
+    expect(currentGate(s)?.allowed).toBe(true);
+    const before = gateKey(s);
+    s = setTolerance(s, 1.4);
+    expect(s.tolerance).toBe(1.5);
+    expect(gateKey(s)).not.toBe(before);
+    expect(currentGate(s)).toBeNull();
+    s = setGate(s, { allowed: true, toleranceMm: 2, reasons: [], photos: [], pieces: [] });
+    const p = s.pieces[0]!.piece;
+    s = pieceEdited(s, { ...p, outline: p.outline.map(([x, y]) => [x + 1, y] as [number, number]), provenance: { ...(p.provenance ?? {}), status: 'corrected' } as never });
+    expect(currentGate(s)).toBeNull();
+    expect(statusOf(s, s.pieces[0]!.piece)).toBe('corrected');
+    expect(s.pieces[0]!.status).toBe('accepted');
+  });
+  it('replaces a photo\'s pieces when it is read again with new corners', () => {
+    let s = scanned(2);
+    const scan = mockScan(bytes, { reference: 'a4-sheet', photoId: 'photo-1' });
+    const others = s.pieces.filter(p => p.piece.photoId !== 'photo-1').length;
+    s = photoRescanned(s, 'photo-1', scan);
+    expect(s.pieces.filter(p => p.piece.photoId === 'photo-1')).toHaveLength(0);
+    expect(s.pieces).toHaveLength(others);
+    expect(s.photos.find(p => p.id === 'photo-1')?.status).toBe('done');
   });
 });

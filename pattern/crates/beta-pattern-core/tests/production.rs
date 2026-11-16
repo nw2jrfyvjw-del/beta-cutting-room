@@ -432,8 +432,15 @@ fn production_marks_and_piece_info_survive_marker_and_dxf() {
         assert_eq!(a.material, b.material);
         assert_eq!(a.quantity, b.quantity);
         assert_eq!(a.mirror_quantity, b.mirror_quantity);
+        let sewn = b
+            .marks
+            .iter()
+            .filter(|m| m.text.as_deref() == Some("sew line"))
+            .count();
+        assert!(sewn <= 1);
         for kind in [MarkKind::Notch, MarkKind::Drill, MarkKind::Line] {
-            let fold = usize::from(kind == MarkKind::Line && a.fold_line.is_some());
+            let fold = usize::from(kind == MarkKind::Line && a.fold_line.is_some())
+                + if kind == MarkKind::Line { sewn } else { 0 };
             assert_eq!(
                 a.marks.iter().filter(|m| m.kind == kind).count() + fold,
                 b.marks.iter().filter(|m| m.kind == kind).count()

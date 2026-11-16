@@ -90,7 +90,8 @@ export const STEPS = {
     click('[data-q="garments"][data-delta="1"]'); await tick();
     assert(get('[data-q-change="garments-set"]').value === '2', 'garment stepper');
     get('#q-nap').click(); await tick();
-    click('#q-budget-20');
+    const quick=all('[data-q="budget"]').find(e=>e.textContent.includes('Quick'));
+    assert(quick,'Quick search preset');quick.click();
     return { width: get('#q-width').value };
   },
   async nestStart() {

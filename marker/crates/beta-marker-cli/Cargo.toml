@@ -10,6 +10,7 @@ name = "beta-marker"
 path = "src/main.rs"
 
 [dependencies]
+ctrlc = "3.5" # MIT/Apache-2.0; Ctrl+C retains the checked incumbent.
 beta-marker-core.workspace = true
 beta-marker-dxf.workspace = true
 beta-marker-nest.workspace = true
@@ -29,6 +30,8 @@ hyper-util = { version = "0.1", features = ["tokio"] }
 http-body-util = "0.1"
 httparse = "1"
 tokio = { version = "1", features = ["rt-multi-thread", "net", "time", "sync", "io-util"] }
+# Compressed answers (job database changes, the whole project, app files): C15-04.
+flate2 = { version = "1.1", default-features = false, features = ["zlib-rs"] }
 
 # Offline pattern and photo routes owned by serve.
 beta-pattern-core = { path = "../../../pattern/crates/beta-pattern-core" }

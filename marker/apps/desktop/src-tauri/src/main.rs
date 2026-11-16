@@ -1,11 +1,13 @@
 //! BETA Cutting Room native shell. All manufacturing operations call Rust crates.
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 mod api;
-mod pipeline;
-mod storage;
-mod worker;
 #[cfg(test)]
 mod opener_tests;
+mod pipeline;
+mod search_options;
+mod search_result;
+mod storage;
+mod worker;
 use api::{Method, Reply, Route};
 use serde_json::{Value, json};
 use std::{
@@ -15,7 +17,7 @@ use std::{
     process::{Child, Command, Stdio},
     sync::{
         Arc, Mutex,
-        atomic::{AtomicBool, Ordering},
+        atomic::{AtomicBool, AtomicU64, Ordering},
     },
     time::Instant,
 };
@@ -23,6 +25,7 @@ use tauri::{Emitter, Manager, State};
 use tauri_plugin_dialog::DialogExt;
 
 struct Desktop {
+    cancel_epoch: AtomicU64,
     root: PathBuf,
     child: Mutex<Option<Child>>,
     busy: AtomicBool,
@@ -61,9 +64,12 @@ async fn desktop_request(
     body: Vec<u8>,
 ) -> Result<Reply, String> {
     let state = Arc::clone(&state);
-    tauri::async_runtime::spawn_blocking(move || request(&app, &state, &method, &path, &body))
-        .await
-        .map_err(err)?
+    let epoch = state.cancel_epoch.load(Ordering::Acquire);
+    tauri::async_runtime::spawn_blocking(move || {
+        request(&app, &state, &method, &path, &body, epoch)
+    })
+    .await
+    .map_err(err)?
 }
 fn request(
     app: &tauri::AppHandle,
@@ -71,9 +77,14 @@ fn request(
     method: &str,
     path: &str,
     body: &[u8],
+    epoch: u64,
 ) -> Result<Reply, String> {
     if path == "/api/nest/cancel" {
-        return Ok(if method == "POST" { cancel(state) } else { Reply::error(405,"Use POST to cancel") });
+        return Ok(if method == "POST" {
+            cancel(state)
+        } else {
+            Reply::error(405, "Use POST to cancel")
+        });
     }
     if method == "GET" && path == "/api/nest/status" {
         return Ok(Reply::json(lock(&state.status).clone()));
@@ -84,11 +95,13 @@ fn request(
         _ => return Ok(Reply::error(405, "Use GET or POST")),
     };
     if ["/api/pipeline", "/api/plan/pipeline", "/api/plan/cost"].contains(&path) {
-        if method != Method::Post {return Ok(Reply::error(405,"Use POST for pipeline"));}
+        if method != Method::Post {
+            return Ok(Reply::error(405, "Use POST for pipeline"));
+        }
         if body.len() > 50 * 1024 * 1024 {
             return Ok(Reply::error(413, "Request exceeds 50 MB"));
         }
-        return search(app, state, path, body);
+        return search(app, state, path, body, epoch);
     }
     match api::route(&method, path, body) {
         Route::Reply(mut reply) => {
@@ -106,7 +119,7 @@ fn request(
             Ok(reply)
         }
         Route::Status => Ok(Reply::json(lock(&state.status).clone())),
-        Route::Nest(_) | Route::Plan(_) => search(app, state, path, body),
+        Route::Nest(_) | Route::Plan(_) => search(app, state, path, body, epoch),
     }
 }
 fn scale_hpgl(bytes: &[u8], units: f64) -> anyhow::Result<Vec<u8>> {
@@ -190,7 +203,12 @@ fn search(
     state: &Arc<Desktop>,
     path: &str,
     body: &[u8],
+    epoch: u64,
 ) -> Result<Reply, String> {
+    let mut initial_status = lock(&state.status);
+    if state.cancel_epoch.load(Ordering::Acquire) != epoch {
+        return Ok(Reply::error(499, "Search cancelled before it started."));
+    }
     if state
         .busy
         .compare_exchange(false, true, Ordering::AcqRel, Ordering::Acquire)
@@ -203,10 +221,11 @@ fn search(
         app,
         started: Instant::now(),
     };
-    *lock(&state.status) = json!({"running":true,"elapsed_s":0.0,"best_length_mm":null,"best_efficiency":null,"cancelled":false});
+    *initial_status = json!({"running":true,"elapsed_s":0.0,"best_length_mm":null,"best_efficiency":null,"cancelled":false});
+    drop(initial_status);
     let mut input: Value = serde_json::from_slice(body).map_err(err)?;
     if path == "/api/nest" {
-        input["options"]["workers"] = json!(lock(&state.settings).worker_threads);
+        search_options::apply_core_cap(&mut input, lock(&state.settings).worker_threads);
     }
     let mut cmd = Command::new(std::env::current_exe().map_err(err)?);
     cmd.arg("--beta-worker")
@@ -230,8 +249,27 @@ fn search(
     };
     let mut stdin = child.stdin.take().ok_or("Worker stdin is unavailable")?;
     let stdout = child.stdout.take().ok_or("Worker stdout is unavailable")?;
-    *lock(&state.child) = Some(child);
-    writeln!(stdin, "{}", json!({"path":path,"body":input})).map_err(err)?;
+    {
+        let mut owned = lock(&state.child);
+        if lock(&state.status)["cancelled"] == true {
+            let _ = child.kill();
+            let _ = child.wait();
+            return Ok(Reply::error(
+                499,
+                "Nesting cancelled before a complete marker was available.",
+            ));
+        }
+        *owned = Some(child);
+    }
+    if let Err(error) = writeln!(stdin, "{}", json!({"path":path,"body":input})) {
+        if lock(&state.status)["cancelled"] == true {
+            return Ok(Reply::error(
+                499,
+                "Nesting cancelled before a complete marker was available.",
+            ));
+        }
+        return Err(err(error));
+    }
     drop(stdin);
     let finished = Arc::new(AtomicBool::new(false));
     let ticker = Arc::clone(&finished);
@@ -280,17 +318,35 @@ fn search(
         status["best_efficiency"] = result["efficiency"].clone();
         status["result"] = result;
     }
+    // Capture the incumbent before releasing busy: a new job may replace status.
+    let stopped_result = if cancelled && path == "/api/nest" {
+        search_result::retained(&lock(&state.status))
+    } else {
+        None
+    };
     drop(guard);
     Ok(if cancelled {
-        Reply::error(499, "Nesting cancelled. The worker has stopped.")
+        match stopped_result {
+            Some(result) => Reply::json(result),
+            None => Reply::error(
+                499,
+                "Nesting cancelled before a complete marker was available.",
+            ),
+        }
     } else {
         reply.unwrap_or_else(|| Reply::error(500, "Search worker stopped unexpectedly"))
     })
 }
 fn cancel(state: &Desktop) -> Reply {
     let mut child = lock(&state.child);
+    {
+        let mut status = lock(&state.status);
+        state.cancel_epoch.fetch_add(1, Ordering::AcqRel);
+        if state.busy.load(Ordering::Acquire) {
+            status["cancelled"] = json!(true);
+        }
+    }
     if let Some(child) = child.as_mut() {
-        lock(&state.status)["cancelled"] = json!(true);
         if let Err(e) = child.kill() {
             return Reply::error(500, &e.to_string());
         }
@@ -299,34 +355,52 @@ fn cancel(state: &Desktop) -> Reply {
     Reply::json(json!({"cancelled":state.busy.load(Ordering::Acquire)}))
 }
 #[tauri::command]
-fn desktop_bootstrap(state: State<'_, Arc<Desktop>>) -> Value { bootstrap(&state) }
+fn desktop_bootstrap(state: State<'_, Arc<Desktop>>) -> Value {
+    bootstrap(&state)
+}
 fn bootstrap(state: &Desktop) -> Value {
     let project = lock(&state.pending_project).take();
-    let recovery = if project.is_some() { None } else {
-        storage::read(&state.root.join("recovery.json")).or_else(|_| storage::read(&state.root.join("recovery.beta-backup"))).ok()
+    let recovery = if project.is_some() {
+        None
+    } else {
+        storage::read(&state.root.join("recovery.json"))
+            .or_else(|_| storage::read(&state.root.join("recovery.beta-backup")))
+            .ok()
     };
     json!({"settings":*lock(&state.settings),"recent":*lock(&state.recent),"pending":std::mem::take(&mut *lock(&state.pending)),"project":project,"recovery":recovery,"smoke":state.smoke.is_some(),"rust_start_ms":state.started.elapsed().as_secs_f64()*1000.0})
 }
 fn stage_project(state: &Desktop, mut value: Value) -> Result<(), String> {
-    if state.busy.load(Ordering::Acquire) {return Err("Wait for the current search.".into());}
+    if state.busy.load(Ordering::Acquire) {
+        return Err("Wait for the current search.".into());
+    }
     storage::validate_project(&value).map_err(err)?;
     let settings = if let Some(settings) = value.get("settings") {
         serde_json::from_value::<storage::Settings>(settings.clone()).map_err(err)?
-    } else { lock(&state.settings).clone() };
+    } else {
+        lock(&state.settings).clone()
+    };
     settings.validate().map_err(err)?;
     value["settings"] = serde_json::to_value(&settings).map_err(err)?;
     let bytes = serde_json::to_vec(&value).map_err(err)?;
-    if bytes.len()>50*1024*1024 {return Err("Project exceeds 50 MB".into());}
+    if bytes.len() > 50 * 1024 * 1024 {
+        return Err("Project exceeds 50 MB".into());
+    }
     storage::atomic_write(&state.root.join("recovery.json"), &bytes).map_err(err)?;
-    storage::atomic_write(&state.root.join("settings.json"), &serde_json::to_vec(&settings).map_err(err)?).map_err(err)?;
-    *lock(&state.settings)=settings;
-    *lock(&state.pending_project)=Some(value);
+    storage::atomic_write(
+        &state.root.join("settings.json"),
+        &serde_json::to_vec(&settings).map_err(err)?,
+    )
+    .map_err(err)?;
+    *lock(&state.settings) = settings;
+    *lock(&state.pending_project) = Some(value);
     Ok(())
 }
 #[tauri::command]
 async fn desktop_stage_project(state: State<'_, Arc<Desktop>>, value: Value) -> Result<(), String> {
-    let state=Arc::clone(&state);
-    tauri::async_runtime::spawn_blocking(move || stage_project(&state,value)).await.map_err(err)?
+    let state = Arc::clone(&state);
+    tauri::async_runtime::spawn_blocking(move || stage_project(&state, value))
+        .await
+        .map_err(err)?
 }
 
 #[tauri::command]
@@ -430,7 +504,10 @@ async fn desktop_save(
             bytes = scale_hpgl(&bytes, lock(&state.settings).plotter_units_per_mm).map_err(err)?;
         }
         storage::atomic_write(&path, &bytes).map_err(err)?;
-        if path.extension().is_some_and(|e| e.eq_ignore_ascii_case("pdf")) {
+        if path
+            .extension()
+            .is_some_and(|e| e.eq_ignore_ascii_case("pdf"))
+        {
             lock(&state.pdfs).insert(path.clone());
         }
         Ok(Some(path.to_string_lossy().into_owned()))
@@ -557,7 +634,7 @@ fn main() {
             let webview_data = root.join("webview");
             let settings=storage::read(&root.join("settings.json")).ok().and_then(|v|serde_json::from_value::<storage::Settings>(v).ok()).filter(|s|s.validate().is_ok()).unwrap_or_default();
             let recent=storage::read(&root.join("recent.json")).ok().and_then(|v|serde_json::from_value(v).ok()).unwrap_or_default();
-            app.manage(Arc::new(Desktop {root,child:Mutex::new(None),busy:AtomicBool::new(false),status:Mutex::new(json!({"running":false,"elapsed_s":0.0,"best_length_mm":null,"best_efficiency":null})),recent:Mutex::new(recent),pending:Mutex::new(pending),pending_project:Mutex::new(None),settings:Mutex::new(settings),pdfs:Mutex::new(BTreeSet::new()),started,smoke:std::env::var_os("BETA_DESKTOP_SMOKE_DIR").map(PathBuf::from)}));
+            app.manage(Arc::new(Desktop {root,child:Mutex::new(None),cancel_epoch:AtomicU64::new(0),busy:AtomicBool::new(false),status:Mutex::new(json!({"running":false,"elapsed_s":0.0,"best_length_mm":null,"best_efficiency":null})),recent:Mutex::new(recent),pending:Mutex::new(pending),pending_project:Mutex::new(None),settings:Mutex::new(settings),pdfs:Mutex::new(BTreeSet::new()),started,smoke:std::env::var_os("BETA_DESKTOP_SMOKE_DIR").map(PathBuf::from)}));
             let config = app.config().app.windows.first().ok_or("Missing main window configuration")?;
             tauri::WebviewWindowBuilder::from_config(app, config)?
                 .data_directory(webview_data)
@@ -626,29 +703,110 @@ mod tests {
             _ => panic!("Expected error"),
         }
     }
+    #[test]
+    fn cancel_before_child_spawn_marks_the_pending_search() {
+        let state = Desktop {
+            root: PathBuf::new(),
+            child: Mutex::new(None),
+            cancel_epoch: AtomicU64::new(0),
+            busy: AtomicBool::new(true),
+            status: Mutex::new(json!({"running":true,"cancelled":false})),
+            recent: Mutex::new(Vec::new()),
+            pending: Mutex::new(Vec::new()),
+            pending_project: Mutex::new(None),
+            settings: Mutex::new(Default::default()),
+            pdfs: Mutex::new(BTreeSet::new()),
+            started: Instant::now(),
+            smoke: None,
+        };
+        assert_eq!(cancel(&state).status, 200);
+        assert_eq!(lock(&state.status)["cancelled"], true);
+        assert!(lock(&state.child).is_none());
+        assert_eq!(state.cancel_epoch.load(Ordering::Acquire), 1);
+    }
     #[cfg(windows)]
     #[test]
     fn cancel_command_stops_and_reaps_its_owned_background_process() {
         use std::os::windows::process::CommandExt;
-        let mut child=Command::new("powershell.exe").args(["-NoProfile","-NonInteractive","-Command","Start-Sleep -Seconds 3"]).creation_flags(0x08000000).stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null()).spawn().expect("background test process");
-        let job=match worker::ProcessJob::attach(&child) {Ok(job)=>job,Err(error)=>{let _=child.kill();let _=child.wait();panic!("Windows job attachment: {error}");}};
-        let state=Desktop {root:PathBuf::new(),child:Mutex::new(Some(child)),busy:AtomicBool::new(true),status:Mutex::new(json!({"running":true})),recent:Mutex::new(Vec::new()),pending:Mutex::new(Vec::new()),pending_project:Mutex::new(None),settings:Mutex::new(Default::default()),pdfs:Mutex::new(BTreeSet::new()),started:Instant::now(),smoke:None};
-        let reply=cancel(&state);assert_eq!(reply.status,200);assert_eq!(lock(&state.status)["cancelled"],true);
-        assert!(lock(&state.child).as_mut().unwrap().try_wait().unwrap().is_some());
+        let mut child = Command::new("powershell.exe")
+            .args([
+                "-NoProfile",
+                "-NonInteractive",
+                "-Command",
+                "Start-Sleep -Seconds 3",
+            ])
+            .creation_flags(0x08000000)
+            .stdin(Stdio::null())
+            .stdout(Stdio::null())
+            .stderr(Stdio::null())
+            .spawn()
+            .expect("background test process");
+        let job = match worker::ProcessJob::attach(&child) {
+            Ok(job) => job,
+            Err(error) => {
+                let _ = child.kill();
+                let _ = child.wait();
+                panic!("Windows job attachment: {error}");
+            }
+        };
+        let state = Desktop {
+            root: PathBuf::new(),
+            child: Mutex::new(Some(child)),
+            cancel_epoch: AtomicU64::new(0),
+            busy: AtomicBool::new(true),
+            status: Mutex::new(json!({"running":true})),
+            recent: Mutex::new(Vec::new()),
+            pending: Mutex::new(Vec::new()),
+            pending_project: Mutex::new(None),
+            settings: Mutex::new(Default::default()),
+            pdfs: Mutex::new(BTreeSet::new()),
+            started: Instant::now(),
+            smoke: None,
+        };
+        let reply = cancel(&state);
+        assert_eq!(reply.status, 200);
+        assert_eq!(lock(&state.status)["cancelled"], true);
+        assert!(
+            lock(&state.child)
+                .as_mut()
+                .unwrap()
+                .try_wait()
+                .unwrap()
+                .is_some()
+        );
         drop(job);
     }
 
     #[test]
     fn project_staging_survives_a_renderer_reload_without_session_storage() {
-        let fixture:Value=serde_json::from_str(include_str!("../../../../packages/marker-wasm/test/fixtures/cutting-room.json")).unwrap();
-        let root=PathBuf::from(std::env::var_os("CARGO_TARGET_DIR").expect("assigned Cargo output")).join(format!("desktop-stage-test-{}",std::process::id()));
-        let state=Desktop {root:root.clone(),child:Mutex::new(None),busy:AtomicBool::new(false),status:Mutex::new(json!({"running":false})),recent:Mutex::new(Vec::new()),pending:Mutex::new(Vec::new()),pending_project:Mutex::new(None),settings:Mutex::new(Default::default()),pdfs:Mutex::new(BTreeSet::new()),started:Instant::now(),smoke:None};
-        let project=json!({"format":"beta-cutting-room.project/v1","editor":{"job":fixture["job"],"result":fixture["result"]},"storage":{},"settings":storage::Settings::default(),"planning":{"cuttingRoom":{"large_test_note":"x".repeat(6*1024*1024)}}});
-        stage_project(&state,project.clone()).expect("stage large project");
-        assert_eq!(bootstrap(&state)["project"],project);
+        let fixture: Value = serde_json::from_str(include_str!(
+            "../../../../packages/marker-wasm/test/fixtures/cutting-room.json"
+        ))
+        .unwrap();
+        let root =
+            PathBuf::from(std::env::var_os("CARGO_TARGET_DIR").expect("assigned Cargo output"))
+                .join(format!("desktop-stage-test-{}", std::process::id()));
+        let state = Desktop {
+            root: root.clone(),
+            child: Mutex::new(None),
+            cancel_epoch: AtomicU64::new(0),
+            busy: AtomicBool::new(false),
+            status: Mutex::new(json!({"running":false})),
+            recent: Mutex::new(Vec::new()),
+            pending: Mutex::new(Vec::new()),
+            pending_project: Mutex::new(None),
+            settings: Mutex::new(Default::default()),
+            pdfs: Mutex::new(BTreeSet::new()),
+            started: Instant::now(),
+            smoke: None,
+        };
+        let project = json!({"format":"beta-cutting-room.project/v1","editor":{"job":fixture["job"],"result":fixture["result"]},"storage":{},"settings":storage::Settings::default(),"planning":{"cuttingRoom":{"large_test_note":"x".repeat(6*1024*1024)}}});
+        stage_project(&state, project.clone()).expect("stage large project");
+        assert_eq!(bootstrap(&state)["project"], project);
         assert!(bootstrap(&state)["project"].is_null());
-        assert_eq!(storage::read(&root.join("recovery.json")).unwrap(),project);
-        std::fs::remove_file(root.join("recovery.json")).unwrap();std::fs::remove_file(root.join("settings.json")).unwrap();std::fs::remove_dir(root).unwrap();
+        assert_eq!(storage::read(&root.join("recovery.json")).unwrap(), project);
+        std::fs::remove_file(root.join("recovery.json")).unwrap();
+        std::fs::remove_file(root.join("settings.json")).unwrap();
+        std::fs::remove_dir(root).unwrap();
     }
-
 }

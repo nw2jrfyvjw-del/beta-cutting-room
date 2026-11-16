@@ -5,7 +5,7 @@ factory accuracy claim or a comparison with commercial CAD. The training labels
 are feasible short-run results, not proven best marker lengths.
 
 The reproducible Rust runner is `examples/calibrate.rs`. Run it from the marker
-workspace root, with `CARGO_BUILD_JOBS=2`, the worktree's `CARGO_TARGET_DIR`, and
+workspace root, with `CARGO_BUILD_JOBS=2`, your own `CARGO_TARGET_DIR`, and
 `BETA_DATA_DIR` for optional Lectra tasks:
 
 ```sh
@@ -42,7 +42,7 @@ which is relative marker-length error for equal area and width.
 
 ## Data attribution and limits
 
-Measured on this branch: **24 valid real nests, zero failed trials**, with 16
+Measured for this model: **24 valid real nests, zero failed trials**, with 16
 training observations and 8 observations from two held-out sources. Training
 consumption MAPE is **6.63%**; held-out consumption MAPE is **2.42%**. Held-out
 GarmentCodeData error is **1.16%** and held-out Lectra task `37729` error is

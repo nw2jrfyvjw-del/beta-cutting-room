@@ -1,0 +1,342 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>BETA Cutting Room 1.0 user manual</title>
+<meta name="description" content="How to do the common jobs in BETA Cutting Room 1.0, step by step: Small shop, orders, styles and markers, cut plans, rolls, spreading, cutting, bundles, stock and backups.">
+<meta name="beta-version" content="1.0.0">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns=%27http://www.w3.org/2000/svg%27 viewBox=%270 0 64 64%27%3E%3Crect width=%2764%27 height=%2764%27 rx=%2715%27 fill=%27%23176b52%27/%3E%3C/svg%3E">
+<meta property="og:type" content="article">
+<meta property="og:site_name" content="BETA Cutting Room">
+<meta property="og:title" content="BETA Cutting Room 1.0 user manual">
+<meta property="og:description" content="The common jobs step by step, from a cloth calculation or an order to sewing.">
+<meta name="twitter:card" content="summary">
+<style>
+:root{--ink:#1d3328;--muted:#4c6156;--line:#d3ded6;--soft:#f1f6f2;--brand:#176b52;--warn:#8a5a00;font-family:system-ui,"Segoe UI",Roboto,"Nirmala UI",sans-serif;color:var(--ink);line-height:1.6;background:#fff}
+body{max-width:880px;margin:0 auto;padding:24px 24px 48px}
+a{color:var(--brand)}a:focus-visible{outline:3px solid var(--brand);outline-offset:2px}
+header.top{display:flex;align-items:center;gap:12px;flex-wrap:wrap;border-bottom:2px solid var(--line);padding-bottom:16px}
+header.top svg{flex:none}
+.eyebrow{margin:0;font-size:13px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;color:var(--muted)}
+h1{font-size:34px;line-height:1.15;margin:8px 0 8px}
+h2{font-size:24px;line-height:1.25;border-top:2px solid var(--line);padding-top:24px;margin-top:40px;break-after:avoid}
+h3{font-size:18px;margin:24px 0 6px;break-after:avoid}
+p,li{max-width:76ch}
+ol,ul{padding-left:1.4em}li{margin:4px 0}
+.lead{font-size:19px;color:var(--muted)}
+.when{margin:0 0 12px;color:var(--muted)}
+.note{border-left:4px solid var(--brand);background:var(--soft);padding:10px 16px;margin:16px 0}
+.warn{border-left:4px solid var(--warn);background:#fff7e8;padding:10px 16px;margin:16px 0}
+figure{margin:18px 0 24px}
+figure img{display:block;max-width:100%;height:auto;border:1px solid var(--line);border-radius:6px;background:var(--soft)}
+figure.phone img{max-width:312px}
+figcaption{font-size:14px;color:var(--muted);margin-top:6px}
+kbd,b.ui{font:inherit;font-weight:650}
+kbd{border:1px solid var(--line);border-bottom-width:2px;border-radius:4px;padding:0 5px;font-size:.9em}
+nav.toc ol{columns:2;column-gap:32px;padding-left:1.2em}
+nav.toc li{break-inside:avoid}
+table{border-collapse:collapse;width:100%;font-size:15px;margin:12px 0}
+th,td{border:1px solid var(--line);padding:6px 8px;text-align:left;vertical-align:top}
+thead th{background:var(--soft)}
+footer{margin-top:48px;border-top:2px solid var(--line);padding-top:16px;font-size:14px;color:var(--muted)}
+.back{font-size:14px}
+@media(max-width:640px){body{padding:16px}h1{font-size:28px}h2{font-size:21px}nav.toc ol{columns:1}figure.phone img{max-width:100%}}
+@page{size:A4;margin:15mm}
+@media print{body{max-width:none;padding:0;font-size:10.5pt}h2{break-before:auto}a{color:inherit;text-decoration:none}.back{display:none}figure{break-inside:avoid}figure img{max-height:120mm;width:auto}}
+</style></head>
+<body>
+<header class="top">
+  <svg width="44" height="44" viewBox="0 0 64 64" aria-hidden="true"><rect width="64" height="64" rx="15" fill="#176b52"/><path d="M16 11H26V53H16V36L19.5 32L16 28Z" fill="#fff"/><path d="M29 11H38.5A10 10 0 0 1 38.5 31H29Z" fill="#f4b740"/><path d="M29 34H40.5A9.5 9.5 0 0 1 40.5 53H29Z" fill="#c9ecd9"/></svg>
+  <div><p class="eyebrow">BETA Cutting Room · version 1.0.0 · user manual</p></div>
+</header>
+<main>
+<h1>User manual</h1>
+<p class="lead">How to do the common jobs, step by step: from a cloth calculation or a buyer's order to bundles for the sewing line.</p>
+<p>This manual is for BETA Cutting Room 1.0.0 (November 2026). The same manual is on the website, in the app under <b class="ui">Help › User manual</b> (also without internet) and on the <b class="ui">Cutting floor</b> screen. The pictures show the app's invented sample factory. Names in <b class="ui">bold</b> are the words on the screen.</p>
+<p class="warn"><strong>Check before you cut.</strong> BETA checks every marker with an independent validator, but software checks do not replace your own. Before production, check the pattern fit with a sewn sample, the fabric width and shrinkage, the print scale (measure the 100 mm test square) and your plotter or cutter settings.</p>
+
+<nav class="toc" aria-label="Contents"><h2 id="contents">Contents</h2><ol>
+<li><a href="#start">Start: two ways to use BETA</a></li>
+<li><a href="#shop-cloth">Small shop: how much cloth to buy</a></li>
+<li><a href="#shop-photo">Small shop: marker from a paper pattern</a></li>
+<li><a href="#office">Factory office: find your way</a></li>
+<li><a href="#sample">Look at the sample factory</a></li>
+<li><a href="#order">Make an order</a></li>
+<li><a href="#style">Make a style and its marker</a></li>
+<li><a href="#markers">Markers from DXF files; save and approve</a></li>
+<li><a href="#plan">Plan the cut</a></li>
+<li><a href="#rolls">Receive and inspect rolls</a></li>
+<li><a href="#spread">Prepare a lay and spread it</a></li>
+<li><a href="#cut">Cut, bundle and print tickets</a></li>
+<li><a href="#sewing">Re-cuts and issue to sewing</a></li>
+<li><a href="#stock">Stock and remnants</a></li>
+<li><a href="#changes">Changes after planning</a></li>
+<li><a href="#plot">Plot and print a marker</a></li>
+<li><a href="#reports">Reports and costing</a></li>
+<li><a href="#save">Save, back up and move your work</a></li>
+<li><a href="#server">Work together on a factory server</a></li>
+<li><a href="#words">Words used in the cutting room</a></li>
+<li><a href="#help">When something goes wrong</a></li>
+</ol></nav>
+
+<h2 id="start">1. Start: two ways to use BETA</h2>
+<p class="when">Use it when: you open BETA for the first time.</p>
+<ol>
+<li>Open the app: in a web browser (no installation, no account), as the Windows desktop app, or from your factory's BETA server.</li>
+<li>BETA asks <b class="ui">How will you use BETA?</b> Choose one:
+  <ul>
+  <li><b class="ui">Small shop</b>: for a tailor or a small unit with a phone. Big buttons, one question on each screen.</li>
+  <li><b class="ui">Factory office</b>: for a cutting room with orders, markers, rolls and lays, on a PC.</li>
+  </ul></li>
+<li>You can change later. In Small shop: <b class="ui">Menu › Factory office</b>. In the Factory office: <b class="ui">View › Small shop mode (phone, big buttons)</b>.</li>
+</ol>
+<figure class="phone"><img src="manual/mode-choice.webp" width="312" height="600" alt="The first screen on a phone: How will you use BETA? with two big choices, Small shop and Factory office." loading="lazy"><figcaption>The first visit asks which mode you want.</figcaption></figure>
+<p><strong>Where your work is saved.</strong> In a browser, BETA saves every change in that browser on that device, at once. Nothing goes to a BETA cloud: there is none. Browser storage can be cleared, so keep backup files (<a href="#save">section 18</a>). On a factory server, the work is saved on the server (<a href="#server">section 19</a>).</p>
+<p><strong>Without internet.</strong> After one complete visit, the browser app keeps an offline copy (on <code>https://</code> addresses or on the same computer). The desktop app never needs the internet.</p>
+
+<h2 id="shop-cloth">2. Small shop: how much cloth to buy</h2>
+<p class="when">Use it when: a customer orders garments and you need one number: how many metres to buy.</p>
+<ol>
+<li>On the Small shop home, tap <b class="ui">Cloth calculator</b>.</li>
+<li>Choose the garment: T-shirt, shirt, kurta, trouser, polo, track pant or A-line skirt.</li>
+<li>Enter how many of each size. Tap <b class="ui">Next</b>.</li>
+<li>Choose the unit (cm or inch) and the cloth width. Tap <b class="ui">Next</b>.</li>
+<li>For more than 10 garments, choose how many layers you cut at once. Then choose the length of your cutting table. No marker will be longer than the table.</li>
+<li>Read the answer: <b class="ui">Buy main fabric N m</b>. A T-shirt or polo also shows the rib to buy, on its own line.</li>
+<li>Under each marker, choose <b class="ui">Print marker A on A4</b> (or the corresponding marker letter) for pages to tape together, or <b class="ui">Chalk guide for marker A</b>. For one marker the buttons are <b class="ui">Print on A4 paper</b> and <b class="ui">Chalk guide</b>. <b class="ui">Send</b> opens the phone's share menu.</li>
+</ol>
+<figure class="phone"><img src="manual/shop-result.webp" width="312" height="600" alt="The Small shop result for 6 T-shirts: Buy main fabric, the metres for each garment and one line for each marker." loading="lazy"><figcaption>The answer: metres to buy, then the markers that make it.</figcaption></figure>
+<p class="note">The calculator uses BETA's standard blocks, not your own pattern: use <a href="#shop-photo">section 3</a> for your pattern. It adds 2 cm at each end of every layer, but nothing for shrinkage or faults: buy a little extra. <b class="ui">New calculation</b> starts with no quantities; <b class="ui">Undo</b> brings the last ones back.</p>
+
+<h2 id="shop-photo">3. Small shop: marker from a paper pattern</h2>
+<p class="when">Use it when: you have your own paper pattern and want a marker and the cloth to buy.</p>
+<p>You need flat paper pieces of one size, a whole A4 sheet, good light and a tape measure. Try <b class="ui">Try with a sample photo</b> first.</p>
+<ol>
+<li>Tap <b class="ui">Photo of paper pattern</b>. The first time, a three-step guide shows how to take the photo. Read it, or tap <b class="ui">Skip</b>.</li>
+<li>Lay the pieces apart on a plain surface that contrasts with the paper. Put the A4 sheet beside them, flat, in the same plane.</li>
+<li>Take the photo from straight above, with the whole A4 sheet in view.</li>
+<li>Check every piece: its outline, name and how many copies (a left and right pair is two). Retake the photo if a piece is wrong.</li>
+<li>Enter how many garments you need, then tap <b class="ui">Next</b>.</li>
+<li>Do the two tape checks: measure the red line along the grain, then the one across it, on the paper. Type each number and tap <b class="ui">Check</b>. BETA makes no marker until both agree within the tolerance (2 mm by default).</li>
+<li>Choose the cloth width, layers and table length, as in the calculator. Read the result and print.</li>
+<li>Print one small part at full size first. Measure it before you trust the whole print.</li>
+</ol>
+<p class="note">A tape check proves two distances, not every curve. Real phone photos of measured paper patterns are not yet acceptance-tested: check the first marker on the cloth.</p>
+
+<h2 id="office">4. Factory office: find your way</h2>
+<p class="when">Use it when: you start working in the Factory office.</p>
+<figure><img src="manual/office-home.webp" width="1024" height="600" alt="The Factory office Home with the sample factory: the menu bar, the explorer on the left, today's numbers, lays in work, open orders and alerts." loading="lazy"><figcaption>Home: today's numbers, lays in work, open orders, alerts and ways to start.</figcaption></figure>
+<ul>
+<li><strong>Menu bar</strong> (top): <b class="ui">File</b>, <b class="ui">Edit</b>, <b class="ui">View</b>, <b class="ui">Job</b>, <b class="ui">Marker</b>, <b class="ui">Cutting</b>, <b class="ui">Tools</b> and <b class="ui">Help</b>. Use the menus to open screens and common commands.</li>
+<li><strong>Explorer</strong> (left): the job database (orders, styles, rolls) and the list of screens. <kbd>Ctrl</kbd>+<kbd>B</kbd> shows or hides it.</li>
+<li><strong>Search</strong>: <kbd>Ctrl</kbd>+<kbd>K</kbd> finds orders, styles, rolls and commands by name.</li>
+<li><strong>Status bar</strong> (bottom): where BETA runs, when your work was last saved, and the units (cm or inch).</li>
+<li><strong>Tables</strong>: use sortable column headings, filters and <b class="ui">Export</b> where shown. Rows with commands have <b class="ui">Row actions</b>; right-click a row (on a phone: press and hold) for those commands. Double-click an order or marker row (on a phone: tap) to open it.</li>
+<li><strong>Keys</strong>: click outside text fields, then press <kbd>?</kbd> to see the keyboard shortcuts.</li>
+</ul>
+<p>The step bar above many screens shows where a job is: Style, Pattern, Grade, Marker, Cut plan, Rolls, Spread, Cut, Bundles, Sewing. <b class="ui">Next</b> goes to the next step.</p>
+
+<h2 id="sample">5. Look at the sample factory</h2>
+<p class="when">Use it when: you want to see a working cutting room before you enter your own data.</p>
+<ol>
+<li>On Home, choose <b class="ui">Open sample factory</b> (or <b class="ui">File › Open sample factory</b>). All names and numbers are invented.</li>
+<li>Read the Home numbers. <b class="ui">Every fabric in a lay</b> counts garments with all their fabrics (main fabric, rib, lining) in a lay; the main fabric's share is in the line under it.</li>
+<li>Open order <b class="ui">PO-24117</b> from <b class="ui">Open orders</b>. Read its quantities by colour and size, fabric groups, markers, lays and progress.</li>
+<li>Open <b class="ui">Rolls</b>, <b class="ui">Stock</b> and <b class="ui">Cutting floor</b> from the explorer to see the same order there.</li>
+</ol>
+<p class="note">The sample replaces the job database in this browser. Save your own work first (<b class="ui">File › Save project file (all work)</b>).</p>
+
+<h2 id="order">6. Make an order</h2>
+<p class="when">Use it when: a buyer's purchase order arrives.</p>
+<ol>
+<li>Choose <b class="ui">File › New order…</b> (<kbd>Alt</kbd>+<kbd>N</kbd>).</li>
+<li>Fill in <b class="ui">Order number (PO)</b>, <b class="ui">Buyer</b>, <b class="ui">Delivery date</b>, the <b class="ui">Style</b>, <b class="ui">Colours</b> and <b class="ui">Sizes</b> (a comma between each). The style must be in the job database: make it first (<a href="#style">section 7</a>), or save the marker that is open in the editor as a style. Choose <b class="ui">Create order</b>.</li>
+<li>On the order screen, type the garments for each colour and size in <b class="ui">Quantities by colour and size</b>. Each cell is saved when you leave it.</li>
+<li>Check <b class="ui">Fabric groups</b>: one row for each fabric of the style (the first is the main fabric). Choose <b class="ui">Edit…</b> on a row to type its name, width, weight (GSM) and price per metre or per kg. The costing uses them; a value nobody typed shows as "not set". The history keeps the old and new values.</li>
+</ol>
+<figure><img src="manual/order.webp" width="1024" height="600" alt="Order PO-24117: order facts, progress tiles (ordered, planned, spread, cut, issued, every fabric), quantities by colour and size, fabric groups and progress by colour and size." loading="lazy"><figcaption>An order: quantities, fabric groups and progress in one screen.</figcaption></figure>
+<p>Many orders at once: <b class="ui">File › Import › Import orders (CSV or Excel)…</b>. Download the template on <b class="ui">Tools › Order and roll import</b>, keep its column names, preview, fix every row that is marked, then import.</p>
+
+<h2 id="style">7. Make a style and its marker</h2>
+<p class="when">Use it when: you have no CAD pattern and want to start from a basic block.</p>
+<ol>
+<li>Choose <b class="ui">Make a style</b> on Home (or <b class="ui">Job › Make a style</b>).</li>
+<li><b class="ui">Style</b>: give the style a name and choose a block (T-shirt, shirt, kurta, trouser, polo, track pant, A-line skirt) or a blank sheet.</li>
+<li><b class="ui">Pattern</b>: check the pieces. Drag points, change seam allowances, add notches. <b class="ui">Undo</b> takes back any change.</li>
+<li><b class="ui">Grade</b>: check the size chart, the block checks and the spec sheet.</li>
+<li><b class="ui">Marker</b> has five parts. <b class="ui">Lay</b>: the fabric width, open, folded or tube fabric, the nap direction and the layers. <b class="ui">Gaps</b>: the space between pieces. <b class="ui">Stripes</b>: stripe or check repeats and the points that must match.</li>
+<li><b class="ui">Nest</b>: choose the search time (<b class="ui">Quick · 30 s</b>, <b class="ui">Production · 2 min</b> or <b class="ui">Overnight · 15 min</b>) and make the marker. The marker gets shorter while BETA searches; stopping keeps the best checked marker so far. Read <b class="ui">Checks</b> under the drawing.</li>
+<li><b class="ui">Cut files</b>: export DXF, plotter PLT or a full-size PDF, or <b class="ui">Save to an order</b>.</li>
+</ol>
+<figure><img src="manual/style-marker.webp" width="1024" height="600" alt="The Marker step of Make a style: a T-shirt marker in four sizes on 152.4 cm open fabric, with the length and the share of fabric in pieces." loading="lazy"><figcaption>The Marker step: pieces by size, length and the share of fabric used.</figcaption></figure>
+<p class="note">The blocks pass BETA's automatic checks (seam lengths, notches and grain in every size), but they need a sewn sample and a pattern master's review before you cut an order.</p>
+
+<h2 id="markers">8. Markers from DXF files; save and approve</h2>
+<p class="when">Use it when: your patterns come from a CAD system as DXF-AAMA or ASTM files.</p>
+<ol>
+<li>Choose <b class="ui">Marker from DXF files</b> on Home (or <b class="ui">File › Open DXF pieces or marker file…</b>). For a base size with grade rules, use <b class="ui">File › Import › Open a graded DXF (base size + .RUL)…</b>.</li>
+<li>Check any opening questions and import report: units, sizes, piece names, warnings and the left/right pairs. A fully labelled file with no warnings can open without a report. Check its pieces and sizes in the piece bank, and the <b class="ui">DXF import options</b> under Properties. Fix any problem before you go on.</li>
+<li>In the <b class="ui">Marker editor</b>, set the fabric width, the nap, gaps and the size ratio. Choose <b class="ui">Nest marker</b>.</li>
+<li>Read <b class="ui">Checks</b>. A marker with a failed check cannot be exported or approved.</li>
+<li>Edit by hand if you want: move, turn, bump or compact pieces; <kbd>Ctrl</kbd>+<kbd>Z</kbd> undoes.</li>
+<li>Save it to its order: <b class="ui">Marker › Save marker to job database…</b> (<kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>S</kbd>). Choose the order and the fabric group.</li>
+<li>On the order screen, check its status. If it is <b class="ui">Draft</b>, right-click the marker in <b class="ui">Markers</b> (on a phone: press and hold) and choose <b class="ui">Approve for cutting</b>. If it is already <b class="ui">Approved</b>, it is ready for the cut plan. An approved marker is locked; a change makes a new version.</li>
+</ol>
+<figure><img src="manual/marker-editor.webp" width="1024" height="600" alt="The marker editor with a nested marker, the piece bank on the left and the properties on the right." loading="lazy"><figcaption>The marker editor: piece bank, marker and properties.</figcaption></figure>
+<p>Many markers at once (for example overnight): <b class="ui">Marker › Batch markers</b>.</p>
+
+<h2 id="plan">9. Plan the cut</h2>
+<p class="when">Use it when: an order has quantities and approved markers, and you need lays.</p>
+<ol>
+<li>Open the order and choose <b class="ui">Make cut plan</b>.</li>
+<li>Choose the colour. <b class="ui">Use order quantities</b> fills the garments for each size.</li>
+<li>Check the lay limits: <b class="ui">Max plies per lay</b> (the table or knife limit, in plies) and <b class="ui">Max garments per marker</b>.</li>
+<li>Choose <b class="ui">Make cut plan</b>. Read the progress while BETA searches. Once it has a complete checked plan, <b class="ui">Stop and keep the best plan</b> keeps that plan. Read the lays: marker, plies (and passes on folded or tube fabric), cloth for each lay, and the total. On striped or checked fabric every pass takes a whole number of repeats, so each ply starts on the stripe; the cloth includes that.</li>
+<li>If the planner makes a new marker, it is saved as a draft. Open it from the order, read its Checks and approve it for cutting before preparing the lay (<a href="#markers">section 8</a>).</li>
+<li>For an order with several colours, <b class="ui">Plan all colours</b> makes one plan for each colour with the approved markers.</li>
+<li>The plan is saved to the order at once. The screen may move to the next colour that needs planning. Choose <b class="ui">Open order</b> to review the saved lays, numbered L-001, L-002 and so on.</li>
+</ol>
+<figure><img src="manual/cut-plan.webp" width="1024" height="600" alt="A cut plan: lays with marker, plies, cloth per lay and the total cloth." loading="lazy"><figcaption>A cut plan: each lay with its marker, plies and cloth.</figcaption></figure>
+<p class="note">If no single shade group of the colour holds a lay, BETA says so as soon as the plan is saved (one lay takes one shade group): shorten the lay and plan the rest from the other shade (<a href="#changes">section 15</a>).</p>
+<p class="note">A cut plan is a proposal for you to check, not an order to cut. Cutting more than the order needs an approval: <b class="ui">Cutting › Approve overcut…</b> (who, how many, why).</p>
+<p>To compare fabric widths and prices for an order, open <b class="ui">Compare fabric widths and order cost</b> on the Cut plan screen.</p>
+
+<h2 id="rolls">10. Receive and inspect rolls</h2>
+<p class="when">Use it when: fabric arrives from the mill.</p>
+<ol>
+<li>Open <b class="ui">Cutting › Rolls</b>. Choose the order's fabric under <b class="ui">Receive into fabric</b>.</li>
+<li>For each roll: <b class="ui">Roll id</b>, <b class="ui">Lot</b>, <b class="ui">Dye lot</b>, <b class="ui">Shade group</b>, <b class="ui">Ticket length</b>, <b class="ui">Measured length</b> (metres), <b class="ui">Usable width</b> (without the selvedges) and the measured shrinkage. Choose <b class="ui">Save roll</b>.</li>
+<li>For a packing list, use <b class="ui">Import roll list…</b> with the <b class="ui">CSV template</b>.</li>
+<li>Inspect: add each fault with its position and points (four-point system). A roll above the buyer's limit fails and is not used unless someone approves it.</li>
+</ol>
+<figure><img src="manual/rolls.webp" width="1024" height="600" alt="The Rolls screen: the form to add a roll and the table of the order's rolls with lot, shade, lengths, width and shrinkage." loading="lazy"><figcaption>Rolls of an order, with lot, shade, lengths and width.</figcaption></figure>
+<p class="note">Rolls are entered in metres. Knit rolls invoiced in kilograms are converted by hand: metres = kg ÷ (GSM ÷ 1000 × laid-flat width in m × layers), with 2 layers for tube fabric. Example: 25 kg of 160 GSM tube, 56 cm laid flat = 25 ÷ (0.16 × 0.56 × 2) = 139.5 m.</p>
+
+<h2 id="spread">11. Prepare a lay and spread it</h2>
+<p class="when">Use it when: a planned lay goes to the spreading table.</p>
+<ol>
+<li>Open <b class="ui">Cutting floor</b> from the explorer, then choose <b class="ui">Spreading</b>. Choose the job lay under <b class="ui">Marker source</b>.</li>
+<li>The lay number, order and colour come from the job database and are locked. Enter the <b class="ui">Cutting table</b>.</li>
+<li>Tick the rolls for this lay. BETA lists only rolls of this colour and fabric that are wide enough.</li>
+<li>Choose <b class="ui">Prepare lay</b>. BETA gives each roll its passes and works out the roll ends.</li>
+<li>Choose <b class="ui">Print lay sheet</b> and give it to the spreader. It names the order, style, marker and version, the size ratio and the garments per size. Striped or checked fabric gets a Stripes block (repeat, where the first stripe sits from the table head, the match pairs, lay every ply on the stripe); one-way fabric gets a Nap block. Under <b class="ui">Release files</b> you also get the spreader files, the ply sticker order, the bundle tickets and the stickers.</li>
+<li>After Prepare lay, return to the order or <b class="ui">Bundles and tickets</b> and choose <b class="ui">Open on the floor</b>. A prepared lay uses <b class="ui">Cutting floor &rsaquo; Cut tracking</b> for its next steps.</li>
+<li>In Cut tracking, choose the lay. Enter the <b class="ui">Actual passes</b> spread. For each opened roll, enter <b class="ui">Measured issued length (m)</b> and <b class="ui">Reusable end bits returned (m)</b>. Use zero only for a verified zero return. Enter the date, operator and a measurement note, then record the spread. Fewer passes need a note and new tickets and stickers; extra passes need replanning.</li>
+</ol>
+<figure><img src="manual/spreading.webp" width="1024" height="600" alt="Cutting floor, Spreading: lay L-004 chosen, its order and colour locked, the cutting table, passes and four rolls ticked." loading="lazy"><figcaption>Spreading: a lay from the job database, with its rolls ticked.</figcaption></figure>
+<p class="note">One lay uses one shade group: rolls of different shades are not mixed in one lay. If no shade group has enough cloth, Prepare lay says what each shade holds: shorten the lay (<a href="#changes">section 15</a>) and plan the rest from the other shade. On folded or tube fabric one pass gives two plies; the lay sheet, the tickets and the stickers say both (for example "Passes 21-25 (plies 41-50)").</p>
+
+<h2 id="cut">12. Cut, bundle and print tickets</h2>
+<p class="when">Use it when: the lay is spread, cut and bundled.</p>
+<ol>
+<li>Open <b class="ui">Cutting &rsaquo; Bundles and tickets</b>. For a prepared lay, choose <b class="ui">Open on the floor</b> to open <b class="ui">Cutting floor &rsaquo; Cut tracking</b>, then select the lay.</li>
+<li>Record the spread measurements first (<a href="#spread">section 11</a>). Record cut only when cutting is complete. Record bundled only when bundling is complete. Each action offers the next state; do not record work before it is done.</li>
+<li>Print the bundle tickets (A4 or US Letter, with QR codes) and the 100 &times; 50 mm stickers from <b class="ui">Cutting floor &rsaquo; Spreading</b>, under <b class="ui">Release files</b>: choose the prepared lay, then the file. They are ready as soon as the lay is prepared. If actual passes changed, print new tickets and stickers.</li>
+<li>A lay with no prepared floor sheet has order-screen next-step buttons, including <b class="ui">Start spreading</b>. Once a sheet is prepared, use Cut tracking and its measured roll lengths for all later steps.</li>
+</ol>
+<p><b>Correct a mistake:</b> In Orders, Lays, right-click the lay. Admin can choose <b class="ui">Correct actual plies…</b> for a wrong count, or <b class="ui">Correct cut lay…</b> to return a mistaken cut to spread. Enter who and why. Resolve issued bundles, damage and recuts first. Measured cloth stays recorded. Print new tickets and stickers after changing actual plies.</p>
+<figure><img src="manual/cut-tracking.webp" width="1024" height="600" alt="Cut tracking for a prepared lay: actual passes and measured issued and returned metres for each opened roll." loading="lazy"><figcaption>Cut tracking: record actual passes and measured roll lengths before recording the spread.</figcaption></figure>
+<figure><img src="manual/bundles.webp" width="1024" height="600" alt="Bundles and tickets for order PO-24117: each lay with its status and next step, including Open on the floor for the prepared lay L-004, and the bundles by lay and size with the garments issued." loading="lazy"><figcaption>Bundles and tickets: the next step of every lay, and the bundles by size.</figcaption></figure>
+
+<h2 id="sewing">13. Re-cuts and issue to sewing</h2>
+<p class="when">Use it when: parts are damaged, or bundles go to a sewing line.</p>
+<ol>
+<li>Damaged parts: <b class="ui">Re-cuts on Cutting floor</b>. Choose the exact parts (or a whole lost bundle) and the reason. BETA lists the replacement work and tracks it. A record typed by mistake can be taken back.</li>
+<li>Issue to sewing: <b class="ui">Issue to sewing on Cutting floor</b>. Enter the line, date and operator, then scan the QR code on each bundle ticket (a USB scanner works like a keyboard) and press <kbd>Enter</kbd>.</li>
+<li>A bundle scanned twice for the same line counts once; a bundle scanned for another line is shown as a conflict.</li>
+</ol>
+
+<h2 id="stock">14. Stock and remnants</h2>
+<p class="when">Use it when: you issue cloth to the table or keep the ends of rolls.</p>
+<ol>
+<li>Open <b class="ui">Cutting › Stock: rolls, remnants, colour plans</b>. The tiles show the free cloth for each colour and fabric.</li>
+<li>Issue a roll: <b class="ui">Cutting › Issue a roll to the cutting table…</b>, then choose the roll and the lay.</li>
+<li>A lay prepared in Spreading already handles its roll issue. Do not issue it again here. Record its issued and returned metres in <b class="ui">Cut tracking</b>, then receive the measured end here after cutting.</li>
+<li>After cutting, measure the end and receive it: <b class="ui">Cutting › Return an end to stock…</b>. It becomes a remnant with its own label. Check the shade and inspection choices in the return dialog. Leave them checked only after you have made those checks. An unchecked end stays on hold; a checked end can be used at once.</li>
+<li><b class="ui">Stock for a lay</b> finds the smallest piece of stock that holds a lay.</li>
+</ol>
+<figure><img src="manual/stock.webp" width="1024" height="600" alt="The Stock screen: free cloth by colour and fabric, rolls on the table, on hold and failed, and the issue and return controls, and the colour-plan tab." loading="lazy"><figcaption>Stock: free cloth by colour and fabric.</figcaption></figure>
+
+<h2 id="changes">15. Changes after planning</h2>
+<p class="when">Use it when: the buyer changes the order, a lay must change, or the pattern changes.</p>
+<p>Cancel, shorten and withdraw commands ask <b class="ui">Decided by</b> and <b class="ui">Reason</b>, and keep both in the history.</p>
+<ul>
+<li><strong>More or fewer garments:</strong> change the cells on the order screen. Lays that are no longer needed are named in a notice above the lays.</li>
+<li><strong>Cancel or shorten a lay:</strong> right-click the lay on the order screen (on a phone: press and hold) and choose <b class="ui">Cancel lay…</b> or <b class="ui">Shorten lay…</b>. Then make a cut plan for the garments that are left.</li>
+<li><strong>Cancel an order:</strong> <b class="ui">Cancel order</b> on the order screen. What was already cut stays recorded.</li>
+<li><strong>Withdraw a marker approval:</strong> right-click the marker and choose <b class="ui">Withdraw approval…</b>.</li>
+<li><strong>Pattern changed:</strong> <b class="ui">Job › Pattern revisions and stale markers</b>. Markers and plans from an older pattern are marked <b class="ui">Stale</b> and cannot be approved, plotted or cut until you make them again.</li>
+</ul>
+
+<h2 id="plot">16. Plot and print a marker</h2>
+<p class="when">Use it when: the marker goes to a plotter, a cutter or paper.</p>
+<ol>
+<li>Open the marker (from its order: double-click it in <b class="ui">Markers</b>).</li>
+<li>Choose <b class="ui">File › Plot and print marker…</b>. Choose the plotter profile, the title block and what to draw (notches, drill holes, labels). The preview shows the page or the roll.</li>
+<li>The first time on a new plotter, plot the 100 mm calibration square and measure it. Correct the profile if it is not 100 mm.</li>
+<li>Choose PDF (full size) or PLT. For a cutter, <b class="ui">File › Export marker › ISO cutter file</b> writes a generic ISO file: test it on your machine before production.</li>
+</ol>
+
+<h2 id="reports">17. Reports and costing</h2>
+<p class="when">Use it when: you need numbers for the office, the buyer or the cost sheet.</p>
+<ul>
+<li><b class="ui">Tools › Reports</b> lists every report and where it is made.</li>
+<li>Tables with an <b class="ui">Export</b> control export to Excel or CSV.</li>
+<li>Marker consumption and cost: open the marker from its order and choose <b class="ui">File › Export marker › Excel report</b>. The <b class="ui">Costing</b> sheet gives metres, square metres and kilograms per garment and per dozen, from the fabric group's weight (GSM) and price (typed with <b class="ui">Edit…</b> on the order's fabric; "Price not set" until then).</li>
+<li>Daily floor numbers, cloth used and work in progress: <b class="ui">Dashboard on Cutting floor</b>.</li>
+</ul>
+
+<h2 id="save">18. Save, back up and move your work</h2>
+<p class="when">Use it when: you want a copy of your work, or to move it to another computer.</p>
+<ul>
+<li><b class="ui">File › Save project file (all work)</b> (<kbd>Ctrl</kbd>+<kbd>S</kbd>) writes one file with everything: the job database, the current marker, the cut plan and the floor records. <b class="ui">File › Open project file…</b> opens it again, on any computer.</li>
+<li><b class="ui">File › Job database</b> saves or opens only the job database (<code>.betajob</code>).</li>
+<li>Keep a project file at least once a day, and before you clear the browser, change computers or open the sample factory.</li>
+<li>On a factory server, an admin makes a backup while people work: <b class="ui">your name › Download a backup</b> in the status bar. The server's administrator can also run <code>beta-marker jobdb backup</code> every night and put a backup back with <code>beta-marker jobdb restore</code> (<a href="https://github.com/sohitqwer-del/beta-cutting-room/blob/main/marker/docs/SELF-HOSTING.md#backup-and-restore">backup and restore</a>).</li>
+<li>Old floor records or a backup from an earlier version: <b class="ui">File › Import › Import old floor records or backup…</b>. BETA shows a preview first, and importing the same file twice adds nothing.</li>
+</ul>
+<p class="note">Browser storage belongs to one browser on one device. A private window forgets it; clearing site data deletes it. The project file is your backup.</p>
+
+<p>If the server refuses a missing or damaged change journal, keep the job file and its sidecars. Ask the administrator to restore a checked backup or review the loss reported by repair. After restore or repair, reload when the page shows its notice before entering more work.</p>
+
+<h2 id="server">19. Work together on a factory server</h2>
+<p class="when">Use it when: several people in the factory work on the same orders.</p>
+<ol>
+<li>The administrator runs <code>beta-marker serve</code> on one computer of the factory network with a shared job database file and a users file. The steps are in <a href="https://github.com/sohitqwer-del/beta-cutting-room/blob/main/marker/docs/SELF-HOSTING.md">SELF-HOSTING</a>.</li>
+<li>Everyone opens the server's address in a browser and signs in with their name and password.</li>
+<li>Each person has a role: Admin, Pattern, Marker, Cutting, Store or Viewer. A command your role may not use is greyed out, and its tooltip says why.</li>
+<li>Other people's changes appear on your screen within a few seconds. Two people can type in different cells of the same order.</li>
+<li>Every change is kept with who made it and the old and new values: <b class="ui">your name › Audit log</b> in the status bar.</li>
+<li>After too many wrong passwords on one computer, sign-in there pauses for a while. An admin can clear it: <b class="ui">your name › Users › Clear sign-in pauses</b>.</li>
+</ol>
+<p class="note">Without a connection to the server, BETA does not take changes: it says so, and nothing is saved on the side. The server has no HTTPS of its own: put it behind a reverse proxy, and never expose it to the internet.</p>
+
+<h2 id="words">20. Words used in the cutting room</h2>
+<table>
+<thead><tr><th scope="col">Word</th><th scope="col">Meaning</th></tr></thead>
+<tbody>
+<tr><th scope="row">Marker</th><td>The layout of all pattern pieces of one or more garments on the fabric width. A shorter marker uses less fabric.</td></tr>
+<tr><th scope="row">Ratio</th><td>How many garments of each size one marker holds, for example S1 M2 L2 XL1.</td></tr>
+<tr><th scope="row">Ply</th><td>One layer of fabric on the table.</td></tr>
+<tr><th scope="row">Pass</th><td>One length of fabric spread from the roll: one ply on open fabric, two plies on folded or tube fabric.</td></tr>
+<tr><th scope="row">Lay</th><td>A stack of plies cut with one marker. Garments in a lay = marker ratio × passes.</td></tr>
+<tr><th scope="row">Efficiency, yield</th><td>The share of the fabric under the marker that ends up in pieces. Yield counts only the pieces you need.</td></tr>
+<tr><th scope="row">Shade group</th><td>Rolls that look the same colour. One lay uses one shade group.</td></tr>
+<tr><th scope="row">Remnant</th><td>The measured end of a roll, kept in stock with its own label.</td></tr>
+<tr><th scope="row">Overcut</th><td>Garments cut above the order. Each colour and size needs an approval.</td></tr>
+<tr><th scope="row">Stale</th><td>A marker or plan made from a pattern that has changed since. It cannot be cut.</td></tr>
+</tbody></table>
+<p>More words: <b class="ui">Help › User manual</b> in the app, below this manual, and <a href="https://github.com/sohitqwer-del/beta-cutting-room/blob/main/marker/docs/PLIES.md">plies, passes and lays</a>.</p>
+
+<h2 id="help">21. When something goes wrong</h2>
+<ul>
+<li><strong>A message you do not understand:</strong> read it to the end; most messages say what to do next. <b class="ui">Help › Send feedback or report a problem…</b> prepares a report; you decide what is sent.</li>
+<li><strong>"Not saved":</strong> the change did not reach storage or the server. Make it again, and save a project file.</li>
+<li><strong>Work missing after clearing the browser:</strong> open your last project file (<a href="#save">section 18</a>).</li>
+<li><strong>Report a bug or ask for a feature:</strong> <a href="https://github.com/sohitqwer-del/beta-cutting-room/issues">GitHub issues</a> (public: do not attach a buyer's files), or email <a href="mailto:sohitqwer@gmail.com">sohitqwer@gmail.com</a>.</li>
+</ul>
+<p>What BETA does not do yet, or has not proven, is listed honestly in the <a href="https://github.com/sohitqwer-del/beta-cutting-room/blob/main/marker/docs/FEATURES.md">feature list</a> and the <a href="https://github.com/sohitqwer-del/beta-cutting-room/blob/main/marker/docs/FAQ.md">questions and answers</a>.</p>
+</main>
+<footer>
+<p>BETA Cutting Room 1.0.0 user manual, November 2026. BETA Cutting Room is free and open-source software (Apache-2.0) by Sohit and contributors, built with the help of modern AI coding tools. The sample factory and every name in the pictures are invented.</p>
+<p class="back"><a href="https://sohitqwer-del.github.io/beta-cutting-room/">BETA Cutting Room website</a> · <a href="https://github.com/sohitqwer-del/beta-cutting-room">Source code</a></p>
+</footer>
+</body></html>

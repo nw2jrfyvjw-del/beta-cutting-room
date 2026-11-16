@@ -128,16 +128,27 @@ pub fn dispatch(request: &Value) -> Result<Value, String> {
                 "spec_sheet" => {
                     output(beta_pattern_core::block_checks::spec_sheet(&doc).map_err(plain)?)
                 }
-                "export_spec_sheet" => output(
-                    beta_pattern_core::spec_export::export(
-                        &doc,
-                        &field::<String>(request, "format")?,
-                    )
-                    .map_err(plain)?,
-                ),
+                "export_spec_sheet" => {
+                    // int15 (C15-16): names in other scripts print from the app's pictures
+                    // (`text_images`); the names that had none come back as `text_needed`.
+                    let images: Vec<beta_marker_core::pdf_text::TextImage> =
+                        match request.get("text_images") {
+                            Some(v) if !v.is_null() => serde_json::from_value(v.clone())
+                                .map_err(|e| format!("Check text_images: {e}"))?,
+                            _ => vec![],
+                        };
+                    let format = field::<String>(request, "format")?;
+                    let (file, needed) = beta_marker_core::pdf_text::with_images(&images, || {
+                        beta_pattern_core::spec_export::export(&doc, &format)
+                    })?;
+                    let mut value = output(file.map_err(plain)?)?;
+                    value["text_needed"] = json!(needed);
+                    Ok(value)
+                }
                 "to_job" => {
                     output(style::to_job(&doc, &field(request, "settings")?).map_err(plain)?)
                 }
+                "fabric_groups" => output(style::fabric_groups(&doc)),
                 _ => Err(format!("Unknown style action '{action}'.")),
             }
         }
@@ -160,6 +171,15 @@ mod tests {
         let graded = dispatch(&json!({"action":"grade","document":edited})).unwrap();
         assert_eq!(graded["sizes"].as_object().unwrap().len(), 5);
         assert!(dispatch(&json!({"action":"edit","document":doc,"operations":[{"op":"delete_object","id":"front.A"}]})).is_err());
+    }
+    #[test]
+    fn dispatch_lists_fabric_groups_main_first() {
+        let doc = dispatch(&json!({"action":"create","request":{"block":"t_shirt"}})).unwrap();
+        let groups = dispatch(&json!({"action":"fabric_groups","document":doc})).unwrap();
+        assert_eq!(groups[0]["label"], "main fabric");
+        assert_eq!(groups[0]["main"], true);
+        assert_eq!(groups[1]["label"], "rib");
+        assert_eq!(groups[1]["material"], "rib");
     }
     #[test]
     fn dispatcher_rejects_malformed_requests_without_panics() {

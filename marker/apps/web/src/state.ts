@@ -41,7 +41,7 @@ export function emptyResult(job: Job): MarkerResult {
 /** Parse enough of the wire shape to keep malformed files out of the viewer. Rust checks garment rules. */
 export function readDocument(text: string): Job | MarkerResult {
   const value = JSON.parse(text) as Record<string, unknown>;
-  if (!value || typeof value !== 'object') throw new Error('Choose a BETA Marker job or result JSON file.');
+  if (!value || typeof value !== 'object') throw new Error('Choose a BETA marker job or placements file.');
   const finite = (n: unknown): n is number => typeof n === 'number' && Number.isFinite(n);
   const point = (p: unknown): boolean => Array.isArray(p) && p.length === 2 && p.every(finite);
   const optional = (v: unknown, check: (v: unknown) => boolean): boolean => v === undefined || check(v);

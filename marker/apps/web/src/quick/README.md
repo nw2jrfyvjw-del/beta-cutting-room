@@ -12,8 +12,8 @@ Paper-pattern sets now keep reusable outlines and settings, an inventory by fabr
 | `pattern-set.ts` | Bounded local archive transport. Rust validates imported geometry; review and tape checks restart. |
 | `units.ts`, `geometry.ts`, `projector.ts` | Unit conversion, savings, homography for outlines over the photo, projector calibration and parts. |
 | `ui.ts`, `quick.css`, `art.ts` | The screen. |
-| `i18n.ts`, `locales/` | English source; Hindi and Tamil drafts for native review. |
+| `i18n.ts`, `locales/en.json` | All Quick Marker words, by key. |
 | `pwa.ts`, `../../public/sw.js`, `../../public/manifest.json` | Offline install. The Vite plugin `offline-precache` writes `dist/precache.json`. |
 
-Checks: `npx vitest run marker/apps/web/src/quick` (worktree root). Smoke in the Vite app opened at `?quick-mock=1#/quick`:
+Checks: `npx vitest run marker/apps/web/src/quick` (repository root). Smoke in the Vite app opened at `?quick-mock=1#/quick`:
 `const s = await import('/src/quick/quick-smoke.mjs'); await s.runQuickSmoke();` (nesting uses the local Rust WASM worker when available, then the native fallback; practice results remain labelled).

@@ -159,6 +159,7 @@ mod tests {
     fn reserved_fabric_is_included_in_length_and_efficiency() -> Result<()> {
         let job = fixture();
         let result = MarkerResult {
+            search: None,
             format: RESULT_FORMAT.into(),
             job_name: job.name.clone(),
             width: 100.,

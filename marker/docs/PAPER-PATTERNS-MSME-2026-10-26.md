@@ -1,6 +1,6 @@
 # Paper patterns for a small factory
 
-The local branch `marker/paper-patterns-msme` extends Photo to marker. It starts from existing paper patterns. It does not require the operator to draft with CAD formulas.
+Photo to marker can start from existing paper patterns. It does not require the operator to draft with CAD formulas.
 
 ## Operator workflow
 

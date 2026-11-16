@@ -195,7 +195,8 @@ fn interior(polygon: &[Pt]) -> Result<(Pt, f64)> {
         }
     }
     xs.sort_by(f64::total_cmp);
-    #[allow(clippy::chunks_exact_to_as_chunks)] let pair = xs // 0.7.0: tested code kept; use as_chunks next round.
+    #[allow(clippy::chunks_exact_to_as_chunks)]
+    let pair = xs // 0.7.0: tested code kept; use as_chunks next round.
         .chunks_exact(2)
         .max_by(|a, b| (a[1] - a[0]).total_cmp(&(b[1] - b[0])))
         .context("Label outline has no interior")?;

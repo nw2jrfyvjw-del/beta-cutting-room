@@ -1,5 +1,6 @@
 //! R12 writer using the public numbered-layer AAMA conventions.
 
+use crate::Units;
 use crate::pattern::BetaFields;
 use anyhow::{Context, Result, ensure};
 use beta_marker_core::{MarkKind, Piece, Pt};
@@ -7,25 +8,30 @@ use std::fmt::Write;
 
 pub(crate) struct Writer {
     pub out: String,
+    /// Millimetres per drawing unit (1 for mm, 25.4 for inches).
+    pub unit_mm: f64,
 }
 
 impl Writer {
     pub fn new() -> Self {
-        Self { out: String::new() }
+        Self {
+            out: String::new(),
+            unit_mm: 1.0,
+        }
     }
     pub fn pair(&mut self, code: i32, value: impl std::fmt::Display) {
         // Writing into a String cannot fail.
         let _ = writeln!(self.out, "{code}\n{value}");
     }
     pub fn point(&mut self, code: i32, p: Pt) {
-        self.pair(code, format_args!("{:.8}", p[0]));
-        self.pair(code + 10, format_args!("{:.8}", p[1]));
+        self.pair(code, format_args!("{:.8}", p[0] / self.unit_mm));
+        self.pair(code + 10, format_args!("{:.8}", p[1] / self.unit_mm));
     }
     pub fn text(&mut self, p: Pt, text: &str) {
         self.pair(0, "TEXT");
         self.pair(8, 15);
         self.point(10, p);
-        self.pair(40, 3);
+        self.pair(40, 3.0 / self.unit_mm);
         self.pair(1, text.replace('\r', "").replace('\n', "\\P"));
     }
     pub fn line(&mut self, layer: i32, a: Pt, b: Pt) {
@@ -48,28 +54,22 @@ impl Writer {
         self.pair(0, "SEQEND");
         self.pair(8, layer);
     }
-    pub fn header(&mut self, inches: bool, dialect: &str) {
-        self.pair(
-            999,
-            format!(
-                "BETA Marker {dialect}; original parametric patterns when used by make_testdata"
-            ),
-        );
+    fn header_body(&mut self, insunits: i32) {
         self.pair(0, "SECTION");
         self.pair(2, "HEADER");
         self.pair(9, "$ACADVER");
         self.pair(1, "AC1009");
         self.pair(9, "$INSUNITS");
-        self.pair(70, if inches { 1 } else { 4 });
+        self.pair(70, insunits);
         self.pair(9, "$MEASUREMENT");
-        self.pair(70, if inches { 0 } else { 1 });
+        self.pair(70, if insunits == 1 { 0 } else { 1 });
         self.pair(0, "ENDSEC");
         self.pair(0, "SECTION");
         self.pair(2, "TABLES");
         self.pair(0, "TABLE");
         self.pair(2, "LAYER");
-        self.pair(70, 10);
-        for layer in [0, 1, 2, 3, 4, 6, 7, 8, 13, 15] {
+        self.pair(70, 11);
+        for layer in [0, 1, 2, 3, 4, 6, 7, 8, 13, 14, 15] {
             self.pair(0, "LAYER");
             self.pair(2, layer);
             self.pair(70, 0);
@@ -88,12 +88,72 @@ impl Writer {
     }
 }
 
+/// Output units and dialect label for [`export_aama_with`].
+#[derive(Debug, Clone, Copy, serde::Serialize, serde::Deserialize)]
+pub struct ExportOptions {
+    /// Millimetres (default) or inches. Centimetres are also accepted.
+    #[serde(default)]
+    pub units: Units,
+    /// Write an ASTM comment so readers can tell the dialect.
+    #[serde(default)]
+    pub astm: bool,
+}
+impl Default for ExportOptions {
+    fn default() -> Self {
+        Self {
+            units: Units::Mm,
+            astm: false,
+        }
+    }
+}
+/// True for internal lines that mark the stitch (sew) line. They use layer 14.
+pub(crate) fn is_sew_line(text: Option<&str>) -> bool {
+    text.is_some_and(|t| {
+        let t = t.trim().to_ascii_lowercase();
+        ["sew line", "seam line", "stitch line"]
+            .iter()
+            .any(|k| t.starts_with(k))
+    })
+}
+
 /// Write AAMA-style R12 ASCII DXF in millimetres, with one inserted BLOCK per
 /// piece. Standard TEXT stores name, size, quantity and material. A `BETA:` TEXT
 /// extension preserves ID, mirrored count, rotation and buffer for round trips.
 pub fn export_aama(pieces: &[Piece]) -> Result<String> {
+    export_aama_with(pieces, &ExportOptions::default())
+}
+
+/// As [`export_aama`], in the chosen units. Internal lines labelled "sew line"
+/// (or seam/stitch line) go to AAMA layer 14 so the seam allowance survives.
+pub fn export_aama_with(pieces: &[Piece], opts: &ExportOptions) -> Result<String> {
     let mut w = Writer::new();
-    w.header(false, "AAMA");
+    let units_text = match opts.units {
+        Units::Inch => "ENGLISH",
+        Units::Cm => "CM",
+        Units::Mm | Units::Auto => "METRIC",
+    };
+    w.pair(
+        999,
+        format!(
+            "BETA Marker {}; units {units_text}",
+            if opts.astm {
+                "ASTM-style export"
+            } else {
+                "AAMA"
+            }
+        ),
+    );
+    // $INSUNITS: 1 inch, 4 mm, 5 cm.
+    w.header_body(match opts.units {
+        Units::Inch => 1,
+        Units::Cm => 5,
+        _ => 4,
+    });
+    w.unit_mm = match opts.units {
+        Units::Inch => 25.4,
+        Units::Cm => 10.0,
+        _ => 1.0,
+    };
     w.pair(0, "SECTION");
     w.pair(2, "BLOCKS");
     for (i, p) in pieces.iter().enumerate() {
@@ -161,7 +221,9 @@ pub fn export_aama(pieces: &[Piece]) -> Result<String> {
                 MarkKind::Line | MarkKind::Notch | MarkKind::Drill => {
                     if !m.points.is_empty() {
                         w.polyline(
-                            if m.kind == MarkKind::Line {
+                            if m.kind == MarkKind::Line && is_sew_line(m.text.as_deref()) {
+                                14
+                            } else if m.kind == MarkKind::Line {
                                 8
                             } else if m.kind == MarkKind::Drill {
                                 13
@@ -210,6 +272,7 @@ pub fn export_aama(pieces: &[Piece]) -> Result<String> {
             mirror_quantity: p.mirror_quantity,
             rotation: p.rotation,
             buffer: p.buffer,
+            fold_line: p.fold_line,
         };
         w.text(
             [0.0, 0.0],
@@ -221,7 +284,7 @@ pub fn export_aama(pieces: &[Piece]) -> Result<String> {
     w.pair(0, "ENDSEC");
     w.pair(0, "SECTION");
     w.pair(2, "ENTITIES");
-    w.text([0.0, 0.0], "Units: METRIC");
+    w.text([0.0, 0.0], &format!("Units: {units_text}"));
     for i in 0..pieces.len() {
         w.pair(0, "INSERT");
         w.pair(8, 0);

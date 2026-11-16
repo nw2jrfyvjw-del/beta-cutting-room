@@ -5,7 +5,7 @@
     "Folded and tubular garment comparisons need useful yield as well as occupied footprint efficiency; see the report."
   ],
   "conditions": {
-    "background_load": "Shared machine; archived conditions.json CPU samples and per-task timestamps document load. No claim of exclusive CPU use.",
+    "background_load": "Other programs ran on the same computer; archived conditions.json CPU samples and per-task timestamps document load. No claim of exclusive CPU use.",
     "budget_label": "60 s",
     "budget_s": 60.0,
     "jobs": 4,

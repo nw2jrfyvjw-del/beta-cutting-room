@@ -25,6 +25,45 @@ pub struct RollDefect {
     /// How to handle this flaw in a spread.
     #[serde(default)]
     pub action: DefectAction,
+    /// fix13a (C13-04): who chose the action, when and why. Absent until someone decides.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub decision: Option<DefectDecision>,
+}
+
+/// A recorded decision on one flaw (accept it in the cloth, or cut it out at spreading).
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct DefectDecision {
+    /// Person who decided.
+    pub by: String,
+    /// Calendar date in YYYY-MM-DD form.
+    pub date: String,
+    /// Reason, for example the buyer's approval.
+    #[serde(default)]
+    pub note: String,
+}
+
+/// fix13a (C13-04): cloth skipped after a cut-out flaw before the next pass starts, in metres.
+pub const SKIP_MARGIN_M: f64 = 0.02;
+
+impl RollDefect {
+    /// Start and end of the flaw along the roll, in metres.
+    pub fn span_m(&self) -> (f64, f64) {
+        (self.along_m, self.along_m + self.length_mm / 1000.0)
+    }
+    /// True when spreading must not lay a pass over this flaw on a marker of this width.
+    pub fn blocks(&self, marker_width_mm: f64) -> bool {
+        self.action != DefectAction::Ignore && self.across_mm < marker_width_mm
+    }
+}
+
+/// fix13a (C13-11): a roll this much narrower than the marker still counts as wide enough.
+/// Screens show widths to 0.1 cm, so a roll typed as the width shown (147.3 cm for a
+/// 1473.2 mm marker) is never refused for less than half a millimetre.
+pub const WIDTH_TOLERANCE_MM: f64 = 0.5;
+
+/// True when a roll of this usable width can take a marker of that width.
+pub fn wide_enough(roll_width_mm: f64, marker_width_mm: f64) -> bool {
+    roll_width_mm + WIDTH_TOLERANCE_MM + 1e-8 >= marker_width_mm
 }
 
 /// A flaw can stay in the cloth, become a marker exclusion or be removed.
@@ -107,6 +146,19 @@ impl RollRegister {
             positive(r.ticket_length_m, "ticket length")?;
             positive(r.measured_length_m, "measured length")?;
             positive(r.usable_width_mm, "usable width")?;
+            // fix12: a width typed in the wrong unit (1550 cm for 155 cm) is refused in words.
+            ensure!(
+                r.usable_width_mm <= 5000.0,
+                "roll {}: usable width {:.0} mm is more than 5 m. Check the unit (cm or mm).",
+                r.id,
+                r.usable_width_mm
+            );
+            ensure!(
+                r.measured_length_m <= 10_000.0,
+                "roll {}: measured length {:.0} m is more than 10 km. Check the unit.",
+                r.id,
+                r.measured_length_m
+            );
             positive(
                 r.measured_length_m * r.usable_width_mm / 1000.0,
                 "measured area",

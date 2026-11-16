@@ -116,6 +116,7 @@ mod tests {
     fn marker(job: &Job, placements: Vec<Placement>) -> MarkerResult {
         let m = compute_metrics(job, &placements);
         MarkerResult {
+            search: None,
             format: RESULT_FORMAT.into(),
             job_name: job.name.clone(),
             width: job.fabric.width,

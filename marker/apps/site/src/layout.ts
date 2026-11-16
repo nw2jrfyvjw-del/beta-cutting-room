@@ -103,7 +103,6 @@ ${main}
     <div class="footer-about">
       <p class="footer-brand">${logo}${brandName}</p>
       <p>${site.tagline} Version ${site.version}. Your files stay on your device.</p>
-      <p class="footer-fun"><span aria-hidden="true">✦</span> A fun project, built with the help of modern AI tools.</p>
       <p class="muted small">This website has no trackers and no cookies, and it loads nothing from other servers.</p>
     </div>
     <nav class="footer-col" aria-label="Pages"><h2 class="footer-h">Pages</h2>${navLinks(meta.file, 'footer-list')}</nav>

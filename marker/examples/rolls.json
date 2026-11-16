@@ -1,0 +1,172 @@
+{
+ "rolls": [
+  {
+   "id": "EX-01",
+   "lot": "LOT-A",
+   "dye_lot": "LOT-A/D1",
+   "shade_group": "S1",
+   "ticket_length_m": 62.9,
+   "measured_length_m": 62.4,
+   "usable_width_mm": 1500.0,
+   "shrinkage": {
+    "length_pct": 2.0,
+    "width_pct": 1.0
+   },
+   "defects": []
+  },
+  {
+   "id": "EX-02",
+   "lot": "LOT-A",
+   "dye_lot": "LOT-A/D1",
+   "shade_group": "S1",
+   "ticket_length_m": 59.4,
+   "measured_length_m": 58.9,
+   "usable_width_mm": 1500.0,
+   "shrinkage": {
+    "length_pct": 2.0,
+    "width_pct": 1.0
+   },
+   "defects": []
+  },
+  {
+   "id": "EX-03",
+   "lot": "LOT-A",
+   "dye_lot": "LOT-A/D1",
+   "shade_group": "S1",
+   "ticket_length_m": 71.7,
+   "measured_length_m": 71.2,
+   "usable_width_mm": 1500.0,
+   "shrinkage": {
+    "length_pct": 2.0,
+    "width_pct": 1.0
+   },
+   "defects": []
+  },
+  {
+   "id": "EX-04",
+   "lot": "LOT-A",
+   "dye_lot": "LOT-A/D1",
+   "shade_group": "S1",
+   "ticket_length_m": 66.5,
+   "measured_length_m": 66.0,
+   "usable_width_mm": 1500.0,
+   "shrinkage": {
+    "length_pct": 2.0,
+    "width_pct": 1.0
+   },
+   "defects": []
+  },
+  {
+   "id": "EX-05",
+   "lot": "LOT-A",
+   "dye_lot": "LOT-A/D1",
+   "shade_group": "S1",
+   "ticket_length_m": 50.0,
+   "measured_length_m": 49.5,
+   "usable_width_mm": 1500.0,
+   "shrinkage": {
+    "length_pct": 2.0,
+    "width_pct": 1.0
+   },
+   "defects": []
+  },
+  {
+   "id": "EX-06",
+   "lot": "LOT-A",
+   "dye_lot": "LOT-A/D1",
+   "shade_group": "S1",
+   "ticket_length_m": 80.6,
+   "measured_length_m": 80.1,
+   "usable_width_mm": 1500.0,
+   "shrinkage": {
+    "length_pct": 2.0,
+    "width_pct": 1.0
+   },
+   "defects": []
+  },
+  {
+   "id": "EX-07",
+   "lot": "LOT-A",
+   "dye_lot": "LOT-A/D1",
+   "shade_group": "S1",
+   "ticket_length_m": 55.8,
+   "measured_length_m": 55.3,
+   "usable_width_mm": 1500.0,
+   "shrinkage": {
+    "length_pct": 2.0,
+    "width_pct": 1.0
+   },
+   "defects": []
+  },
+  {
+   "id": "EX-08",
+   "lot": "LOT-A",
+   "dye_lot": "LOT-A/D1",
+   "shade_group": "S2",
+   "ticket_length_m": 64.2,
+   "measured_length_m": 63.7,
+   "usable_width_mm": 1500.0,
+   "shrinkage": {
+    "length_pct": 2.0,
+    "width_pct": 1.0
+   },
+   "defects": []
+  },
+  {
+   "id": "EX-09",
+   "lot": "LOT-A",
+   "dye_lot": "LOT-A/D1",
+   "shade_group": "S2",
+   "ticket_length_m": 70.3,
+   "measured_length_m": 69.8,
+   "usable_width_mm": 1500.0,
+   "shrinkage": {
+    "length_pct": 2.0,
+    "width_pct": 1.0
+   },
+   "defects": []
+  },
+  {
+   "id": "EX-10",
+   "lot": "LOT-A",
+   "dye_lot": "LOT-A/D1",
+   "shade_group": "S2",
+   "ticket_length_m": 53.1,
+   "measured_length_m": 52.6,
+   "usable_width_mm": 1500.0,
+   "shrinkage": {
+    "length_pct": 2.0,
+    "width_pct": 1.0
+   },
+   "defects": []
+  },
+  {
+   "id": "EX-11",
+   "lot": "LOT-A",
+   "dye_lot": "LOT-A/D1",
+   "shade_group": "S2",
+   "ticket_length_m": 74.9,
+   "measured_length_m": 74.4,
+   "usable_width_mm": 1500.0,
+   "shrinkage": {
+    "length_pct": 2.0,
+    "width_pct": 1.0
+   },
+   "defects": []
+  },
+  {
+   "id": "EX-12",
+   "lot": "LOT-A",
+   "dye_lot": "LOT-A/D1",
+   "shade_group": "S2",
+   "ticket_length_m": 60.5,
+   "measured_length_m": 60.0,
+   "usable_width_mm": 1500.0,
+   "shrinkage": {
+    "length_pct": 2.0,
+    "width_pct": 1.0
+   },
+   "defects": []
+  }
+ ]
+}

@@ -1,0 +1,65 @@
+/* Shared job database on a BETA server (fix14b, C14-01): sign-in, status bar user, locked controls, admin screen.
+   Uses the shell tokens (style.css section 1); loaded only when the page came from a server with a job file. */
+
+.server-dialog { width: min(440px, calc(100vw - 32px)); }
+.server-dialog .srv-brand { display: flex; align-items: center; gap: var(--sp-2); color: var(--text-3); font-size: var(--fs-s); margin-bottom: var(--sp-3); }
+.server-dialog .srv-brand .icon { color: var(--accent); }
+.server-dialog h2 { margin: 0 0 var(--sp-2); }
+.server-dialog .srv-fields { display: grid; gap: var(--sp-3); margin: var(--sp-4) 0 var(--sp-2); }
+.server-dialog .srv-fields label { display: grid; gap: var(--sp-1); font-weight: 600; }
+.server-dialog .srv-fields input:not([type="checkbox"]) { width: 100%; }
+.server-dialog .srv-fields .hint { margin: calc(var(--sp-2) * -1) 0 0; }
+.server-dialog .srv-check { display: flex !important; align-items: center; gap: var(--sp-2); font-weight: 400 !important; }
+.server-dialog .error-text:empty { display: none; }
+.server-dialog::backdrop { background: rgb(10 20 16 / 72%); }
+
+/* Status bar: who is signed in, role, connection. */
+#statusbar .sb-server { background: none; border: 0; border-right: 1px solid var(--chrome-line); border-radius: 0; font: inherit; color: var(--chrome-text); cursor: pointer; min-height: 0; }
+#statusbar .sb-server:hover { background: var(--chrome-hover); }
+#statusbar .sb-server:focus-visible { outline: 2px solid var(--focus); outline-offset: -2px; }
+.sb-server .sb-server-dot { width: 8px; height: 8px; border-radius: var(--r-pill); background: #3fb37a; box-shadow: 0 0 0 1px rgb(0 0 0 / 30%); }
+.sb-server[data-connection="offline"] .sb-server-dot, .sb-server[data-connection="signed-out"] .sb-server-dot { background: #e5533d; }
+.sb-server[data-connection="offline"], .sb-server[data-connection="signed-out"] { color: #ffd2c9 !important; }
+.sb-server .sb-server-state { color: var(--chrome-muted); }
+@media (max-width: 720px) { .sb-server .sb-server-state { display: none; } }
+
+/* A control the signed-in role may not use: visible, focusable, clearly not usable. */
+.perm-locked, button.perm-locked:hover { opacity: .55; cursor: not-allowed !important; filter: grayscale(.4); }
+input.perm-locked { background: var(--surface-2); }
+@media (forced-colors: active) { .perm-locked { opacity: 1; border-style: dashed !important; color: GrayText !important; } }
+
+/* Account panel */
+.account-dialog { width: min(520px, calc(100vw - 32px)); }
+.account-dialog .facts { display: grid; gap: var(--sp-2); margin: var(--sp-3) 0; }
+.account-dialog .facts div { display: grid; grid-template-columns: 110px 1fr; gap: var(--sp-3); }
+.account-dialog .facts dt { color: var(--text-3); }
+.account-dialog .facts dd { margin: 0; }
+.account-dialog .dialog-actions { flex-wrap: wrap; }
+
+/* Admin screen: audit log and users, nearly full screen. */
+.server-admin { width: min(1280px, calc(100vw - 32px)); max-width: none; height: min(860px, calc(100vh - 32px)); max-height: none; padding: 0; overflow: hidden; }
+.server-admin > .dialog-body { display: flex; flex-direction: column; height: 100%; padding: var(--sp-4); gap: var(--sp-3); box-sizing: border-box; }
+.server-admin .adm-head { display: flex; align-items: center; gap: var(--sp-4); }
+.server-admin .adm-head h2 { margin: 0; }
+.server-admin .adm-head .tabbar { flex: 1; display: flex; gap: var(--sp-1); }
+.server-admin .adm-head [role="tab"] { display: inline-flex; align-items: center; gap: var(--sp-2); }
+.server-admin .adm-head [role="tab"][aria-selected="true"] { background: var(--accent-soft); color: var(--accent-text); border-color: var(--accent); }
+.server-admin .adm-panel { flex: 1; min-height: 0; overflow: auto; }
+.server-admin .adm-tools { display: flex; flex-wrap: wrap; align-items: end; gap: var(--sp-3); margin-bottom: var(--sp-2); }
+.server-admin .adm-tools label { display: grid; gap: var(--sp-1); font-size: var(--fs-s); color: var(--text-2); }
+.server-admin .adm-tools .push { flex: 1; }
+.server-admin .adm-table { width: 100%; border-collapse: collapse; font-size: var(--fs-s); }
+.server-admin .adm-table th, .server-admin .adm-table td { text-align: left; vertical-align: top; padding: 4px 8px; border-bottom: 1px solid var(--line); }
+.server-admin .adm-table thead th { position: sticky; top: 0; background: var(--panel-head); z-index: 1; }
+.server-admin .adm-table .nowrap { white-space: nowrap; }
+.server-admin .adm-changes { margin: 0; padding-left: 1.1em; }
+.server-admin .adm-rec { color: var(--text-3); }
+.server-admin .adm-old { color: var(--danger); text-decoration: line-through; text-decoration-thickness: 1px; }
+.server-admin .adm-new { color: var(--ok); font-weight: 600; }
+.server-admin .adm-actions { display: flex; flex-wrap: wrap; gap: var(--sp-2); align-items: center; }
+.server-admin .adm-off td { color: var(--text-3); }
+.server-admin .adm-add { margin-top: var(--sp-5); padding-top: var(--sp-4); border-top: 1px solid var(--line); }
+.server-admin .adm-add .fields { display: flex; flex-wrap: wrap; gap: var(--sp-3); }
+.server-admin .adm-add label, .server-admin .adm-pass { display: grid; gap: var(--sp-1); }
+.server-admin .error-text:empty { display: none; }
+@media (max-width: 720px) { .server-admin .adm-table thead { display: none; } .server-admin .adm-table tr { display: grid; padding: var(--sp-2) 0; border-bottom: 1px solid var(--line); } .server-admin .adm-table td { border: 0; padding: 2px 4px; } }

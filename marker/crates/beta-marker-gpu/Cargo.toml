@@ -1,12 +1,12 @@
 [package]
 name = "beta-marker-gpu"
-version = "0.8.0"
+version = "1.0.0"
 edition = "2024"
 rust-version = "1.90"
 license = "Apache-2.0"
 description = "Experimental headless GPU raster proposals for exact-validated garment nesting"
 
-# The lead can register this crate after reviewing the paired evidence.
+# The maintainer can register this crate after reviewing the paired evidence.
 [workspace]
 resolver = "3"
 

@@ -1,51 +1,65 @@
-# Three 10-minute starts
+# Four 10-minute starts
 
 Open the [browser app](https://sohitqwer-del.github.io/beta-cutting-room/app/).
-No account is needed. Use public samples first. These are time boxes for learning,
-not promises of production readiness. For experimental 0.8 steps, use a matching
-development build; the current public 0.7 app lacks those controls.
+No account is needed. The first visit asks: **Small shop** or **Factory office**.
+You can switch later (Small shop: Menu › Factory office; Factory office:
+View › Small shop mode). Use the built-in samples first. Every task step by
+step, with pictures: the [user manual](https://sohitqwer-del.github.io/beta-cutting-room/docs/user-manual.html) (in the app: Help › User manual). These are time boxes
+for learning, not promises of production readiness.
 
-## Paper patterns on a phone
+## 1. Small shop: how much cloth to buy (phone)
 
-You need flat paper pieces, a whole A4 reference, good light and a tape measure.
-One photographed set is one physical size; take separate photos for other sizes.
+1. **Minutes 0–2:** choose **Small shop**, then **Cloth calculator**. Pick a garment (T-shirt, shirt, kurta, trouser, polo, track pant or A-line skirt).
+2. **Minutes 2–4:** enter how many of each size, then the cloth width (cm or inch).
+3. **Minutes 4–6:** for more than 10 garments, choose how many layers you cut at once; then choose the length of your cutting table. No marker is longer than the table.
+4. **Minutes 6–10:** read the answer, **Buy N m**. A T-shirt or polo also says how much rib to buy, on its own line. Open **Print or send** for A4 pages or the chalk guide, or send it with the phone's share sheet.
 
-1. **Minutes 0–2:** choose **Digitize paper patterns** on Home (the Photo to marker flow). Put pieces apart on a contrasting surface. Put A4 beside them in the same plane. Photograph from above with the whole reference visible.
-2. **Minutes 2–5:** review every outline. Remove bad detections and retake the photo. Confirm part name, size, copy count, left/right pairs and grain. Compare the part inventory with the paper garment set.
-3. **Minutes 5–7, experimental 0.8:** choose a fabric group. Open a piece, select two clear outline points and measure the same straight distance on paper. Enter the measurement and a suitable tolerance. Each included photo needs a passing tape check; any included failing check blocks it. This checks one distance, not every curve.
-4. **Minutes 7–9:** confirm width, open/folded/tube mode and gaps. In 0.8 each group keeps its construction/GSM/settings. Make one group's marker, then inspect counts, grain, useful yield and warnings. Repeat for other fabrics.
-5. **Minute 10:** save the local pattern set in 0.8; keep the source photos separately. Reopening restarts review/checks. Print a small actual-size test and measure it before trusting the full output.
+Expected result: one cloth length. The calculator uses standard blocks, not your
+own pattern; for your own pattern use start 2. It adds 2 cm at each end of every
+layer but no allowance for shrinkage or faults: buy a little extra.
+See [Small shop mode](SHOP-MODE.md).
 
-Expected result: reviewed pieces and a marker for one fabric, or a clear reason
-to retake a photo. If detection fails, stop and retake; do not force acceptance.
-See [paper workflow and limits](PAPER-PATTERNS-MSME-2026-10-26.md).
+## 2. Small shop: your paper pattern (phone)
 
-## Make a style
+You need flat paper pieces, a whole A4 sheet, good light and a tape measure.
+One photo is one size; take separate photos for other sizes. Try **Try with a
+sample photo** first.
 
-1. **Minutes 0–2:** choose **Make a style**, name a trial and select the **T-shirt** block. Keep the example chart for this first pass. It is not a certified size standard.
-2. **Minutes 2–4:** in **Pattern**, inspect the separate pieces. Try one small point/curve edit, then Undo. Check quantities, grain and allowances.
-3. **Minutes 4–6:** in **Grade**, select S/M/L. Inspect the size outlines, block checks and spec sheet. A green length check does not prove fit; edits that change topology need fresh seam review.
-4. **Minutes 6–8:** choose **Lay** → open fabric and enter the actual usable width with units. Set the ratio, physical layers, nap and gaps. Leave stripes off for the first trial.
-5. **Minutes 8–10:** run a short search in **Marker**. Inspect labels, quantities and validation. In **Cut**, export a PDF and save the Style document. Print at actual size and measure a known distance.
+1. **Minutes 0–2:** **Photo of paper pattern**. Put the pieces apart on a contrasting surface with the A4 sheet beside them, in the same plane. Photograph from above with the whole sheet in view.
+2. **Minutes 2–5:** check every piece. Retake the photo if a piece is wrong. Confirm copies and left/right pairs.
+3. **Minutes 5–7:** tape checks. Measure the red line along the grain, then across it, on the paper. BETA makes no marker until the checks pass (2 mm by default).
+4. **Minutes 7–10:** enter garments, cloth width and layers; read the result and print a small part at full size. Measure it before you trust the full print.
 
-Expected result: a saved graded draft and checked sample marker. Next, try
-**Stripes** with a measured repeat and inspect the overlay/report. Before cutting
+Expected result: a marker for your pattern, or a clear reason to retake the
+photo. A tape check proves two distances, not every curve. Real phone photos are
+not yet acceptance-tested. See [paper patterns](PAPER-PATTERNS-MSME-2026-10-26.md).
+
+## 3. Factory office: the sample factory
+
+1. **Minutes 0–2:** choose **Factory office**, then **Open sample factory** on Home (or File › Open sample factory). All names and numbers are invented.
+2. **Minutes 2–4:** open order **PO-24117** from Home or the Library. Read its quantities by colour and size, fabric groups, markers, lays and progress.
+3. **Minutes 4–6:** open an approved marker from the order. Check its version, status, length and efficiency. **Marker › Batch markers** shows the queue.
+4. **Minutes 6–8:** from the order, choose **Make cut plan**. Pick a colour, use the order quantities and run the plan. For several colours, **Plan all colours of the order** makes one plan per colour.
+5. **Minutes 8–10:** open **Rolls**, **Stock** and **Cutting floor**. Save everything with **File › Save project file**.
+
+Expected result: you have seen one job from order to lays. A cut plan is a
+reviewed proposal, not an authorization to cut. See [job database](JOB-DATABASE.md)
+and [plies](PLIES.md).
+
+## 4. Make a style, or start from DXF files
+
+**From a block:**
+
+1. **Minutes 0–2:** **Make a style** on Home; name a trial and choose the **T-shirt** block. The example size chart is not a certified standard.
+2. **Minutes 2–5:** in **Pattern**, inspect the pieces; try one small edit, then Undo. In **Grade**, check the sizes, block checks and spec sheet.
+3. **Minutes 5–10:** in **Marker**, set the lay (open fabric, usable width, ratio, layers, gaps) and run a short nest. Inspect labels, quantities and validation. In **Cut files**, export a PDF, print at actual size and measure a known distance.
+
+**From DXF files:** **Marker from DXF files** on Home. Confirm units, sizes, names
+and warnings, and decide the left/right pairs. Set width, nap, gaps and ratio,
+nest briefly, check every validation issue, then save. For a graded import from
+a base-size DXF, add its .rul file in the Open DXF dialog (**Grade rules (.RUL)**);
+the CLI does the same with `beta-marker import --rules`.
+
+Expected result: a saved draft and a checked sample marker. Before cutting
 orders, sew a sample and have a pattern master review fit and seam allowances.
 See [block checks](../../pattern/docs/BLOCK-CHECKS.md).
-
-## DXF to cut plan
-
-You need a supported, permission-cleared DXF and known units, counts, fabric
-width and order quantities. Start with a demo if these are unknown.
-
-1. **Minutes 0–2:** choose **Marker from files** → **Open DXF**. Confirm units, sizes, names and warnings. Review the default left/right pairing; same-hand copies need an explicit decision. Add a supported RUL file only if needed.
-2. **Minutes 2–4:** set usable width, layout, nap, gaps and required size ratio. Start open for the first trial. Folded/tube width is the doubled fabric's working table width, not its full open width.
-3. **Minutes 4–6:** nest briefly. Inspect every validation issue, quantity and yield. Compare surplus copies on doubled fabric. Save the job/result before exporting.
-4. **Minutes 6–8:** open **Cut plan** through More tools or the cutting workflow. Enter actual order quantities, maximum physical plies, table limits, end allowances and allowed overcut. Run planning. Stop may retain a partial plan: check shortages and overcut before using it.
-5. **Minutes 8–10:** inspect lays, passes and total fabric. Open **Rolls** for inspection/allocation, then **Cutting floor → Spreading** for release work. Without inspected stock, this is a planning trial. Save a browser backup file.
-
-Expected result: a reviewed quantity plan, not an automatic authorization to cut.
-A folded/tube pass has two physical plies; see [plies and examples](PLIES.md).
-Only release after stock, shrinkage, shade, defects and machine scale are checked.
-The experimental 0.8 width/cost comparison is optional and currently open-fabric
-only; read its [limits](WORKFLOW-IMPROVEMENTS-2026-10-25.md).

@@ -1,3 +1,4 @@
+import { engineUrl } from '@beta/marker-wasm/assets';
 import type { DocumentState } from './state';
 import type { EditorOutput } from './editor-core';
 /** One disposable Worker per region preview; abort never modifies the document. */
@@ -12,6 +13,6 @@ export function previewRegion(state:DocumentState, action:Record<string,unknown>
       finish();if(data.output)resolve(data.output);else reject(new Error(data.error??'Area preview failed.'));
     };
     worker.onerror = event => {finish();reject(new Error(event.message||'Area preview worker failed.'));};
-    worker.postMessage({state,action,moduleUrl:new URL('wasm/beta_marker_wasm.js',document.baseURI).href});
+    worker.postMessage({state,action,moduleUrl:engineUrl('wasm/beta_marker_wasm.js',document.baseURI).href});
   });
 }

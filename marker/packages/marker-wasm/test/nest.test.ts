@@ -1,5 +1,5 @@
-import { afterEach, describe, expect, it, vi } from 'vitest';
-import { createMarkerNester } from '../src/nest';
+import { beforeEach, afterEach, describe, expect, it, vi } from 'vitest';
+import { browserCoreLimit, createMarkerNester } from '../src/nest';
 import { installNestWorker, type NestWorkerPort, type NestRuntime } from '../src/nest-worker';
 import type { NestWorkerRequest, NestWorkerResponse, NestProgress } from '../src/nest-types';
 import type { Job, MarkerResult } from '../src/types';
@@ -8,7 +8,8 @@ import fixture from './fixtures/contract.json';
 const job = fixture.job as unknown as Job;
 const result = fixture.result as unknown as MarkerResult;
 const tick = () => new Promise<void>(r => setTimeout(r, 0));
-afterEach(() => vi.useRealTimers());
+beforeEach(() => vi.stubGlobal('navigator', { hardwareConcurrency: 2 }));
+afterEach(() => { vi.useRealTimers(); vi.unstubAllGlobals(); });
 async function until(test: () => boolean) {
   for (let i = 0; i < 100; i++) { if (test()) return; await tick(); }
   throw new Error('Worker test timed out');
@@ -193,7 +194,7 @@ describe('typed worker helper', () => {
     nester.stop();
     expect(worker.messages.at(-1)).toEqual({ type: 'cancel', id: 1 });
     worker.emit({ type: 'done', id: 1, result });
-    expect(await promise).toEqual(result);
+    expect(await promise).toMatchObject({ ...result, runtime_s: expect.any(Number), search: { preset: 'quick', time_limit_s: 30, cores: 1 } });
     nester.dispose();
     expect(worker.terminate).toHaveBeenCalledOnce();
   });
@@ -219,5 +220,131 @@ describe('typed worker helper', () => {
     worker.emit({ type: 'progress', id: 1, progress: { result } as NestProgress });
     await expect(pending).rejects.toThrow('callback failed');
     expect(worker.terminate).toHaveBeenCalledOnce();
+  });
+});
+
+
+describe('worker portfolio', () => {
+  afterEach(() => vi.unstubAllGlobals());
+  it('reuses a worker cancelled before its first marker for the next offline job', async () => {
+    const { nester, worker } = client();
+    worker.emit({ type: 'ready' });
+    await nester.ready;
+    const cancelled = nester.nest(job).catch(error => error as Error);
+    nester.stop();
+    worker.emit({ type: 'error', id: 1, message: 'Error: Search cancelled before a complete marker was available.' });
+    expect(await cancelled).toBeInstanceOf(Error);
+    expect(nester.closed).toBe(false);
+    const next = nester.nest(job);
+    worker.emit({ type: 'done', id: 2, result });
+    expect((await next).placements).toEqual(result.placements);
+    expect(worker.messages.filter(m => m.type === 'init')).toHaveLength(1);
+    nester.dispose();
+  });
+  it('loads the entire pool before ready and reuses workers between jobs', async () => {
+    vi.stubGlobal('navigator', { hardwareConcurrency: 4 });
+    const workers: FakeWorker[] = [];
+    const nester = createMarkerNester({ cores: 2, moduleUrl: 'http://localhost/wasm.js', workerFactory: () => {
+      const worker = new FakeWorker(); workers.push(worker); return worker as unknown as Worker;
+    } });
+    let ready = false;
+    void nester.ready.then(() => { ready = true; });
+    workers[0]!.emit({ type: 'ready' });
+    await tick();
+    expect(ready).toBe(false);
+    workers[1]!.emit({ type: 'ready' });
+    await nester.ready;
+    for (let id = 1; id <= 2; id++) {
+      const pending = nester.nest(job, { cores: 1 });
+      workers[0]!.emit({ type: 'done', id, result });
+      expect((await pending).search?.cores).toBe(1);
+    }
+    expect(workers).toHaveLength(2);
+    expect(workers[1]!.messages.filter(m => m.type === 'nest')).toHaveLength(0);
+    nester.dispose();
+    expect(workers.every(w => w.terminate.mock.calls.length === 1)).toBe(true);
+  });
+  it('bounds initialization and rejects when no worker produces a layout', async () => {
+    vi.useFakeTimers();
+    const { nester, worker } = client();
+    const pending = nester.nest(job).catch(error => error as Error);
+    await vi.advanceTimersByTimeAsync(30000);
+    expect(await pending).toBeInstanceOf(Error);
+    expect(worker.terminate).toHaveBeenCalledOnce();
+    expect(nester.closed).toBe(true);
+  });
+  it('rejects invalid pool settings before dispatch', async () => {
+    const { nester, worker } = client();
+    for (const cores of [0, -1, 1.5, 9, NaN]) await expect(nester.nest(job, { cores })).rejects.toThrow('cores');
+    expect(worker.messages.filter(m => m.type === 'nest')).toHaveLength(0);
+    nester.dispose();
+  });
+  it('caps CPU, phone and low-memory devices conservatively', () => {
+    expect(browserCoreLimit({ hardwareConcurrency: 16 })).toBe(8);
+    expect(browserCoreLimit({ hardwareConcurrency: 1 })).toBe(1);
+    expect(browserCoreLimit({ hardwareConcurrency: 8, userAgent: 'Android' })).toBe(2);
+    expect(browserCoreLimit({ hardwareConcurrency: 16, deviceMemory: 4 })).toBe(2);
+    expect(browserCoreLimit({ hardwareConcurrency: 16, deviceMemory: 2 })).toBe(1);
+  });
+  it('uses independent seeds, strips host options and keeps global best on Stop', async () => {
+    vi.stubGlobal('navigator', { hardwareConcurrency: 8 });
+    const workers: FakeWorker[] = [];
+    const nester = createMarkerNester({ cores: 3, moduleUrl: 'http://localhost/wasm.js', workerFactory: () => {
+      const worker = new FakeWorker(); workers.push(worker); return worker as unknown as Worker;
+    } });
+    workers[0]!.emit({ type: 'ready' });
+    const seen: NestProgress[] = [];
+    const pending = nester.nest(job, { cores: 3, preset: 'production', seed: 42 }, p => seen.push(p));
+    expect(workers).toHaveLength(3);
+    const requests = workers.map(w => w.messages.find(m => m.type === 'nest')!);
+    expect(new Set(requests.map(r => r.type === 'nest' && r.options.seed)).size).toBe(3);
+    for (const r of requests) {
+      expect(r.type === 'nest' && r.options.time_limit_s).toBe(120);
+      expect(r.type === 'nest' && r.options.cores).toBeUndefined();
+      expect(r.type === 'nest' && r.options.preset).toBeUndefined();
+    }
+    for (let i = 0; i < workers.length; i++) {
+      workers[i]!.emit({ type: 'ready' });
+      workers[i]!.emit({ type: 'progress', id: 1, progress: { result: { ...result, length: [100, 80, 120][i]! }, round: 1, done: false } as NestProgress });
+    }
+    expect(seen.map(p => p.result.length)).toEqual([100, 80, 80]);
+    expect(seen.every(p => !p.done)).toBe(true);
+    nester.stop();
+    for (const worker of workers) expect(worker.messages.at(-1)?.type).toBe('cancel');
+    workers[0]!.emit({ type: 'done', id: 1, result: { ...result, length: 100 } });
+    workers[1]!.emit({ type: 'done', id: 1, result: { ...result, length: 80 } });
+    workers[2]!.emit({ type: 'error', id: 1, message: 'failed' });
+    const saved = await pending;
+    expect(saved.length).toBe(80);
+    expect(saved.search).toEqual({ preset: 'production', time_limit_s: 120, cores: 3 });
+    expect(seen.at(-1)?.cancelled).toBe(true);
+    expect(seen.at(-1)?.done).toBe(true);
+    expect(workers[1]!.terminate).not.toHaveBeenCalled();
+    nester.dispose();
+    expect(workers[1]!.terminate).toHaveBeenCalledOnce();
+  });
+  it('prunes the weakest helper workers on schedule and keeps worker 0', async () => {
+    vi.useFakeTimers();
+    vi.stubGlobal('navigator', { hardwareConcurrency: 8 });
+    const workers: FakeWorker[] = [];
+    const nester = createMarkerNester({ cores: 4, moduleUrl: 'http://localhost/wasm.js', workerFactory: () => {
+      const worker = new FakeWorker(); workers.push(worker); return worker as unknown as Worker;
+    } });
+    for (const worker of workers) worker.emit({ type: 'ready' });
+    await vi.advanceTimersByTimeAsync(0);
+    await expect(nester.nest(job, { portfolio: { prune_at: [0.5, 0.4] } })).rejects.toThrow('prune_at');
+    const pending = nester.nest(job, { cores: 4, time_limit_s: 10, seed: 1, portfolio: { prune_at: [0.2], prune_keep: 0.5 } });
+    await vi.advanceTimersByTimeAsync(0);
+    for (let i = 0; i < 4; i++) {
+      workers[i]!.emit({ type: 'progress', id: 1, progress: { result: { ...result, length: [130, 90, 120, 100][i]! }, round: 1, done: false } as NestProgress });
+    }
+    await vi.advanceTimersByTimeAsync(2100);
+    // Helpers 1..3 ranked 90, 100, 120: keep two, stop worker 2. Worker 0 (130) keeps running.
+    expect(workers.map(w => w.messages.some(m => m.type === 'cancel'))).toEqual([false, false, true, false]);
+    workers[2]!.emit({ type: 'done', id: 1, result: { ...result, length: 120 } });
+    for (const i of [0, 1, 3]) workers[i]!.emit({ type: 'done', id: 1, result: { ...result, length: [130, 90, 120, 100][i]! } });
+    const saved = await pending;
+    expect(saved.length).toBe(90);
+    nester.dispose();
   });
 });

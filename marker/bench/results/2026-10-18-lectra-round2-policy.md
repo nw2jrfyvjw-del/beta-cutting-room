@@ -1,4 +1,4 @@
-# Lectra round-2 conversion audit
+# Lectra conversion audit, 18 October 2026
 
 ASSUMPTION: sheet_type 0 is an ordinary rectangular strip. Tier A is exact conditional on that assumption and flip_x meaning x -> -x. Tier B includes A and uses a subset of orientations; codes 2/3 remain diagnostic only.
 

@@ -28,6 +28,24 @@ impl FromStr for Kind {
         }
     }
 }
+/// C14-64: a template field in the words of the import screen ("the order line ID"), not its key ("external_id").
+pub fn field_words(col: &str) -> String {
+    match col {
+        "schema_version" => "the template version".into(),
+        "external_id" => "the order line ID".into(),
+        "purchase_order" => "the PO number".into(),
+        "due_date" => "the delivery date".into(),
+        "id" => "the roll number".into(),
+        "dye_lot" => "the dye lot".into(),
+        "shade_group" => "the shade".into(),
+        "ticket_length_m" => "the ticket length (m)".into(),
+        "measured_length_m" => "the measured length (m)".into(),
+        "usable_width_mm" => "the usable width (mm)".into(),
+        "length_pct" => "the length shrinkage (%)".into(),
+        "width_pct" => "the width shrinkage (%)".into(),
+        other => format!("the {}", other.replace('_', " ")),
+    }
+}
 impl Kind {
     /// Stable version-1 column names and explicit units.
     pub fn columns(self) -> &'static [&'static str] {
@@ -343,7 +361,10 @@ pub fn preview(bytes: &[u8], format: &str, kind: Kind, mapping: &Mapping) -> Res
             out.errors.push(RowError {
                 row: 1,
                 column: (*col).into(),
-                message: format!("Map {col} to one unique source column (currently {name})."),
+                message: format!(
+                    "Choose one column of your file for {} (now: {name}).",
+                    field_words(col)
+                ),
             });
         } else {
             indices.insert(*col, matches[0]);

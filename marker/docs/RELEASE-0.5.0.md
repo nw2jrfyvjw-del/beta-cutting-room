@@ -4,11 +4,11 @@
 > these selected performance tests. See [0.7](RELEASE-0.7.0.md) and
 > [current features](FEATURES.md); do not present these numbers as 0.8 results.
 
-This release builds on `marker/mvp` at `3f0f162`. It is a fun project created
+This release builds on development commit `3f0f162`. It is a fun project created
 with the help of modern AI tools. The packages are unsigned release candidates.
 No release was pushed, published, deployed or uploaded to a public service.
-Only public source and verification inputs were copied to the assigned isolated
-Linux build folder under the authorized server-build workflow.
+Only public source and verification inputs were copied to an isolated
+Linux build folder on the build server.
 
 ## Changes
 
@@ -65,7 +65,7 @@ is claimed. Tukatech, Gerber and Optitex have not been compared.
 Release builds use `deploy/release-build.mjs`: source and Cargo paths map to
 `/build` and `/cargo`, including both Windows separator spellings. CPU settings
 remain portable. Executable and WASM bytes are scanned in UTF-8 and both
-UTF-16 alignments for user, home and worktree paths. No source-directory
+UTF-16 alignments for user, home and source-checkout paths. No source-directory
 reproducibility claim is made from a cached build.
 
 The final check counts, measured Linux ABI and artifact hashes are recorded
@@ -111,7 +111,7 @@ server checks passed with that loader and with the host's glibc 2.43.
 The loader wrapper's checksum in raw runtime logs identifies the wrapper;
 the artifact manifest and table identify the actual ELF. This verifies the
 older runtime path, not an entire clean Ubuntu installation. The tools and
-extracted libc stayed in the assigned user folder; no host service or system
+extracted libc stayed in a separate user folder; no host service or system
 package was installed. The compiler tools are MIT. The extracted LGPL libc
 is a test prerequisite and is not part of the release archive.
 
@@ -128,7 +128,7 @@ is a test prerequisite and is not part of the release archive.
   offline reload, a real engine scan of a public synthetic photo, nesting,
   PDF output, sharing and projector geometry. No API requests or uncaught exceptions.
 - Release remapping helper: 3 tests passed. Actual executable and WASM scans
-  found no Windows user, Linux home or source-worktree paths.
+  found no Windows user, Linux home or source-checkout paths.
 
 Ignored tests are opt-in evidence or longer runs and are not counted as passes.
 The first Windows run reproduced the new locked-coordinate regression before
@@ -148,7 +148,7 @@ validation success. The one-second search has startup/validation overhead;
 this observed time is not a hard real-time guarantee. The audit now checks
 exact locked-placement membership, because valid output may reorder placements.
 
-## Artifacts and handoff
+## Artifacts
 
 Files are under `$CARGO_TARGET_DIR/releases/0.5.0/`. The installer name has no
 spaces. Every archive entry was read and compared with staging: 73 Windows
@@ -166,7 +166,7 @@ The Windows CLI is 21,375,719 bytes, SHA-256
 The Linux ELF is 14,791,688 bytes, SHA-256
 `c3bad877af7137d1a38df6985c739ce42b0f872726e6b1d1e5d9d7cbf95534c3`.
 The desktop executable, installer, both CLIs and all three WASM files had
-zero matches for Windows user, Linux home or any local worktree-directory path
+zero matches for Windows user, Linux home or any local source-checkout path
 in UTF-8 and both UTF-16 alignments. Compressed payloads are covered by the
 matching uncompressed executable and archive checks. This does not establish
 bit-for-bit reproducibility or a clean-PC installer acceptance test.
@@ -189,8 +189,8 @@ Pages file; raw build inputs and check logs are separate local evidence.
 The manifest records the source commit, tool versions, Linux runtime, binary
 hashes, Pages file hashes and the individual screenshot hashes.
 
-The lead receives the local packages and Pages folder for review. No GitHub
+The maintainer receives the local packages and Pages folder for review. No GitHub
 operation, public release upload, publication, deployment, service installation
 or release tag was performed. The isolated Linux build and verification folder
-remain available for the lead. Signing or changing any package requires new
+remain available for the maintainer. Signing or changing any package requires new
 hashes and matching site download fields.

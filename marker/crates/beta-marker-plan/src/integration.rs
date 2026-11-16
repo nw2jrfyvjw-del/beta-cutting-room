@@ -42,8 +42,7 @@ pub fn spreading_requests(
             );
             Ok(LayRequest {
                 id: format!("L{:03}", i + 1),
-                marker_length_m: (lay.marker_length_mm + 2.0 * plan.options.end_allowance_mm)
-                    / 1000.0,
+                marker_length_m: plan.options.pass_mm(lay.marker_length_mm) / 1000.0,
                 fabric_width_mm: width_mm,
                 plies: lay.passes,
                 shade_rule: ShadePolicy::SameGroup,

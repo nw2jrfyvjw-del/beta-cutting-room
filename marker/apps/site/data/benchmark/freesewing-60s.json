@@ -5,7 +5,7 @@
     "Generated tailoring drafts on open 1500 mm fabric, S1 M2 L2 XL1, no nap and zero gap. No commercial reference is available."
   ],
   "conditions": {
-    "background_load": "Shared machine; see archived load.log and conditions.json. No claim of exclusive CPU use.",
+    "background_load": "Other programs ran on the same computer; see archived load.log and conditions.json. No claim of exclusive CPU use.",
     "budget_label": "60 s",
     "budget_s": 60.0,
     "jobs": 4,

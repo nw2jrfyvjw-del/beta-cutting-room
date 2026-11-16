@@ -1,6 +1,6 @@
 # Browser factory files and live layouts
 
-Round 0.7 contract. All geometry and file generation run in Rust. These calls
+Contract since 0.7. All geometry and file generation run in Rust. These calls
 load local WASM assets and work offline after those assets are cached.
 
 ```ts
@@ -46,7 +46,7 @@ const report = importer.importDxf(bytes, { units: 'auto', pairs: false }, option
 ```
 
 This is the native `beta-marker-dxf` importer, with the same `ImportReport`
-(pieces, sizes, units, dialect, warnings and `pairs_assumed`). Since round 0.7
+(pieces, sizes, units, dialect, warnings and `pairs_assumed`). Since 0.7
 an omitted `pairs` means `true`, natively and in WASM: an even Quantity of an
 asymmetric piece becomes left/right copies and `pairs_assumed` is `true`;
 symmetric pieces keep same-hand copies. Pass `pairs: false` for same-hand copies. Source units accept `auto`, `mm`,
@@ -142,7 +142,7 @@ These fixtures are synthetic or pre-existing public fixtures. The optional
 rule-table parser remains experimental; arbitrary vendor dialect support is
 not implied by these checks.
 
-## Round 0.7 verification (22 October 2026)
+## 0.7 verification (22 October 2026)
 
 Native reference files and the remapped release WASM passed exact byte comparison:
 
@@ -175,20 +175,18 @@ Marker baseline was 3,894,325 raw / 1,170,555 gzip. The complete addition is
 raw increase excluded the importer and is not the final download-size increase.
 
 Build all four modules through `deploy/release-build.mjs` (`marker-wasm`,
-`pattern-wasm`, `floor-wasm`, and `cutroom-wasm` since plan7) with the external Cargo target and three build jobs.
+`pattern-wasm`, `floor-wasm`, and `cutroom-wasm` since 0.7) with the external Cargo target and three build jobs.
 Set `BETA_SKIP_WASM_BUILD=1` when running `npm run build:static -w @beta/marker-web`
 afterwards: its default rebuild would otherwise replace the remapped modules.
 Each actual packaged `out/static-app/wasm/*_bg.wasm` passed
 `node deploy/release-build.mjs --verify <file>` (UTF-8 and UTF-16 path scans).
 
-Completed gates:
+Completed gates at 0.7 (current counts: [release notes](RELEASE-1.0.0.md#tests)):
 
-- Marker `cargo test --workspace`: **451 passed, 0 failed, 9 ignored** by the
-  existing suite; includes 39 DXF, 27 export and 51 nesting unit tests.
-- Pattern `cargo test --workspace`: **114 passed, 0 failed**, including doctests.
+- Marker and Pattern workspace tests passed at 0.7. Current totals are in the release notes above.
 - Both workspaces `cargo clippy --workspace --all-targets`: passed. Marker has
   one non-blocking `chunks_exact_to_as_chunks` suggestion in `labels.rs`.
-- Root Vitest: **436 passed across 40 files**; workspace TypeScript checks passed.
+- Root Vitest and workspace TypeScript checks passed at 0.7.
 - Three remapped release WASM builds, static packaging and three packaged-module
   path scans passed.
 - The saved first-session static Style smoke remains **14 / 14**, with seven
@@ -198,7 +196,7 @@ Completed gates:
   were reviewed, not rerun in the verification session; production code did not
   change after them.
 
-Remaining limits: the nine opt-in Rust tests were not enabled; machine/plotter
+Remaining limits: the opt-in Rust tests were not enabled in that historical run; machine/plotter
 calibration and arbitrary vendor dialect acceptance are outside these synthetic
 parity checks. ISO still uses the existing generic profile. No private factory
 data or derived artifacts are included.

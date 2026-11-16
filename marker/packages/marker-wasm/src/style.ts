@@ -1,6 +1,8 @@
+import { engineUrl } from './assets';
 /** From scratch to cut. Rust owns validation and geometry; edits return snapshots. */
 import type { DrawingObject, PatternDocument, PatternPiece, PatternValue, Annotation, GradeRule, PatternGrade } from './pattern';
 import type { Fabric, Job, Json, MarkerResult, MatchRule, MatchReport, MatchSummary, Piece, Pt, Spacing } from './types';
+import { withTextImages, type TextImage } from './pdf-text';
 
 export type BlockKind = 't_shirt' | 'shirt' | 'trouser' | 'a_line_skirt' | 'kurta' | 'polo' | 'track_pant';
 export interface SizeChart {
@@ -71,6 +73,8 @@ export interface LaySettings {
 export interface RepeatBand {
   axis: 'x' | 'y'; offset_mm: number; width_mm: number; colour: string;
 }
+/** One fabric of a style (C13-01): `material` goes into `StyleJobSettings.material`; screens show `label`. */
+export interface FabricGroup { material: string | null; label: string; main: boolean; pieces: string[] }
 export interface StyleJobSettings {
   /** Choose one fabric group for the marker; required when a style mixes materials. */
   material?: string;
@@ -106,6 +110,8 @@ export interface StyleCore<TOperation = StyleOperation, TMatch extends MatchSumm
   /** Default checks supplied by a generated block; recomputed after edits/grading. */
   block_seams(document: PatternDocument): SeamReport[];
   to_job(document: PatternDocument, settings: StyleJobSettings): Job;
+  /** The fabrics the style is cut from, main fabric first (C13-01). One marker per group. */
+  fabric_groups(document: PatternDocument): FabricGroup[];
   overlay(job: Job, result: MarkerResult, options?: OverlayOptions): MarkerOverlay<TMatch>;
 }
 export interface RawStyle { style_command(request: string): string }
@@ -129,16 +135,22 @@ export function bindStyleCore(raw: RawStyle): NativeStyleCore {
     block_seams: document => call({ action: 'block_seams', document }),
     block_checks: document => call({ action: 'block_checks', document }),
     spec_sheet: document => call({ action: 'spec_sheet', document }),
-    export_spec_sheet: (document, format) => call({ action: 'export_spec_sheet', document, format }),
+    // int15 (C15-16): a style or measure named in another script prints from a picture drawn with this computer's
+    // fonts (as the floor tickets do), not as Unicode code points.
+    export_spec_sheet: (document, format) => withTextImages((images: TextImage[]) => {
+      const file = call<SpecFile>({ action: 'export_spec_sheet', document, format, ...(images.length ? { text_images: images } : {}) });
+      return { value: file, needed: file.text_needed ?? [] };
+    }).value,
     to_job: (document, settings) => call({ action: 'to_job', document, settings }),
+    fabric_groups: document => call({ action: 'fabric_groups', document }),
     overlay: (job, result, options = {}) => call({ action: 'overlay', job, result, options }),
   };
 }
 /** Offline local WASM. New calls fail clearly if a stale WASM build is installed. */
 export async function loadStyleCore(moduleUrl?: string | URL): Promise<NativeStyleCore> {
-  const url = new URL(moduleUrl ?? 'wasm/beta_pattern_wasm.js', document.baseURI);
+  const url = engineUrl(moduleUrl ?? 'wasm/beta_pattern_wasm.js', document.baseURI);
   const raw = await import(/* @vite-ignore */ url.href) as RawStyle & { default(options: { module_or_path: URL }): Promise<unknown> };
-  await raw.default({ module_or_path: new URL('./beta_pattern_wasm_bg.wasm', url) });
+  await raw.default({ module_or_path: engineUrl('./beta_pattern_wasm_bg.wasm', url) });
   if (typeof raw.style_command !== 'function') throw new Error('Update the local Pattern WASM files to use style tools.');
   return bindStyleCore(raw);
 }
@@ -163,7 +175,7 @@ export interface SpecSheet {
   schema: 'beta-pattern.spec/v1'; style: string; block: BlockKind; unit: 'mm';
   sizes: string[]; base_size: string; rows: PointOfMeasure[]; notes: string[];
 }
-export interface SpecFile { filename: string; mime: string; bytes: number[] }
+export interface SpecFile { filename: string; mime: string; bytes: number[]; /** Names still printed as code points (no picture could be drawn). */ text_needed?: string[] }
 /** Additive native APIs; legacy StyleCore test doubles remain source-compatible. */
 export interface StyleQualityCore {
   block_checks(document: PatternDocument): BlockReport;

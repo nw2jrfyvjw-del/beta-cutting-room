@@ -126,7 +126,8 @@ fn tshirt_edit_grade_fold_match_nest_30_seconds_validate_and_export() {
         }),
         repeat_bands: vec![],
         piece_settings: BTreeMap::new(),
-        material: None,
+        // The T-shirt neck rib is its own fabric (C11-20): this marker is the main fabric.
+        material: Some("shell".into()),
         matches: vec![MatchRule {
             a: PointRef {
                 piece_id: "front".into(),
@@ -166,7 +167,9 @@ fn tshirt_edit_grade_fold_match_nest_30_seconds_validate_and_export() {
             .iter()
             .all(|m| m.pass && m.error_mm.unwrap() <= 0.1 + 1e-9 && m.offset_mm[1].is_none())
     );
-    assert!((overlay.spread_length_mm - result.length - 30.).abs() < 0.01);
+    let repeat = job.fabric.repeat.unwrap().period_x.unwrap();
+    let expected = ((result.length + 30.0) / repeat - 1e-9).ceil() * repeat;
+    assert!((overlay.spread_length_mm - expected).abs() < 0.01);
     for line in &overlay.stripes {
         let poly = &overlay.outlines[line.placement].points;
         assert!(marker::style::contains(line.points[0], poly));

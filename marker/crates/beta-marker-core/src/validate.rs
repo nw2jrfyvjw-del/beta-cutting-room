@@ -54,8 +54,17 @@ pub fn validate(job: &Job, result: &MarkerResult) -> ValidationReport {
         ..ValidationReport::default()
     };
     let by_id: HashMap<_, _> = job.pieces.iter().map(|p| (p.id.as_str(), p)).collect();
-    let interchangeable: HashMap<_, _> = job.pieces.iter().map(|p| (p.id.as_str(),
-        job.fabric.layout != Layout::Open && crate::rules::layer_hands_interchangeable(job, p))).collect();
+    let interchangeable: HashMap<_, _> = job
+        .pieces
+        .iter()
+        .map(|p| {
+            (
+                p.id.as_str(),
+                job.fabric.layout != Layout::Open
+                    && crate::rules::layer_hands_interchangeable(job, p),
+            )
+        })
+        .collect();
     for p in &job.pieces {
         if p.block_margin.is_some_and(|v| !v.is_finite() || v < 0.0) {
             report.errors.push(issue(

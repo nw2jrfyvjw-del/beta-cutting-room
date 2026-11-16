@@ -5,7 +5,7 @@ import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { cleanVoice, duration, ffmpeg, loudness, normalize } from './audio.mjs';
 const root = resolve(process.argv[2]);
-const cases = ['heera-baseline', 'kokoro-heart', 'kokoro-emma', 'piper-ljspeech', 'kokoro-hindi-omega', 'kokoro-hindi-alpha'];
+const cases = ['heera-baseline', 'kokoro-heart', 'kokoro-emma', 'piper-ljspeech'];
 const reference = JSON.parse(readFileSync(join(root, 'kokoro-heart', 'voice.json'), 'utf8'));
 const report = [];
 for (const name of cases) {

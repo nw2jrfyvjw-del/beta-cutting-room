@@ -89,6 +89,10 @@ pub struct AllocationSettings {
     pub heuristic_trials: usize,
     /// Bound the backtracking search for one spliced ply.
     pub splice_node_limit: usize,
+    /// fix13a (C13-04): never lay a pass over a flaw that is not accepted (action other
+    /// than `ignore`). The pass ends before the flaw and the next pass starts after it;
+    /// the skipped cloth is reported in `LaySpread::skips` and counted as waste.
+    pub skip_defects: bool,
 }
 
 impl Default for AllocationSettings {
@@ -100,6 +104,7 @@ impl Default for AllocationSettings {
             exact_node_limit: 100_000,
             heuristic_trials: 24,
             splice_node_limit: 4000,
+            skip_defects: false,
         }
     }
 }
@@ -164,6 +169,30 @@ pub struct LaySpread {
     pub segments: Vec<SpreadSegment>,
     /// Joins between pieces of one ply.
     pub splices: Vec<SpliceInstruction>,
+    /// Cloth skipped at cut-out flaws before a pass, in execution order.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub skips: Vec<DefectSkip>,
+}
+
+/// fix13a (C13-04): roll cloth the spreader cuts out because it holds a flaw.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct DefectSkip {
+    /// Source stock identity.
+    pub roll_id: String,
+    /// One-based pass that starts after the skipped cloth.
+    pub before_ply: u32,
+    /// Start of the skipped cloth on the roll, in metres.
+    pub from_m: f64,
+    /// End of the skipped cloth on the roll, in metres (flaw end plus a small margin).
+    pub to_m: f64,
+    /// Skipped length, in metres.
+    pub lost_m: f64,
+    /// Flaws inside the skipped cloth.
+    pub defect_ids: Vec<String>,
+}
+
+fn is_zero(v: &f64) -> bool {
+    *v == 0.0
 }
 
 /// Whole-register material balance. Unopened stock is not called waste.
@@ -205,7 +234,10 @@ pub struct SpreadingPlan {
     pub total_end_bits_m: f64,
     /// Sum of physical splice overlaps, in metres.
     pub splice_overlap_waste_m: f64,
-    /// End-bit exposure plus physical splice overlaps, in linear metres.
+    /// fix13a (C13-04): cloth skipped at cut-out flaws, in metres.
+    #[serde(default, skip_serializing_if = "is_zero")]
+    pub defect_skip_waste_m: f64,
+    /// End-bit exposure plus physical splice overlaps and skipped flaws, in linear metres.
     pub total_waste_m: f64,
     /// Measured length of rolls never opened, in metres.
     pub unopened_stock_m: f64,
@@ -234,12 +266,68 @@ fn identity(r: &crate::Roll) -> ShadeIdentity {
 }
 
 fn eligible(lay: &LayRequest, r: &crate::Roll) -> bool {
-    r.usable_width_mm + EPS >= lay.fabric_width_mm
+    crate::wide_enough(r.usable_width_mm, lay.fabric_width_mm)
         && (lay.eligible_roll_ids.is_empty() || lay.eligible_roll_ids.contains(&r.id))
         && match &lay.shade_rule {
             ShadePolicy::Required { identity: wanted } => *wanted == identity(r),
             _ => true,
         }
+}
+
+/// fix13a (C13-04): first start at or after `cursor` where `need` metres hold no blocking
+/// flaw (with the skip margin after it). None when the roll has no such stretch left.
+pub(crate) fn clear_start(r: &crate::Roll, cursor: f64, need: f64, width_mm: f64) -> Option<f64> {
+    let mut p = cursor;
+    loop {
+        let hit = r
+            .defects
+            .iter()
+            .filter(|d| d.blocks(width_mm))
+            .map(|d| d.span_m())
+            .filter(|(a, b)| *b + crate::SKIP_MARGIN_M > p + EPS && *a < p + need - EPS)
+            .map(|(_, b)| b + crate::SKIP_MARGIN_M)
+            .fold(None, |m: Option<f64>, b| Some(m.map_or(b, |m| m.max(b))));
+        match hit {
+            Some(b) if b > p + EPS => p = b,
+            _ => break,
+        }
+    }
+    (p + need <= r.measured_length_m + EPS).then_some(p)
+}
+
+/// Lay width when this allocation skips flaws.
+fn skip_width(settings: &AllocationSettings, lay: &LayRequest) -> Option<f64> {
+    settings.skip_defects.then_some(lay.fabric_width_mm)
+}
+
+/// One whole piece of `need` metres fits on this roll from its cursor.
+fn fits(state: &State, register: &RollRegister, ri: usize, need: f64, skip: Option<f64>) -> bool {
+    match skip {
+        None => state.remaining[ri] + EPS >= need,
+        Some(w) => {
+            let r = &register.rolls[ri];
+            clear_start(r, r.measured_length_m - state.remaining[ri], need, w).is_some()
+        }
+    }
+}
+
+/// Longest piece the roll gives from its cursor without crossing a blocking flaw.
+fn clear_run(state: &State, register: &RollRegister, ri: usize, skip: Option<f64>) -> f64 {
+    let Some(w) = skip else {
+        return state.remaining[ri];
+    };
+    let r = &register.rolls[ri];
+    let Some(p) = clear_start(r, r.measured_length_m - state.remaining[ri], 1e-6, w) else {
+        return 0.0;
+    };
+    let next = r
+        .defects
+        .iter()
+        .filter(|d| d.blocks(w))
+        .map(|d| d.span_m().0)
+        .filter(|a| *a > p)
+        .fold(r.measured_length_m, f64::min);
+    (next - p).max(0.0)
 }
 
 fn validate(register: &RollRegister, lays: &[LayRequest], s: &AllocationSettings) -> Result<()> {
@@ -315,6 +403,8 @@ fn initial(register: &RollRegister, lays: &[LayRequest]) -> State {
     }
 }
 
+// One spread piece has these independent facts; a struct would only rename them.
+#[allow(clippy::too_many_arguments)]
 fn append_piece(
     state: &mut State,
     register: &RollRegister,
@@ -323,19 +413,28 @@ fn append_piece(
     ply: u32,
     start: f64,
     length: f64,
+    skip: Option<f64>,
 ) {
     let r = &register.rolls[ri];
     if state.segments[li].is_empty() {
         state.order.push(li);
     }
+    let cursor = r.measured_length_m - state.remaining[ri];
+    // fix13a (C13-04): a skipping allocation starts the piece after any flaw in its way.
+    let at = skip
+        .and_then(|w| clear_start(r, cursor, length, w))
+        .filter(|p| *p > cursor + EPS);
     state.segments[li].push(SpreadSegment {
         roll_id: r.id.clone(),
         ply,
-        roll_start_m: r.measured_length_m - state.remaining[ri],
+        roll_start_m: at.unwrap_or(cursor),
         marker_start_m: start,
         length_m: length,
     });
-    state.remaining[ri] = (state.remaining[ri] - length).max(0.0);
+    state.remaining[ri] = match at {
+        Some(p) => (r.measured_length_m - p - length).max(0.0),
+        None => (state.remaining[ri] - length).max(0.0),
+    };
 }
 
 fn objective(state: &State, register: &RollRegister, lays: &[LayRequest]) -> (f64, f64, usize) {
@@ -442,6 +541,7 @@ fn ply_path(
     settings: &AllocationSettings,
 ) -> Option<PlyPath> {
     let ids = candidates(state, register, lay, shade, trial, lay.marker_length_m);
+    let skip = skip_width(settings, lay);
     // A two-roll repair can consume opened tails even when a whole roll is available.
     // New opened capacity is the marginal end-bit-plus-overlap objective.
     if trial % 4 == 2 && lay.allow_splicing {
@@ -454,7 +554,7 @@ fn ply_path(
         };
         let mut best: Option<(f64, PlyPath)> = ids
             .iter()
-            .filter(|&&i| state.remaining[i] + EPS >= lay.marker_length_m)
+            .filter(|&&i| fits(state, register, i, lay.marker_length_m, skip))
             .map(|&i| (opening(i), vec![(i, 0.0, lay.marker_length_m)]))
             .min_by(|a, b| a.0.total_cmp(&b.0));
         for &a in &ids {
@@ -469,10 +569,10 @@ fn ply_path(
                 for z in &lay.splice_zones {
                     let low = z
                         .start_m
-                        .max(lay.marker_length_m - state.remaining[b])
+                        .max(lay.marker_length_m - clear_run(state, register, b, skip))
                         .max(EPS * 2.0);
                     let high = (z.end_m - settings.splice_overlap_m)
-                        .min(state.remaining[a] - settings.splice_overlap_m);
+                        .min(clear_run(state, register, a, skip) - settings.splice_overlap_m);
                     if low <= high + EPS && high > EPS {
                         let cut = high;
                         best = Some((
@@ -492,9 +592,11 @@ fn ply_path(
     }
     struct PathSearch<'a> {
         state: &'a State,
+        register: &'a RollRegister,
         lay: &'a LayRequest,
         ids: Vec<usize>,
         settings: &'a AllocationSettings,
+        skip: Option<f64>,
         nodes: usize,
     }
     impl PathSearch<'_> {
@@ -505,7 +607,8 @@ fn ply_path(
             }
             let need = self.lay.marker_length_m - start;
             for &ri in &self.ids {
-                if !path.iter().any(|(i, _, _)| *i == ri) && self.state.remaining[ri] + EPS >= need
+                if !path.iter().any(|(i, _, _)| *i == ri)
+                    && fits(self.state, self.register, ri, need, self.skip)
                 {
                     path.push((ri, start, need));
                     return true;
@@ -519,7 +622,8 @@ fn ply_path(
                 if path.iter().any(|(i, _, _)| *i == ri) {
                     continue;
                 }
-                let max_cut = start + self.state.remaining[ri] - self.settings.splice_overlap_m;
+                let max_cut = start + clear_run(self.state, self.register, ri, self.skip)
+                    - self.settings.splice_overlap_m;
                 let mut positions = Vec::new();
                 for z in &self.lay.splice_zones {
                     let last = max_cut.min(z.end_m - self.settings.splice_overlap_m);
@@ -545,9 +649,11 @@ fn ply_path(
     }
     let mut search = PathSearch {
         state,
+        register,
         lay,
         ids,
         settings,
+        skip,
         nodes: 0,
     };
     let mut path = Vec::new();
@@ -570,7 +676,16 @@ fn fill_lay(
             break;
         };
         for (ri, start, length) in path {
-            append_piece(&mut state, register, li, ri, ply, start, length);
+            append_piece(
+                &mut state,
+                register,
+                li,
+                ri,
+                ply,
+                start,
+                length,
+                skip_width(settings, lay),
+            );
         }
         state.allocated[li] += 1;
     }
@@ -622,6 +737,7 @@ fn greedy(
 struct ExactSearch<'a> {
     register: &'a RollRegister,
     lays: &'a [LayRequest],
+    skip: bool,
     tasks: Vec<usize>,
     limit: usize,
     nodes: usize,
@@ -670,8 +786,9 @@ impl ExactSearch<'_> {
             1,
             lay.marker_length_m,
         );
+        let skip = self.skip.then_some(lay.fabric_width_mm);
         for ri in ids {
-            if state.remaining[ri] + EPS < lay.marker_length_m {
+            if !fits(state, self.register, ri, lay.marker_length_m, skip) {
                 continue;
             }
             let old_shade = shades[li].clone();
@@ -680,7 +797,16 @@ impl ExactSearch<'_> {
             }
             let old_remaining = state.remaining[ri];
             let ply = state.allocated[li] + 1;
-            append_piece(state, self.register, li, ri, ply, 0.0, lay.marker_length_m);
+            append_piece(
+                state,
+                self.register,
+                li,
+                ri,
+                ply,
+                0.0,
+                lay.marker_length_m,
+                skip,
+            );
             state.allocated[li] += 1;
             self.visit(depth + 1, state, shades);
             state.allocated[li] -= 1;
@@ -713,6 +839,9 @@ fn finish(
             order.push(li);
         }
     }
+    // fix13a (C13-04): cloth between a roll's cursor and the next piece is a cut-out flaw.
+    let mut cursors = std::collections::BTreeMap::<String, f64>::new();
+    let mut skip_waste = 0.0;
     for (oi, &li) in order.iter().enumerate() {
         let lay = &lays[li];
         if state.allocated[li] < lay.plies {
@@ -721,7 +850,7 @@ fn finish(
         let narrow: Vec<_> = register
             .rolls
             .iter()
-            .filter(|r| r.usable_width_mm + EPS < lay.fabric_width_mm)
+            .filter(|r| !crate::wide_enough(r.usable_width_mm, lay.fabric_width_mm))
             .map(|r| r.id.as_str())
             .collect();
         if !narrow.is_empty() {
@@ -732,6 +861,45 @@ fn finish(
             ));
         }
         let segments = state.segments[li].clone();
+        let mut skips = Vec::new();
+        for seg in &segments {
+            let cursor = cursors.entry(seg.roll_id.clone()).or_default();
+            if seg.roll_start_m > *cursor + EPS {
+                let r = register.rolls.iter().find(|r| r.id == seg.roll_id);
+                skips.push(DefectSkip {
+                    roll_id: seg.roll_id.clone(),
+                    before_ply: seg.ply,
+                    from_m: *cursor,
+                    to_m: seg.roll_start_m,
+                    lost_m: seg.roll_start_m - *cursor,
+                    defect_ids: r
+                        .map(|r| {
+                            r.defects
+                                .iter()
+                                .filter(|d| {
+                                    let (a, b) = d.span_m();
+                                    d.blocks(lay.fabric_width_mm)
+                                        && a < seg.roll_start_m
+                                        && b + crate::SKIP_MARGIN_M > *cursor + EPS
+                                })
+                                .map(|d| d.id.clone())
+                                .collect()
+                        })
+                        .unwrap_or_default(),
+                });
+                skip_waste += seg.roll_start_m - *cursor;
+            }
+            *cursor = seg.roll_start_m + seg.length_m;
+        }
+        if !skips.is_empty() {
+            warnings.push(format!(
+                "Lay {}: {} flaw{} cut out at spreading; {:.2} m of cloth is skipped.",
+                lay.id,
+                skips.len(),
+                if skips.len() == 1 { " is" } else { "s are" },
+                skips.iter().map(|s| s.lost_m).sum::<f64>()
+            ));
+        }
         let needs_defect_review = segments.iter().any(|seg| {
             register.rolls.iter().any(|r| {
                 r.id == seg.roll_id
@@ -802,6 +970,7 @@ fn finish(
             allocations,
             segments,
             splices,
+            skips,
         });
     }
     let rolls: Vec<_> = register
@@ -839,7 +1008,8 @@ fn finish(
         total_used_m,
         total_end_bits_m,
         splice_overlap_waste_m,
-        total_waste_m: total_end_bits_m + splice_overlap_waste_m,
+        defect_skip_waste_m: skip_waste,
+        total_waste_m: total_end_bits_m + splice_overlap_waste_m + skip_waste,
         unopened_stock_m,
         roll_changes: obj.2,
         warnings,
@@ -927,6 +1097,7 @@ pub fn allocate(
         let mut search = ExactSearch {
             register,
             lays,
+            skip: settings.skip_defects,
             tasks,
             limit: settings.exact_node_limit,
             nodes: 0,

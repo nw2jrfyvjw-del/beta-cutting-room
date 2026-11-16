@@ -4,8 +4,25 @@ use beta_marker_core::Pt;
 use std::fmt::Write;
 
 pub(super) fn render(s: &Scene, rotate: bool) -> anyhow::Result<String> {
+    render_profile(
+        s,
+        &crate::plotter::PlotterProfile {
+            rotate,
+            ..Default::default()
+        },
+    )
+}
+pub(super) fn render_profile(
+    s: &Scene,
+    profile: &crate::plotter::PlotterProfile,
+) -> anyhow::Result<String> {
+    let rotate = profile.rotate;
     let convert = |p: Pt| -> anyhow::Result<(i32, i32)> {
         let p = if rotate { [s.height - p[1], p[0]] } else { p };
+        let p = [
+            p[0] * profile.scale_xy[0] + profile.origin_mm[0],
+            p[1] * profile.scale_xy[1] + profile.origin_mm[1],
+        ];
         ensure!(
             p.iter()
                 .all(|v| v.is_finite() && (v * 40.0).abs() <= i32::MAX as f64),
@@ -15,7 +32,7 @@ pub(super) fn render(s: &Scene, rotate: bool) -> anyhow::Result<String> {
     };
     let mut out = String::from("IN;PA;DT\x03;SI0.20,0.30;SP1;\n");
     for pen in [1, 2, 3] {
-        writeln!(out, "SP{pen};")?;
+        writeln!(out, "SP{};", profile.pens[pen as usize - 1])?;
         for path in s.paths.iter().filter(|p| p.pen == pen) {
             let Some(&first) = path.points.first() else {
                 continue;

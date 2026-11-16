@@ -1,6 +1,14 @@
 //! JSON bindings for offline pattern editing. Geometry is evaluated by Rust.
 use beta_pattern_core::{Document, evaluate, exchange};
 use wasm_bindgen::prelude::*;
+#[path = "../../../../marker/crates/beta-marker-wasm/src/panic_hook.rs"]
+mod panic_hook;
+
+/// Readable Rust panics in the browser console (C11-62).
+#[wasm_bindgen(start)]
+pub fn beta_start() {
+    panic_hook::install();
+}
 
 fn error(e: impl std::fmt::Display) -> String {
     e.to_string()

@@ -28,7 +28,14 @@ fn text(value: &str) -> String {
     format!("0\nTEXT\n8\n15\n10\n5\n20\n5\n1\n{value}\n")
 }
 fn read(s: &str) -> ImportReport {
-    import_dxf(s.as_bytes(), &ImportOptions { pairs: false, ..Default::default() }).expect("valid test DXF")
+    import_dxf(
+        s.as_bytes(),
+        &ImportOptions {
+            pairs: false,
+            ..Default::default()
+        },
+    )
+    .expect("valid test DXF")
 }
 
 fn polygon(layer: i32, points: &[[f64; 2]]) -> String {
@@ -42,22 +49,50 @@ fn polygon(layer: i32, points: &[[f64; 2]]) -> String {
 #[test]
 fn default_pairs_split_only_asymmetric_pieces_and_can_be_disabled() {
     // A front with a sloped shoulder has left and right versions.
-    let front = polygon(1, &[[0., 0.], [100., 0.], [100., 80.], [30., 100.], [0., 100.]]);
-    let s = document(mm(), &block("Front", &(front + &text("Quantity: 2"))), &insert("Front", ""));
-    for options in [ImportOptions::default(), serde_json::from_str("{}").unwrap()] {
+    let front = polygon(
+        1,
+        &[[0., 0.], [100., 0.], [100., 80.], [30., 100.], [0., 100.]],
+    );
+    let s = document(
+        mm(),
+        &block("Front", &(front + &text("Quantity: 2"))),
+        &insert("Front", ""),
+    );
+    for options in [
+        ImportOptions::default(),
+        serde_json::from_str("{}").unwrap(),
+    ] {
         let report = import_dxf(s.as_bytes(), &options).unwrap();
         assert!(report.pairs_assumed);
-        assert_eq!((report.pieces[0].quantity, report.pieces[0].mirror_quantity), (1, 1));
-        assert!(report.warnings.iter().any(|w| w.starts_with("Pairs: 1 asymmetric")));
+        assert_eq!(
+            (report.pieces[0].quantity, report.pieces[0].mirror_quantity),
+            (1, 1)
+        );
+        assert!(
+            report
+                .warnings
+                .iter()
+                .any(|w| w.starts_with("Pairs: 1 asymmetric"))
+        );
     }
     let report = read(&s);
     assert!(!report.pairs_assumed);
-    assert_eq!((report.pieces[0].quantity, report.pieces[0].mirror_quantity), (2, 0));
+    assert_eq!(
+        (report.pieces[0].quantity, report.pieces[0].mirror_quantity),
+        (2, 0)
+    );
     // A symmetric cuff (here symmetric about both axes) is never split.
-    let cuff = document(mm(), &block("Cuff", &(square(1, 100., true) + &text("Quantity: 2"))), &insert("Cuff", ""));
+    let cuff = document(
+        mm(),
+        &block("Cuff", &(square(1, 100., true) + &text("Quantity: 2"))),
+        &insert("Cuff", ""),
+    );
     let report = import_dxf(cuff.as_bytes(), &ImportOptions::default()).unwrap();
     assert!(!report.pairs_assumed);
-    assert_eq!((report.pieces[0].quantity, report.pieces[0].mirror_quantity), (2, 0));
+    assert_eq!(
+        (report.pieces[0].quantity, report.pieces[0].mirror_quantity),
+        (2, 0)
+    );
     assert!(!report.warnings.iter().any(|w| w.starts_with("Pairs:")));
 }
 

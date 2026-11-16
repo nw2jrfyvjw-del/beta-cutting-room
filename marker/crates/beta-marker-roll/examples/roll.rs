@@ -1,4 +1,4 @@
-//! Standalone offline driver until the lead wires `beta-marker roll`.
+//! Standalone offline driver until the maintainer wires `beta-marker roll`.
 
 use anyhow::{Context, Result, bail, ensure};
 use beta_marker_roll::*;

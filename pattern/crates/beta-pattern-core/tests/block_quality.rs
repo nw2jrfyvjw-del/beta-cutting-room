@@ -220,6 +220,69 @@ fn spec_exports_share_values_and_defend_literal_user_text() {
     assert!(spec_export::export(&doc, "exe").is_err());
 }
 
+/// int15 (C15-16): a style named in other scripts printed "U+0915 U+0941 ..." on the spec sheet.
+/// The names now print from the app's text pictures; without pictures they are reported (the app
+/// draws them and exports again) and print as code points, never "?".
+#[test]
+fn c15_16_spec_sheet_prints_names_in_other_scripts_from_pictures() {
+    use beta_marker_core::pdf_text::{self, TextImage};
+    let mut doc = draft(BlockKind::Shirt);
+    doc.name = "कुर्ता 長袖 قميص K-77".into();
+    let (first, needed) =
+        pdf_text::with_images(&[], || spec_export::export(&doc, "pdf").unwrap()).unwrap();
+    let text = String::from_utf8_lossy(&first.bytes).to_string();
+    assert!(text.contains("U+0915"), "no code points without pictures");
+    assert!(!text.contains("(?"), "a ? in the PDF");
+    assert_eq!(needed, vec!["कुर्ता 長袖 قميص".to_string()]);
+    let pictures: Vec<TextImage> = needed
+        .iter()
+        .map(|t| TextImage {
+            text: t.clone(),
+            width: 16,
+            height: 2,
+            ascent: 1.5,
+            left: 0.0,
+            em: 2.0,
+            advance: 12.0,
+            bits: "//8AAA==".into(),
+        })
+        .collect();
+    let (second, still) =
+        pdf_text::with_images(&pictures, || spec_export::export(&doc, "pdf").unwrap()).unwrap();
+    assert!(still.is_empty(), "{still:?}");
+    let text = String::from_utf8_lossy(&second.bytes).to_string();
+    assert!(!text.contains("U+"), "code points with pictures");
+    assert_eq!(
+        text.matches("/ImageMask true").count(),
+        1,
+        "one picture, stored once"
+    );
+    assert!(text.contains("/BTx0 Do"));
+    assert!(
+        text.contains("/XObject << /BTx0 "),
+        "pages name the picture"
+    );
+    // The name picture is followed by the rest of the line at its Courier position: "K-77".
+    assert!(
+        text.contains("( K-77 | Size: "),
+        "{}",
+        &text[..text.len().min(400)]
+    );
+    // The table keeps its columns: every row of numbers starts at the same x.
+    let xs: std::collections::BTreeSet<String> = text
+        .lines()
+        .filter(|l| l.contains(" Tf ") && l.contains(") Tj") && l.contains("(  "))
+        .filter_map(|l| {
+            l.split(" Td")
+                .next()?
+                .split(" Tf ")
+                .nth(1)
+                .map(|x| x.split(' ').next().unwrap_or("").to_string())
+        })
+        .collect();
+    assert_eq!(xs.len(), 1, "number columns start at one x: {xs:?}");
+}
+
 fn set(
     doc: &beta_pattern_core::Document,
     name: &str,
@@ -311,5 +374,22 @@ fn shirt_yoke_has_depth_and_continues_the_armhole() {
         let depth = s.checks.iter().find(|c| c.id == "yoke_depth_cb").unwrap();
         assert!(depth.pass && depth.value > 60.);
         assert!(s.checks.iter().any(|c| c.id == "armhole_at_yoke" && c.pass));
+    }
+}
+
+#[test]
+fn knit_rib_pieces_default_to_the_rib_fabric() {
+    // C11-20: the tee neck rib and polo collar belong in a rib marker, not the main fabric.
+    for (kind, id) in [(BlockKind::TShirt, "neck_rib"), (BlockKind::Polo, "collar")] {
+        let doc = draft(kind);
+        let piece = doc.pieces.iter().find(|p| p.id == id).unwrap();
+        assert_eq!(piece.material.as_deref(), Some("rib"), "{kind:?} {id}");
+        assert!(
+            doc.pieces
+                .iter()
+                .filter(|p| p.id != id && p.id != "placket")
+                .all(|p| p.material.as_deref() == Some("shell")),
+            "{kind:?}"
+        );
     }
 }

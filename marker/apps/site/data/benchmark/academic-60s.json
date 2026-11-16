@@ -5,7 +5,7 @@
     "BETA uses Sparrow itself. Published references use 1200 seconds, 100 runs and Ryzen 9 7950X hardware; this is an adapter and budget comparison."
   ],
   "conditions": {
-    "background_load": "Shared machine; see archived load.log and conditions.json. No claim of exclusive CPU use.",
+    "background_load": "Other programs ran on the same computer; see archived load.log and conditions.json. No claim of exclusive CPU use.",
     "budget_label": "60 s",
     "budget_s": 60.0,
     "jobs": 4,

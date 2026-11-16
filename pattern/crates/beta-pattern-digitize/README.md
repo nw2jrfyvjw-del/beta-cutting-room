@@ -37,8 +37,8 @@ debug overlay before using recovered geometry for cutting.
 
 ## Commands
 
-Run from the `pattern` workspace. The shared-machine build environment must set
-`CARGO_TARGET_DIR` to the assigned data-volume directory and `CARGO_BUILD_JOBS=2`.
+Run from the `pattern` workspace. Set `CARGO_TARGET_DIR` to a folder outside the
+source tree and, when other work runs on the computer, `CARGO_BUILD_JOBS=2`.
 The examples use a caller-supplied `BETA_DATA_DIR`; no data directory is embedded
 in the software. Do not save large test images in the repository.
 
@@ -159,7 +159,7 @@ Review units, grain, notch direction, and piece topology before production.
 
 See [DEPENDENCIES.md](DEPENDENCIES.md) for versions, checked licences, and sources.
 The only new direct dependency is `image = 0.25.8` with only `jpeg` and `png`.
-No workspace manifest or Piece contract change is required. The lead should
+No workspace manifest or Piece contract change is required. The maintainer should
 regenerate the workspace lockfile after merging this crate. Tests and lint:
 
 ```sh

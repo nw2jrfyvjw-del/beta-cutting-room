@@ -6,7 +6,11 @@ import contract from '../../../packages/marker-wasm/test/fixtures/contract.json'
 
 describe('v0.2 operator workflows', () => {
   it('marks partial plans incomplete and names missing quantities instead of declaring them ready', () => {
-    expect(planStatus({ complete: true, shortfall: {} })).toBe('Plan ready. Review each marker before cutting.');
+    expect(planStatus({ complete: true, shortfall: {} })).toBe('Plan ready. Check each new marker and approve it before cutting.');
+    // fix13a (C13-38): a plan made of approved markers only asks for no approval.
+    const approved = { markers: ['a'], used: ['a'], not_used: [], alone_fabric_m: 1, alone_lays: 1, alone_plies: 1, saving_m: 0, note: '' };
+    expect(planStatus({ complete: true, shortfall: {}, approved: { ...approved, new_markers: 0 } })).toBe('Plan ready. It uses approved markers only; nothing new needs approval.');
+    expect(planStatus({ complete: true, shortfall: {}, approved: { ...approved, new_markers: 2 } })).toBe('Plan ready. Check the 2 new markers and approve them before cutting.');
     const partial = planStatus({ complete: false, shortfall: { M: 12, L: 4 } });
     expect(partial).toContain('Incomplete plan.');
     expect(partial).toContain('M: 12, L: 4');
@@ -39,6 +43,12 @@ describe('v0.2 operator workflows', () => {
     for (const patch of [{ quantities: { M: 0 } }, { quantities: { M: 1.5 } }, { maxPlies: 0 }, { maxGarments: -1 }, { overcut: -1 }, { time: NaN }, { finalTime: -1 }, { finalTime: Infinity }, { endAllowance: -1 }, { layCost: Infinity }]) {
       expect(() => planPayload(demoJob, { ...form, ...patch })).toThrow();
     }
+  });
+  it('sends the planner rules the form shows (C13-08) and checks them', () => {
+    const rules = planPayload(demoJob, { ...form, layCostM: 1.5, minPasses: 3, markerSavingM: 1 }).options;
+    expect(rules).toMatchObject({ lay_cost_m: 1.5, min_passes_per_lay: 3, marker_saving_m: 1 });
+    expect(() => planPayload(demoJob, { ...form, minPasses: 0 })).toThrow(/Fewest passes/);
+    expect(() => planPayload(demoJob, { ...form, layCostM: -1 })).toThrow(/Cost of one lay/);
   });
   it('compares lengths in mm, preserving negative savings and guarding zero', () => {
     expect(compareLengths(5000, 4000)?.metres).toBe(1);

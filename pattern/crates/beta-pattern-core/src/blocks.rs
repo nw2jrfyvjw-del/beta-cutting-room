@@ -914,14 +914,20 @@ pub fn create(request: &Create) -> Result<Document> {
             "2*(length(front.neck)+length(back.neck))",
         );
         match kind {
-            BlockKind::TShirt => rectangle(
-                &mut doc,
-                "neck_rib",
-                "Neck rib (85% neckline length)",
-                "v.neck_length*0.85",
-                "40",
-                1,
-            ),
+            BlockKind::TShirt => {
+                rectangle(
+                    &mut doc,
+                    "neck_rib",
+                    "Neck rib (85% neckline length)",
+                    "v.neck_length*0.85",
+                    "40",
+                    1,
+                );
+                // Knit rib is its own fabric group with its own marker (C11-20).
+                if let Some(p) = doc.pieces.last_mut() {
+                    p.material = Some("rib".into());
+                }
+            }
             BlockKind::Shirt => {
                 rectangle(&mut doc, "cuff", "Cuff", "v.cuff_width", "100", 2);
                 rectangle(&mut doc, "collar", "Collar", "v.neck_length", "65", 2);
@@ -940,6 +946,9 @@ pub fn create(request: &Create) -> Result<Document> {
             }
             BlockKind::Polo => {
                 rectangle(&mut doc, "collar", "Polo collar", "v.neck_length", "70", 2);
+                if let Some(p) = doc.pieces.last_mut() {
+                    p.material = Some("rib".into());
+                }
                 rectangle(&mut doc, "placket", "Polo placket", "30", "180", 2);
             }
             BlockKind::Kurta => {

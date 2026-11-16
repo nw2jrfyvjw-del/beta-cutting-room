@@ -1,7 +1,7 @@
 # Quick Marker API v1
 
 Import `loadQuickMarkerCore` and the `Quick*`, `TiledMarkerOptions`,
-`ChalkGuideOptions`, `ProjectorLayout` types from `@beta/marker-wasm`.
+`ProjectorLayout` types from `@beta/marker-wasm`.
 `await loadQuickMarkerCore()` loads the local `wasm/beta_marker_wasm.js` bundle.
 Calls are synchronous after loading. Run photo scans in a Web Worker on phones.
 The engine needs no threads, network, server or cloud model.
@@ -13,7 +13,7 @@ const session = quick.quickMerge([scan]);
 // Review outlines, scale, grain, pairs and warnings. Set size and accepted quantities.
 const job = quick.quickPiecesToJob(acceptedPieces, {width_mm: 1500}, {M: 2});
 const pdf = quick.tiledMarkerPdf(job, result, {paper: 'A4', overlap_mm: 10});
-const chalk = quick.chalkGuidePdf(job, result, {language: 'hi'});
+const chalk = quick.chalkGuidePdf(job, result);
 const projector = quick.projectorLayout(job, result);
 ```
 
@@ -97,12 +97,11 @@ shrinkage/fold geometry. Invalid or incomplete markers throw.
   portrait pages, 10 mm margins, matching crosses within overlaps, page numbers,
   first-page map and a 100 mm check line. Print at **100% / actual size**; disable
   fit-to-page. Overlap must be 5..30 mm. A page count cap prevents runaway exports.
-- `chalkGuidePdf(job,result,{language?:'en'|'hi'|'ta'})`: A4 guide, table and small
+- `chalkGuidePdf(job,result)`: A4 guide in English, table and small
   map. Each placement has name, size, rotation, flip and a marked reference point:
   the first vertex of its placed cut outline. X is measured from marker start;
   Y is from the y=0 selvedge. This is placement guidance, not an outline substitute.
-  Hindi/Tamil labels are marked **needs native review**. Fixed native-script labels are pre-shaped vector glyphs with Unicode ActualText;
-  dynamic piece names retain the existing ASCII export limit.
+  Piece names keep the existing ASCII export limit.
 - `projectorLayout(job,result)`: JSON object with mm outlines, placement metadata,
   reference points, fabric width, recomputed marker length and a 100 mm calibration
   square size. The UI must physically calibrate both projector axes; CSS pixels
@@ -113,7 +112,7 @@ shrinkage/fold geometry. Invalid or incomplete markers throw.
 The marker WASM exports `quick_scan(bytes, optionsJson)`, `quick_assist(piecesJson)`,
 `quick_merge(scansJson)`, `quick_pieces_to_job(piecesJson,fabricJson,garmentsJson)`,
 `tiled_marker_pdf(jobJson,resultJson,optionsJson)`,
-`chalk_guide_pdf(jobJson,resultJson,optionsJson)`, `projector_layout(jobJson,resultJson)`.
+`chalk_guide_pdf(jobJson,resultJson)`, `projector_layout(jobJson,resultJson)`.
 JSON returns are strings; PDF returns are byte arrays. The TS adapter turns the
 scan's JSON PNG byte array into `Uint8Array` and measures elapsed time. Loaders
 accept an optional local module URL. No UI code needs to call raw bindings.
@@ -138,7 +137,7 @@ all three export paths. No mocked engine is used in that check.
 The RGB fixture has three encoded JPEG channels, derived from the public
 synthetic perspective/shadow scene. Its file is about 0.62 MB. Four scans run in
 the same instance; linear memory does not grow beyond the stated high-water mark.
-Earlier runs on this shared laptop took 3.12-3.62 s cold and 2.49-3.15 s warm.
+Earlier runs on the same busy laptop took 3.12-3.62 s cold and 2.49-3.15 s warm.
 `WASM-PERFORMANCE.json` in the digitizer crate records the final measured run.
 This is below 300 MB for the tested RGB photo, including the Node harness. It is
 not a bound on an entire browser process with its camera, decoded preview,
@@ -174,51 +173,105 @@ node marker/packages/marker-wasm/scripts/quick-smoke.mjs \
 
 The smoke script writes local PDF samples, the overlay and `wasm-timing.json`.
 It checks repeated-scan memory and real exported bytes. The A4 200 x 600 mm
-layout fixture has seven pages (one map + six tiles); A3 has three. Hindi/Tamil
-headings are inspected as rendered paths, rather than trusting text extraction.
+layout fixture has seven pages (one map + six tiles); A3 has three.
 
 
-## Verification and handoff
+## Verification
 
-The branch includes `marker/mvp` audit merge `1e55f59`; those changes were merged
-without conflicts. No CLI, nesting, matching or fold implementation was edited
-by this task. The existing export formats remain available. New print paths
+No CLI, nesting, matching or fold implementation changed with these outputs.
+The existing export formats remain available. New print paths
 validate the job/result, use actual cut geometry, and label copies from 1 for
 operators (the underlying JSON copy index stays zero-based).
 
-Final checks on the merged branch:
+Historical implementation checks. Current test totals and gates are in the [release notes](RELEASE-1.0.0.md#tests):
 
 | Check | Result |
 |---|---|
-| `cargo test` in `pattern/` workspace | 99 passed, including one doc test: core 63, digitizer 28, pattern WASM 8 |
+| `cargo test` in `pattern/` workspace | Passed at implementation time |
 | `cargo clippy --workspace --all-targets -- -D warnings` in `pattern/` | Passed |
-| Marker export tests | 22 passed |
-| Marker WASM tests | 5 passed |
+| Marker export tests | Passed at implementation time |
+| Marker WASM tests | Passed at implementation time |
 | Strict clippy for marker export/WASM, all targets | Passed |
 | `@beta/marker-wasm` and `@beta/marker-web` typecheck | Passed |
-| Vitest marker-wasm package tests | 12 passed in two files |
+| Vitest marker-wasm package tests | Passed at implementation time |
 | Marker and Pattern release wasm32 builds | Passed, without threads |
 | Real compiled WASM, 12 MP RGB JPEG | Scan, merge, duplicate warning, accepted job and all exports passed |
 | Synthetic contour benchmark | 18 scans; results and failures against accuracy goals reported separately |
 | PDF page metadata | A4: 7 pages at 595.276 x 841.890 pt; A3: 3 pages at 841.890 x 1190.550 pt |
-| PDF visual review | Map, A4/A3 tiles, English/Hindi/Tamil guides rendered headlessly with Poppler |
+| PDF visual review | Map, A4/A3 tiles and the chalk guide rendered headlessly with Poppler |
 
-Local inspection images (ignored build artifacts, paths from repository root):
-
-- `marker/crates/beta-marker-export/tmp/quick/a4-1.png` (page map)
-- `marker/crates/beta-marker-export/tmp/quick/a4-2.png` (1:1 tile)
-- `marker/crates/beta-marker-export/tmp/quick/a3-tile.png`
-- `marker/crates/beta-marker-export/tmp/quick/chalk-en.png`
-- `marker/crates/beta-marker-export/tmp/quick/chalk-hi.png`
-- `marker/crates/beta-marker-export/tmp/quick/chalk-ta.png`
-- `marker/crates/beta-marker-export/tmp/quick/scan-overlay.png`
+Local inspection images: the visual review writes the page map, a 1:1 A4 tile, an A3 tile, the chalk guide and
+the scan overlay as PNG files into `crates/beta-marker-export/tmp/quick/` (made when you run it; not kept in the
+repository).
 
 Poppler's installation emits missing Symbol/ArialUnicode fallback-font messages;
 these PDFs use Helvetica and explicit Indic glyph paths. The rendered pages were
 inspected and do not depend on those missing fallback fonts. No GUI windows were
 opened. PDFs are test fixtures, not physical printer or projector validation.
 
-The lead should regenerate the two workspace Cargo.lock files after merging;
+The maintainer should regenerate the two workspace Cargo.lock files after merging;
 this task changes only owned crate manifests and leaves lockfile ownership with
-the lead. Build outputs and large synthetic photos are ignored and are not part
+the maintainer. Build outputs and large synthetic photos are ignored and are not part
 of the commits. No push or publication was performed.
+
+## Digitizing 1.0: reference trust, repair, checks, provenance
+
+All geometry stays in Rust (`beta-pattern-digitize` modules `reference`, `edit`,
+`provenance`). The TypeScript adapter only draws and collects taps.
+
+**Reference sheets.** `QuickScanOptions.sheet` is `a4` (default), `a3`, `letter`
+or `beta-sheet`. The BETA calibration sheet is an A4 print (`calibrationSheetPdf()`,
+offline) with a 12 mm black frame; its inner white window (166 x 253 mm) is the
+reference, so paper trimming does not matter. Check both printed 100 mm bars.
+`referenceCorners` (alias `a4Corners`) takes four operator taps in original
+pixels in any order. Rust refines automatic and operator corners onto the
+measured sheet edges (nearest strong edge, so a frame is not confused with the
+paper edge). `refineCorners:false` and `lensCorrection:false` turn the steps off.
+
+**Lens.** The four straight sheet edges give a plumb-line estimate of the radial
+lens term (clipped residuals, shrunk towards zero by its own standard error).
+`Scale.lens` reports it in original pixels; undistort a pixel, then apply
+`imageToMm`. One sheet near the photo centre carries little lens information.
+
+**Verdict.** `Scale.referenceCheck` has `verdict` `ok|warn|reject`, plain
+`reasons` (code, level, message, measured value) and the measures: camera tilt
+(from the homography; focal length solved when the view is tilted), edge
+deviation (curl or fold), 10-90 % edge width in pixels (blur), brightness
+evenness inside the sheet (shadow), shape error (not a flat rectangle of the
+stated size), lens term, low detail. Default limits (`reference::Limits`):
+tilt warn 20°, reject 35°; curl warn 0.35 mm, reject 1.5 mm; blur warn 3.5 px,
+reject 6 px; shadow warn ratio < 0.8, reject < 0.6; shape warn 1.5 %, reject
+3.5 %; detail warn > 1.2 mm per pixel. They were calibrated on the synthetic set
+(`ACCURACY.md`); real phones may need other limits. A rejected reference blocks
+a marker until the photo is retaken or its corners are corrected.
+
+**Repair.** `quickEdit(piece, op)` applies one edit and returns the piece:
+`move`, `insert`, `delete`, `smooth` (Taubin, ends fixed), `straighten`,
+`snap` (moves points or a resampled part onto the strongest paper edge in the
+source photo; needs the photo kept by the engine that scanned it),
+`add-notch`, `add-drill`, `move-mark`, `delete-mark`, `set-grain`, `set-fold`,
+`clear-fold`, `add-check`, `delete-check`. Edits that make the outline cross
+itself are refused and leave the piece unchanged. `pieceView(piece)` returns a
+rectified grey JPEG of the piece area (mm box, y up) for the editor background.
+The engine keeps the last four processed photos; `forgetPhoto(id)` frees one.
+
+**Provenance.** `QuickPiece.provenance` keeps: `source` (photo id, file name,
+FNV-1a fingerprint, size, sheet, reference corners, `imageToMm`, scale, verdict
+and reasons), a stage per outline point and per mark (`detected` or
+`corrected`), grain/fold stage, tape `checks` (endpoints, tape mm, digital mm,
+error, axis, outline hash), `approval` (geometry hash, tolerance, time) and an
+edit history. `status` is `detected`, `corrected` or `approved`; any later
+change of outline, marks, grain, fold or size removes the approval. Paper sets
+(`beta-marker.paper-set/v2`) keep all of this plus small photo views; the
+original photo is not saved. `photoHash(bytes)` re-links the same file.
+
+**Two-axis gate.** `gate(pieces, {toleranceMm})` requires, per photo, one
+passing length check and one passing width check (each at least 50 mm, at least
+60° apart; length means along the confirmed grain), no failing current check,
+and no rejected reference; a piece whose outline was corrected by hand needs one
+passing check of its own. A check is stale when its outline changed. The result
+gives each check's error in mm. `approve()` stamps approval when the gate passes.
+`quickPiecesToJob(..., {tolerance_mm})` repeats the gate in Rust and writes
+`meta.beta_digitize` (status, geometry hash, photo link, checks per piece).
+Two tape distances per photo check scale in both directions; they cannot
+prove every curve, notch, seam allowance or the fit.

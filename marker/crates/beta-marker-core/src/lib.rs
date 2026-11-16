@@ -4,6 +4,7 @@
 pub mod geometry;
 pub mod metrics;
 pub mod model;
+pub mod pdf_text;
 pub mod rules;
 pub mod style;
 #[cfg(test)]

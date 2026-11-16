@@ -4,7 +4,7 @@ BETA Marker is the marker planner of Project BETA. It nests garment pattern piec
 
 Code licence: Apache-2.0. Open data: CC BY 4.0. The plan and comparison are in [docs/PLAN.md](docs/PLAN.md).
 
-## 1. Hard rules (every contributor, every agent)
+## 1. Hard rules (every contributor)
 
 1. **Rust for everything that computes.** Import, nesting, validation, export, the HTTP server and the benchmark runner are Rust. The browser UI is TypeScript, and it calls Rust (WebAssembly or the local server) for geometry. The only non-Rust code allowed outside the UI: the one-time Lectra dataset converter (`bench/tools/`, Python), because the dataset is stored as pandas pickle files.
 2. **Permissive licences only:** MIT, Apache-2.0, BSD, ISC, Zlib, Unicode. No GPL, AGPL, LGPL or "non-commercial". The single exception is **jagua-rs (MPL-2.0)**, used unmodified as a crates.io dependency of sparrow. Never vendor, copy or patch its source in this repository.
@@ -37,19 +37,19 @@ Code licence: Apache-2.0. Open data: CC BY 4.0. The plan and comparison are in [
        [beta-marker bench]  academic instances + Lectra dataset sample
 ```
 
-| Path | Contents | Owner |
+| Path | Contents | Area |
 |---|---|---|
-| `Cargo.toml`, `.cargo/`, `SPEC.md`, `README.md`, `docs/PLAN.md` | Workspace and contract | Lead |
-| `crates/beta-marker-core/src/{model,geometry,rules,metrics,lib}.rs` | Data contract, rules, metrics | Lead (request changes in your report) |
-| `crates/beta-marker-core/src/validate.rs`, `crates/beta-marker-export/`, `cli/src/cmd/{validate,export}.rs` | Validator, SVG/PLT/PDF output | Agent `qa-export` |
-| `crates/beta-marker-dxf/`, `testdata/dxf/`, `cli/src/cmd/import.rs` | DXF-AAMA/ASTM import and export, test patterns | Agent `dxf` |
-| `crates/beta-marker-nest/`, `examples/`, `cli/src/cmd/nest.rs` | Garment nesting on sparrow | Agent `nest` |
-| `crates/beta-marker-wasm/`, `packages/marker-wasm/`, `apps/web/`, `cli/src/cmd/serve.rs` | Web app, WASM bindings, local server | Agent `web` |
-| `bench/`, `cli/src/cmd/bench.rs`, `docs/benchmarks.md` | Benchmarks | Agent `bench` |
-| `crates/beta-marker-match/` | Stripe/check matching, shade bands | Agent `match` |
-| `crates/beta-marker-plan/`, `cli/src/cmd/{plan,batch}.rs` | Cut order planning, batch markers | Agent `plan` |
+| `Cargo.toml`, `.cargo/`, `SPEC.md`, `README.md`, `docs/PLAN.md` | Workspace and contract | Maintainer |
+| `crates/beta-marker-core/src/{model,geometry,rules,metrics,lib}.rs` | Data contract, rules, metrics | Maintainer (propose changes in the pull request) |
+| `crates/beta-marker-core/src/validate.rs`, `crates/beta-marker-export/`, `cli/src/cmd/{validate,export}.rs` | Validator, SVG/PLT/PDF output | Validation and export |
+| `crates/beta-marker-dxf/`, `testdata/dxf/`, `cli/src/cmd/import.rs` | DXF-AAMA/ASTM import and export, test patterns | Pattern files |
+| `crates/beta-marker-nest/`, `examples/`, `cli/src/cmd/nest.rs` | Garment nesting on sparrow | Nesting |
+| `crates/beta-marker-wasm/`, `packages/marker-wasm/`, `apps/web/`, `cli/src/cmd/serve.rs` | Web app, WASM bindings, local server | Web app |
+| `bench/`, `cli/src/cmd/bench.rs`, `docs/benchmarks.md` | Benchmarks | Benchmarks |
+| `crates/beta-marker-match/` | Stripe/check matching, shade bands | Matching |
+| `crates/beta-marker-plan/`, `cli/src/cmd/{plan,batch}.rs` | Cut order planning, batch markers | Planning |
 
-`crates/beta-marker-cli/src/main.rs` and `cmd/mod.rs` belong to the lead. Each agent may add dependencies to its own crate's `Cargo.toml`. An agent may add lines to `crates/beta-marker-cli/Cargo.toml` `[dependencies]` only for its own subcommand. Do not edit the workspace `Cargo.toml`; ask in your report.
+`crates/beta-marker-cli/src/main.rs` and `cmd/mod.rs` belong to the maintainer. A change may add dependencies to the `Cargo.toml` of the crate it works on, and lines to `crates/beta-marker-cli/Cargo.toml` `[dependencies]` only for its own subcommand. Propose workspace `Cargo.toml` changes in the pull request.
 
 ## 3. Data contract
 
@@ -64,9 +64,9 @@ The Rust types in `crates/beta-marker-core/src/model.rs` are the contract. JSON 
 - **Mirroring:** a mirrored placement is allowed only for the mirrored copies (`mirror_quantity`). `fabric.allow_flip` is recorded but not used in version 0.1.
 - **Gaps:** two pieces must be at least `spacing.piece_gap + buffer_a + buffer_b` apart. Every piece must be at least `spacing.edge_gap + buffer` from `y = 0`, `y = width` and `x = 0`.
 
-Example job: `examples/jobs/*.json` (agent `nest` creates them).
+Example job: `examples/jobs/*.json`.
 
-## 4. Nesting (agent `nest`)
+## 4. Nesting
 
 ### Style-flow spreading, gaps and repeat drawing
 
@@ -114,14 +114,14 @@ See `../pattern/docs/STYLE-API.md` for the style-document to job adapter.
 - Collision shapes must fully cover the true outline: the engine works in f32, so every shape is inflated by a small guard and checked for coverage. Outlines are cleaned (duplicate and collinear points) and self-intersecting outlines are rejected with the piece id.
 - Version 0.2 targets: locked placements (partial re-nest), a second engine (PackingSolver, MIT) for comparison, multi-start portfolio.
 
-## 5. Validation (agent `qa-export`)
+## 5. Validation
 
 `beta_marker_core::validate(&Job, &MarkerResult) -> ValidationReport` is independent of the nesting code. Error codes: `unknown_piece`, `missing_piece`, `extra_piece` (counts per piece and mirror state), `mirror` (mirrored copy without `mirror_quantity`), `grain` (rotation not allowed), `outside_width`, `outside_start` (x below the edge gap), `overlap`, `gap` (closer than the required gap), `too_long` (`max_length`). Warnings: efficiency or length in the result differ from the recomputed values. Use exact polygon geometry with a tolerance of 0.01 mm. It must handle 1,000 pieces in under one second in release builds (use bounding boxes or a grid to skip far pairs).
 
 ## 6. Input and output formats
 
-- **Import (agent `dxf`):** DXF-AAMA and ASTM D6673 style files: one BLOCK per piece; layer 1 = cut line, 7 = grain line, 4 = notches, 13 = drill holes, 8 / 11 = internal lines; TEXT `Piece Name:`, `Size:`, `Quantity:`, `Category:`, `Material:`; grading (rule tables) is out of scope for 0.1 except graded nests already split into sizes. Units from the header (`$INSUNITS`) or AAMA `UNITS` text; inches are common. Report every assumption as a warning. Also accept a generic DXF of closed polylines (one piece each).
-- **Output (agent `qa-export`):** SVG (preview), HPGL/PLT (40 units per mm, `IN; SP1; PU/PD`, outlines, marks, labels), PDF (vector, 1:1, optional tiling). Calibration test: a 100 mm square must plot as 100 mm.
+- **Import:** DXF-AAMA and ASTM D6673 style files: one BLOCK per piece; layer 1 = cut line, 7 = grain line, 4 = notches, 13 = drill holes, 8 / 11 = internal lines; TEXT `Piece Name:`, `Size:`, `Quantity:`, `Category:`, `Material:`; grading (rule tables) is out of scope for 0.1 except graded nests already split into sizes. Units from the header (`$INSUNITS`) or AAMA `UNITS` text; inches are common. Report every assumption as a warning. Also accept a generic DXF of closed polylines (one piece each).
+- **Output:** SVG (preview), HPGL/PLT (40 units per mm, `IN; SP1; PU/PD`, outlines, marks, labels), PDF (vector, 1:1, optional tiling). Calibration test: a 100 mm square must plot as 100 mm.
 
 ## 7. Version 0.2: full cutting-room features
 
@@ -146,7 +146,7 @@ Contract fields are in `model.rs` (all optional, default = version 0.1 behaviour
 | Grading | AAMA/ASTM rule tables | Generate sizes from a base size and grade rules. | dxf |
 | Cutter output | `beta-marker export --format iso|dxf|xlsx` | ISO 6983 style G-code (configurable), AAMA-style marker DXF, Excel cutting report, bundle labels. | export |
 
-### Layer allocation contract (round 0.5)
+### Layer allocation contract (since 0.5)
 
 `Placement.layer_allocations` defaults to an empty list and is omitted when empty.
 Old JSON retains the legacy assignment of both physical layers to `bundle`,
@@ -162,7 +162,7 @@ The validator checks exact normal and mirrored demand globally and per garment.
 It rejects extra useful assignments, missing copies, wrong hands, wrong sizes
 and mixed legacy/explicit allocation. Flip permission pools the two demand hands,
 as before. A declared `fold_line` means the full piece is symmetric, so its two
-physical copies are interchangeable. Since round 0.7 an outline equal to its own
+physical copies are interchangeable. Since 0.7 an outline equal to its own
 mirror image within 0.2 mm (`rules::mirror_symmetric`, about the grain axis, or
 across it when nap and rotation permit a half turn) is interchangeable too
 (`rules::layer_hands_interchangeable`). This does not enable optional flipping of
@@ -175,7 +175,7 @@ useful garment/hand pairs to cutting-room labels and XLSX reports. `placement_bu
 every garment served by a cut. Bundle shade, nap and matching checks include
 each assigned garment. Marker `piece_area` and `efficiency` remain occupied spread
 area measures. Useful-demand yield is requested full-piece area divided by
-`layers * width * length`; it never includes surplus. Since round 0.7,
+`layers * width * length`; it never includes surplus. Since 0.7,
 `MarkerResult`, `ValidationReport` and `Metrics` carry it as `useful_piece_area`
 (mm², summed over all layers), `useful_yield` (fraction; layers = 1 open, 2
 folded or tubular) and `surplus_copies` (full copies cut but serving no garment).
@@ -193,9 +193,9 @@ by fold halves and pieces wider than half the table.
 
 Environment variables (never commit their values):
 
-| Variable | Meaning | Example on the lead machine |
+| Variable | Meaning | Example on the maintainer machine |
 |---|---|---|
-| `CARGO_TARGET_DIR` | Rust build output, one folder per worktree | `<data-disk>/cargo-target/marker-nest` |
+| `CARGO_TARGET_DIR` | Rust build output, one folder per checkout | `<data-disk>/cargo-target/marker-nest` |
 | `BETA_DATA_DIR` | Datasets and benchmark files | `<data-disk>/project-beta-data` |
 
 ```sh
@@ -209,4 +209,4 @@ cargo run --release -p beta-marker-cli -- serve                       # http://1
 npm test                                     # at the repository root: vitest, includes marker packages
 ```
 
-Definition of done for every agent: `cargo test --workspace` and `cargo clippy --workspace` pass in `marker/`, `npm test` and `npm run typecheck` pass for your TypeScript workspace (if any), no `not implemented` left in your files, and your work is committed on your branch.
+Definition of done for every change: `cargo test --workspace` and `cargo clippy --workspace` pass in `marker/`, `npm test` and `npm run typecheck` pass for your TypeScript workspace (if any), no `not implemented` left in your files, and your work is committed on your branch.

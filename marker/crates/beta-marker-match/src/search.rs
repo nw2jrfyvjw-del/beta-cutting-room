@@ -70,15 +70,30 @@ fn edges(job: &Job, nodes: &[Placement], axis: usize) -> Result<Vec<Edge>> {
             local_a.translate = [0.0; 2];
             let ap = point(job, &rule.a, &local_a).context("unknown match point")?[axis];
             if let Some(bref) = &rule.b {
-                let partners: Vec<_> = nodes
-                    .iter()
-                    .enumerate()
-                    .filter(|(_, p)| {
-                        p.piece_id == bref.piece_id
-                            && !beta_marker_core::rules::placement_bundles(p)
-                                .is_disjoint(&beta_marker_core::rules::placement_bundles(a))
-                    })
-                    .collect();
+                // fix16a (C16-02): in each garment of `a`, the copies of `b` it meets (hand to
+                // hand: left sleeve to left front).
+                let mut partners: Vec<(usize, &Placement)> = Vec::new();
+                for bundle in beta_marker_core::rules::placement_bundles(a) {
+                    let in_bundle = |id: &str| -> Vec<(usize, &Placement)> {
+                        nodes
+                            .iter()
+                            .enumerate()
+                            .filter(|(_, p)| {
+                                p.piece_id == id
+                                    && beta_marker_core::rules::placement_bundles(p)
+                                        .contains(&bundle)
+                            })
+                            .collect()
+                    };
+                    let (la, lb) = (in_bundle(&rule.a.piece_id), in_bundle(&bref.piece_id));
+                    let ra: Vec<&Placement> = la.iter().map(|(_, p)| *p).collect();
+                    let rb: Vec<&Placement> = lb.iter().map(|(_, p)| *p).collect();
+                    for (i, j) in beta_marker_core::rules::match_pairs(bundle, &ra, &rb) {
+                        if la[i].0 == ai && !partners.iter().any(|(k, _)| *k == lb[j].0) {
+                            partners.push(lb[j]);
+                        }
+                    }
+                }
                 ensure!(
                     !partners.is_empty(),
                     "no match partner for {} in bundle {:?}",
@@ -432,9 +447,54 @@ pub(crate) fn place_matched_until(
             break;
         }
     }
-    bail!(
-        "repeat search found no feasible phase/rotation layout (512 rotation combinations, five anchor phases): {last}"
-    )
+    // fix16a (C16-02): one plain sentence that names the match pair that cannot be met; the
+    // search detail stays at the end for support.
+    let pair = blocking_rule(job, &nodes, fixed).map(|i| describe_rule(job, i));
+    match pair {
+        Some(pair) => bail!(
+            "The stripes cannot be matched: the match pair {pair} cannot be met together with the other match pairs in every garment. Remove or change that pair on the Stripes step, then make the marker again. (Detail: {last}.)"
+        ),
+        None => bail!(
+            "The stripes cannot be matched: no layout keeps every match pair of every garment on the stripe. Check the match pairs and the stripe repeat on the Stripes step, then make the marker again. (Detail: {last}.)"
+        ),
+    }
+}
+
+/// fix16a (C16-02): the first match rule whose removal lets the stripe phases of the pieces agree.
+fn blocking_rule(job: &Job, nodes: &[Placement], fixed: &[Placement]) -> Option<usize> {
+    if job.match_rules.len() < 2 {
+        return (job.match_rules.len() == 1).then_some(0);
+    }
+    (0..job.match_rules.len()).find(|&skip| {
+        let mut j = job.clone();
+        j.match_rules.remove(skip);
+        matches!(phases(&j, nodes, fixed, 0), Ok(Some(_)))
+    })
+}
+
+/// "Sleeve point C to Front point underarm" for a match rule.
+pub(crate) fn describe_rule(job: &Job, index: usize) -> String {
+    let Some(rule) = job.match_rules.get(index) else {
+        return (index + 1).to_string();
+    };
+    let name = |r: &beta_marker_core::PointRef| {
+        let piece =
+            job.pieces
+                .iter()
+                .find(|p| p.id == r.piece_id)
+                .map_or(r.piece_id.as_str(), |p| {
+                    if p.name.trim().is_empty() {
+                        p.id.as_str()
+                    } else {
+                        p.name.trim()
+                    }
+                });
+        format!("{piece} point {}", r.point_id)
+    };
+    match &rule.b {
+        Some(b) => format!("{} to {}", name(&rule.a), name(b)),
+        None => format!("{} to the stripe", name(&rule.a)),
+    }
 }
 
 /// Shift a buffered baseline by at most half a repeat per axis, keeping all

@@ -70,8 +70,22 @@ pub(super) fn evaluate(job: &Job, result: &MarkerResult) -> Result<Vec<MatchRepo
                 .as_ref()
                 .map(points)
                 .unwrap_or_else(|| vec![(None, Some([repeat.offset_x, repeat.offset_y]))]);
-            for &(ai, ap) in &a {
-                for &(bi, bp) in &b {
+            // fix16a (C16-02): copies meet hand to hand (left sleeve to left front).
+            let placed = |list: &[(Option<usize>, Option<Pt>)]| -> Option<Vec<&Placement>> {
+                list.iter()
+                    .map(|(i, _)| i.map(|i| &result.placements[i]))
+                    .collect()
+            };
+            let pairs: Vec<(usize, usize)> = match (rule.b.is_some(), placed(&a), placed(&b)) {
+                (true, Some(pa), Some(pb)) => crate::rules::match_pairs(bundle as u32, &pa, &pb),
+                _ => (0..a.len())
+                    .flat_map(|i| (0..b.len()).map(move |j| (i, j)))
+                    .collect(),
+            };
+            for (ia, ib) in pairs {
+                {
+                    let (ai, ap) = a[ia];
+                    let (bi, bp) = b[ib];
                     let mut offset_mm = [None; 2];
                     let mut error: f64 = 0.;
                     let mut valid = ap.is_some() && bp.is_some();

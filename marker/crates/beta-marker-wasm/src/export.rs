@@ -71,3 +71,15 @@ mod tests {
         assert!(marker_labels(&job, r#"[{"piece_id":"missing"}]"#).is_err());
     }
 }
+
+/// C14-29: start a PDF export with pictures of names in other scripts (the app's JSON list).
+#[wasm_bindgen]
+pub fn pdf_text_begin(images: &str) -> Result<(), String> {
+    beta_marker_core::pdf_text::begin_json(images)
+}
+
+/// C14-29: end the export; the names that still had no picture, as a JSON list.
+#[wasm_bindgen]
+pub fn pdf_text_end() -> String {
+    serde_json::to_string(&beta_marker_core::pdf_text::end()).unwrap_or_else(|_| "[]".into())
+}

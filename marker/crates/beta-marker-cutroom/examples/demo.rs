@@ -67,6 +67,7 @@ fn main() -> Result<()> {
     )?];
     let recuts = schedule_recuts(&source, &bundles, &mut ledger, "R1")?;
     let report = lay_report(&LayActuals {
+        stripe_repeat_mm: None,
         lay: lay.id.clone(),
         order: lay.order.clone(),
         width_mm: 1500.0,

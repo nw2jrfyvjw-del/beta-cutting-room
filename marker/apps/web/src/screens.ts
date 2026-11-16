@@ -29,7 +29,7 @@ export function unpark(element: Element): void {
 
 export function isParked(element: Element | null | undefined): boolean { return !!element && parked.has(element); }
 
-/** Parked elements, for code that must reach every screen (for example the language switch). */
+/** Parked elements, for code that must reach every screen (for example the label pass). */
 export function parkedRoots(): Element[] { return [...parked]; }
 
 /** First element that matches: in the page, else in a parked screen. */
@@ -73,12 +73,33 @@ export function backgroundLoadAllowed(env: { desktop: boolean; connection?: Conn
  * open for 8 s, so the first screen and the first tap get the network. Screens still load what they need when they open. */
 let holds = 0;
 const held: Array<() => void> = [];
+/** Offline prefetch must yield while a foreground tool is downloading. */
+export function afterForegroundIdle(work: () => void): void { if (holds) held.push(() => afterForegroundIdle(work)); else work(); }
 /** While something the visitor is waiting for downloads (the sample tour's engines), background downloads wait.
  * Returns the release function; background work queued meanwhile starts after the last release. */
 export function holdBackground(): () => void {
   holds++;
   let released = false;
   return () => { if (released) return; released = true; holds--; if (!holds) held.splice(0).forEach(fn => fn()); };
+}
+/** fix16c (C16-24): background downloads also wait for the first screen with its job database open. On a slow
+ * phone link and a busy processor the first screen took longer than 8 s, and the marker and pattern engines (2.5 MB)
+ * then downloaded before it, beside the job-database engine that screen needs. */
+let firstScreen = false;
+const afterFirstScreen: Array<() => void> = [];
+/** The shell calls this once the first screen shows real data (the job database is open). */
+export function firstScreenShown(): void {
+  if (firstScreen) return;
+  firstScreen = true;
+  afterFirstScreen.splice(0).forEach(fn => fn());
+}
+/** Calls `fn` after the first screen (or after `maxMs` if it never says so). */
+export function afterFirst(fn: () => void, maxMs = 30000): void {
+  if (firstScreen) { fn(); return; }
+  let done = false;
+  const once = () => { if (!done) { done = true; fn(); } };
+  afterFirstScreen.push(once);
+  setTimeout(once, maxMs);
 }
 export function whenIdle(work: () => void): void {
   const idle = (globalThis as { requestIdleCallback?: (fn: () => void, options?: { timeout: number }) => number }).requestIdleCallback;
@@ -87,8 +108,8 @@ export function whenIdle(work: () => void): void {
   if (desktop) { run(); return; }
   const connection = (navigator as Navigator & { connection?: Connection }).connection;
   if (!backgroundLoadAllowed({ desktop, connection, wide: window.matchMedia('(min-width: 900px)').matches })) return;
-  const wait = Math.max(0, 8000 - performance.now());
-  setTimeout(run, wait);
+  // At least 8 s after the page opened and 3 s after the first screen.
+  afterFirst(() => setTimeout(run, Math.max(3000, 8000 - performance.now())));
 }
 
 /** A screen may give its own top-bar title (the Style flow shows the current step there). */
@@ -96,5 +117,5 @@ export interface ScreenTitle { eyebrow: string; title: string; heading?: boolean
 const titles = new Map<number, () => ScreenTitle | null>();
 export function setScreenTitle(index: number, provider: () => ScreenTitle | null): void { titles.set(index, provider); }
 export function screenTitle(index: number): ScreenTitle | null { return titles.get(index)?.() ?? null; }
-/** Ask the shell to redraw the top-bar title (after a step change or a language change). */
+/** Ask the shell to redraw the top-bar title (after a step change). */
 export function refreshTitle(): void { window.dispatchEvent(new Event('beta-title')); }

@@ -1,6 +1,7 @@
 [workspace]
 resolver = "3"
 members = [
+    "crates/beta-marker-jobdb",
     "crates/beta-marker-core",
     "crates/beta-marker-dxf",
     "crates/beta-marker-nest",
@@ -24,7 +25,7 @@ members = [
 ]
 
 [workspace.package]
-version = "0.8.0"
+version = "1.0.0"
 edition = "2024"
 license = "Apache-2.0"
 repository = "https://github.com/sohitqwer-del/beta-cutting-room"
@@ -59,6 +60,19 @@ opt-level = 3
 lto = "thin"
 codegen-units = 4
 strip = "debuginfo"
+
+# The job-database WASM is the biggest first download of the Factory office. Built for size:
+# 8.6 MB -> 4.8 MB (2.3 MB -> 1.5 MB gzip) with names removed; query times unchanged (int11).
+[profile.wasm-small]
+inherits = "release"
+opt-level = "s"
+lto = true
+codegen-units = 1
+
+# Initial database variant only. Nesting remains on the unchanged release profile.
+[profile.wasm-startup]
+inherits = "wasm-small"
+opt-level = "z"
 
 [profile.dev]
 # Keep debug builds quick but make the nesting engine usable in tests.

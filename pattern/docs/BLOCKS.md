@@ -1,4 +1,4 @@
-# Original BETA basic blocks, round 0.7
+# Original BETA basic blocks (since 0.7)
 
 These are original, editable **example blocks**, not fit-certified production
 patterns. All dimensions are mm. No proprietary tables, drafting text, diagrams,
@@ -124,7 +124,7 @@ collar roll, polo/kurta openings, interfacing and sleeve plackets need drafting.
 Hip quarter is `(hip+hip_ease)/4`; waist quarter is `(waist+waist_ease)/4`.
 Garment hip H and garment waist W are the full circumferences with ease.
 
-**Trouser and track pant (rewritten in round 0.7).** The 0.6 legs had almost no crotch
+**Trouser and track pant (rewritten in 0.7).** The 0.6 legs had almost no crotch
 extension (0.01-0.02 of hip) and nearly identical front and back panels. Each leg is now drafted as two
 panels in this original order:
 
@@ -173,7 +173,7 @@ cuffs, cap ease and front/back allocation, finished dimensions, grain, notches,
 edge allowances, and simple stitch/cut boundaries. Failed geometry remains a
 failed size with its error text.
 
-Round 0.7 adds checks that catch the 0.6 drafting faults (category
+Version 0.7 adds checks that catch the 0.6 drafting faults (category
 `proportion` unless noted). Ranges are BETA starting values, not standards:
 
 | Check | Range | What it catches |

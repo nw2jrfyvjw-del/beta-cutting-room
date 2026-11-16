@@ -107,7 +107,7 @@ def runtime(path, frame):
             f"{frame.budget_s.min():g} to {frame.budget_s.max():g} s. "
             f"{config['jobs']} simultaneous tasks × {config['threads_per_task']} workers. "
             f"{config.get('processor','Unknown CPU')}; {config['logical_cpus']} logical CPUs. "
-            f"Engine revision `{config['revision'][:12]}`, dirty worktree `{config['dirty']}`. "
+            f"Engine revision `{config['revision'][:12]}`, uncommitted changes `{config['dirty']}`. "
             'Import, initial construction, final repair and validation add time outside the search budget. '
             'Runner wall time excludes compilation, input-file parsing, setup and final summary writing.')
 
@@ -275,7 +275,7 @@ def write_docs(marker, fixed, matched, academic, frames, conversion, paths):
               'passed without warnings. Converter safety and orientation-inclusion checks passed. '
               'The [evidence manifest](../bench/results/2026-10-18-round2-manifest.md) identifies '
               'the input and tooling files. Only summaries and this documentation are committed; '
-              'tooling edits remain in the worktree, as requested.', '',
+              '', '',
               'Dataset attribution: Lallier, Vézard, Pinaud and Blin (2022), '
               '*Nesting Tasks Dataset for 2D-Nesting Efficiency Estimation*, '
               '[Zenodo 7030786](https://doi.org/10.5281/zenodo.7030786), version 1.1, CC BY 4.0. '
@@ -480,7 +480,7 @@ def main():
     manifest = ['# Round-2 evidence manifest','',ASSUMPTION,'',
                 'Base engine revision: `3022b12`. Benchmark tooling has local changes. '
                 'Only summaries are committed, as requested. These SHA-256 hashes identify the '
-                'final tooling files; the code changes remain in this worktree for the lead.','',
+                'final tooling files.','',
                 '| File | SHA-256 |','|---|---|']
     for name in code_paths:
         manifest.append(f'| `{name}` | `{hashlib.sha256((marker/name).read_bytes()).hexdigest()}` |')

@@ -1,8 +1,8 @@
-// Site settings the lead fills in before publishing. `null` shows "Coming soon".
+// Site settings the maintainer fills in before publishing. `null` shows "Coming soon".
 
 export const site = {
   name: 'BETA Cutting Room',
-  version: '0.8.0',
+  version: '1.0.0',
   /** One line that says what BETA is and who it is for (hero, social cards, page descriptions). */
   tagline: 'Free, open-source cutting-room software for garment factories: patterns, markers and cut plans, in your browser.',
   /** Public source repository, e.g. "https://github.com/<org>/project-beta". */
@@ -17,25 +17,28 @@ export const site = {
   tourUrl: 'app/#/tour' as string | null,
   /** Contact address for sample markers and questions. */
   contactEmail: 'sohitqwer@gmail.com' as string | null,
-  /** Release candidates. The lead publishes them after verification. Update URL, size and SHA-256 together. */
+  /**
+   * Release packages. RELEASE: the maintainer fills url, size and sha256 together when the 1.0.0 packages are
+   * published. While url is null the site shows "Coming soon" and never links a file that does not exist.
+   */
   downloads: {
     windows: {
-      url: 'https://github.com/sohitqwer-del/beta-cutting-room/releases/download/v0.8.0/BETA-Cutting-Room_0.8.0_x64-setup.exe' as string | null,
-      file: 'BETA-Cutting-Room_0.8.0_x64-setup.exe',
-      size: '11.65 MiB',
-      sha256: '2cf736d93aaf2e7ed395fc738f1d6fe0b451b9f00884ddba67e31d567f2a2307' as string | null,
+      url: null as string | null,
+      file: 'BETA-Cutting-Room_1.0.0_x64-setup.exe',
+      size: null as string | null,
+      sha256: null as string | null,
     },
     portable: {
-      url: 'https://github.com/sohitqwer-del/beta-cutting-room/releases/download/v0.8.0/BETA-Cutting-Room_0.8.0_windows-x64-portable.zip' as string | null,
-      file: 'BETA-Cutting-Room_0.8.0_windows-x64-portable.zip',
-      size: '14.41 MiB',
-      sha256: '179547aa43e990d60f3eb98e3440d11a9412f13a03556943c62821dfbb2f1116' as string | null,
+      url: null as string | null,
+      file: 'BETA-Cutting-Room_1.0.0_windows-x64-portable.zip',
+      size: null as string | null,
+      sha256: null as string | null,
     },
     server: {
-      url: 'https://github.com/sohitqwer-del/beta-cutting-room/releases/download/v0.8.0/BETA-Cutting-Room_0.8.0_linux-x86_64.tar.gz' as string | null,
-      file: 'BETA-Cutting-Room_0.8.0_linux-x86_64.tar.gz (Linux server, glibc 2.31 target; tested with 2.31 and 2.43)',
-      size: '13.26 MiB',
-      sha256: '6ac89e9fb44e92f166b4e2a62713e237bd3ceddfa2d5eccab6953cf35492e4dc' as string | null,
+      url: null as string | null,
+      file: 'BETA-Cutting-Room_1.0.0_linux-x86_64.tar.gz (Linux server, glibc 2.31 target)',
+      size: null as string | null,
+      sha256: null as string | null,
     },
   },
   /**
@@ -51,6 +54,8 @@ export const site = {
     captions: 'assets/video/beta-08-walkthrough.vtt',
     length: '3 min 9 s',
     size: '6.4 MiB',
+    /** The app version the video shows. */
+    recordedWith: '0.8',
   },
   /** Where people report problems and send ideas. `null` hides a link. */
   feedback: {

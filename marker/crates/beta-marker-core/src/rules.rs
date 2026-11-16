@@ -6,6 +6,41 @@ use crate::geometry::{
 use crate::model::{Issue, JOB_FORMAT, Job, Layout, Nap, Piece, Placement, Pt, RotationRule};
 use std::collections::BTreeSet;
 
+/// The stripe or check repeat along the length of the fabric, in mm, if the fabric has one.
+pub fn stripe_repeat_mm(job: &Job) -> Option<f64> {
+    job.fabric
+        .repeat
+        .and_then(|r| r.period_x)
+        .filter(|p| p.is_finite() && *p > 0.0)
+}
+
+/// Fabric one pass takes, in mm: the marker length plus the end allowance at both ends, rounded up to whole stripe
+/// or check repeats when the fabric has one (`stripe_repeat_mm`), so every ply starts on the stripe. The lay sheet,
+/// the floor's roll allocation, the cut plan and the approved-marker check all use this one rule (C16-03).
+pub fn pass_length_mm(
+    stripe_repeat_mm: Option<f64>,
+    marker_length_mm: f64,
+    end_allowance_mm: f64,
+) -> f64 {
+    let plain = marker_length_mm + 2.0 * end_allowance_mm;
+    match stripe_repeat_mm.filter(|p| p.is_finite() && *p > 0.0) {
+        Some(p) => ((plain / p) - 1e-9).ceil().max(1.0) * p,
+        None => plain,
+    }
+}
+
+/// Pass length for standalone marker printouts. Saved Style jobs carry their end allowance;
+/// other marker workflows use the cutting-room default of 20 mm at each end.
+pub fn marker_pass_length_mm(job: &Job, length_mm: f64) -> f64 {
+    let end = job
+        .meta
+        .get("beta_style_lay")
+        .and_then(|v| v.get("end_allowance_mm"))
+        .and_then(|v| v.as_f64())
+        .unwrap_or(20.0);
+    pass_length_mm(stripe_repeat_mm(job), length_mm, end)
+}
+
 /// Copies of one piece shape to place (normal or mirrored).
 #[derive(Debug, Clone, PartialEq)]
 pub struct Demand {
@@ -175,6 +210,66 @@ pub fn placement_bundles(placement: &Placement) -> BTreeSet<u32> {
     }
 }
 
+/// The hand (mirrored or not) of a placement's copy in one garment.
+fn hand_in(placement: &Placement, bundle: u32) -> bool {
+    placement
+        .layer_allocations
+        .iter()
+        .flatten()
+        .find(|a| a.bundle == bundle)
+        .map_or(placement.mirrored, |a| a.mirrored)
+}
+
+/// fix16a (C16-02): which copies of a match rule's two pieces meet in one garment, as index
+/// pairs into `a` and `b` (the copies of each piece in that garment).
+///
+/// - Two pieces that come as the same number of copies (a left and a right sleeve, a left and a
+///   right front) meet hand to hand: left sleeve to left front, right sleeve to right front. A
+///   left sleeve is never sewn to the right front, so it is not matched to it either.
+/// - One piece against several copies (one back, two fronts): every copy meets it.
+/// - A rule from a piece to the same piece (centre front: left front to right front) pairs each
+///   copy with the other copies, never with itself.
+pub fn match_pairs(bundle: u32, a: &[&Placement], b: &[&Placement]) -> Vec<(usize, usize)> {
+    let same_piece = a
+        .first()
+        .zip(b.first())
+        .is_some_and(|(x, y)| x.piece_id == y.piece_id);
+    if same_piece {
+        let mut out = Vec::new();
+        for (i, x) in a.iter().enumerate() {
+            for (j, y) in b.iter().enumerate() {
+                if !std::ptr::eq(*x, *y) && !(x.mirrored == y.mirrored && x.copy == y.copy) {
+                    out.push((i, j));
+                }
+            }
+        }
+        return out;
+    }
+    if a.len() > 1 && a.len() == b.len() {
+        // Order each side by hand, then copy number: the n-th left copy meets the n-th left copy.
+        let order = |list: &[&Placement]| {
+            let mut idx: Vec<usize> = (0..list.len()).collect();
+            idx.sort_by_key(|&i| (hand_in(list[i], bundle), list[i].copy));
+            idx
+        };
+        let (oa, ob) = (order(a), order(b));
+        let hands_agree = oa
+            .iter()
+            .zip(&ob)
+            .all(|(&i, &j)| hand_in(a[i], bundle) == hand_in(b[j], bundle));
+        if hands_agree {
+            return oa.into_iter().zip(ob).collect();
+        }
+    }
+    let mut out = Vec::new();
+    for i in 0..a.len() {
+        for j in 0..b.len() {
+            out.push((i, j));
+        }
+    }
+    out
+}
+
 /// Useful `(garment, demanded hand)` copies for labels and bundle reports.
 /// Explicit null layers are surplus and are omitted. Legacy copies keep their
 /// original `bundle` (which may be unassigned in a hand-made marker).
@@ -308,8 +403,10 @@ pub fn layer_hands_interchangeable(job: &Job, piece: &Piece) -> bool {
     }
     // A half turn reverses the nap and needs the 180-degree grain direction.
     let half_turn = job.fabric.nap == Nap::None
-        && allowed_rotations(job, piece, true).allows(grain_alignment_deg(piece.grain, true) + 180.)
-        && allowed_rotations(job, piece, false).allows(grain_alignment_deg(piece.grain, false) + 180.);
+        && allowed_rotations(job, piece, true)
+            .allows(grain_alignment_deg(piece.grain, true) + 180.)
+        && allowed_rotations(job, piece, false)
+            .allows(grain_alignment_deg(piece.grain, false) + 180.);
     mirror_symmetric(&piece.outline, piece.grain, half_turn)
 }
 
@@ -634,7 +731,11 @@ mod tests {
         j.pieces[0].outline.insert(3, [18., 27.]);
         assert!(!layer_hands_interchangeable(&j, &j.pieces[0]));
         j.pieces[0].outline.drain(1..4);
-        assert!(mirror_symmetric(&j.pieces[0].outline, j.pieces[0].grain, false));
+        assert!(mirror_symmetric(
+            &j.pieces[0].outline,
+            j.pieces[0].grain,
+            false
+        ));
         // Reflection about the cross-grain axis needs a half turn to match.
         j.pieces[0].outline = vec![[0., 0.], [20., 0.], [30., 10.], [20., 20.], [0., 20.]];
         assert!(layer_hands_interchangeable(&j, &j.pieces[0]));
@@ -753,4 +854,18 @@ mod tests {
                 && codes.contains(&"fabric_width".to_string())
         );
     }
+}
+
+/// Buying minimum rounded up to the next centimetre for a two-decimal metre display.
+pub fn buying_length_mm(need_mm: f64) -> f64 {
+    (need_mm / 10.0).ceil() * 10.0
+}
+
+#[test]
+fn buying_minimum_never_rounds_below_need() {
+    for need in [741.448884, 740.0, 740.000001, 0.0, 34680.0] {
+        let buy = buying_length_mm(need);
+        assert!(buy >= need && buy - need < 10.0);
+    }
+    assert_eq!(buying_length_mm(741.448884), 750.0);
 }

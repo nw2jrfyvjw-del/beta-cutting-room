@@ -223,7 +223,7 @@ MIT OR Apache-2.0. Its `memchr` dependency already exists in the workspace and i
 MIT OR Unlicense (MIT is selected). The formula parser and geometry operations
 here are original Rust implementations. No runtime network access is used.
 
-See `REPORT.md` for validation results, limitations and proposed upstream work.
+The crate tests record the validation results.
 
 ## Generic editor API
 
@@ -330,13 +330,13 @@ The CLI adds `export-pdf`, `export-plt`, `import-measurements`, and
 ### Original interoperability samples
 
 The Apache-2.0 original samples in `tests/fixtures/interop/` were supplied by the
-independent interoperability agent. Their own provenance notice is retained.
+independent interoperability tool. Their own provenance notice is retained.
 They exercise modern `draftBlock/pieces/piece`, modeling paths referenced by
 `iPaths`, body measurements in centimetres, visible labels, grain positions,
 node notches and per-piece allowances. Tests compare `.smms` selections against
 three individual `.smis` tables, grade every size, and round-trip pieces through
 AAMA-style DXF. This is a BETA round trip, not evidence of a Seamly export/import
-round trip; the external application-loading report belongs to the other agent.
+round trip; loading in the external application was checked separately.
 
 `measurements::import_seamly_sizes(xml, &[48.,50.,52.], &[176.])` evaluates explicit
 numeric selections in source units. XML increases are per dimension step,

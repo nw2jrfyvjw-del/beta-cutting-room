@@ -1,5 +1,6 @@
 /** Browser HTTP and offline Tauri IPC share the same Response contract. */
 import { staticMode, SERVER_FEATURE_MESSAGE } from './static-mode';
+import { sessionToken } from './server/session';
 export interface NativeReply { status: number; mime: string; extension: string | null; body: number[] }
 interface Tauri { core: { invoke<T>(command: string, args?: Record<string, unknown>): Promise<T> }; event: { listen<T>(name: string, handler: (event: { payload: T }) => void): Promise<() => void> } }
 declare global { interface Window { __TAURI__?: Tauri } }
@@ -13,9 +14,12 @@ export function listen<T>(name: string, handler: (value: T) => void): Promise<()
   return window.__TAURI__.event.listen<T>(name, event => handler(event.payload));
 }
 const TOKEN_KEY = 'beta-server-token';
-/** Server access token for `beta-marker serve --token`. Kept for this browser tab only, never in a URL. */
+/** Server access token for `beta-marker serve --token`. Kept for this browser tab only, never in a URL.
+ * fix14b: on a server with user sign-in, the signed-in user's session token opens the other API routes too. */
 export function serverToken(): string {
-  try { return sessionStorage.getItem(TOKEN_KEY) ?? ''; } catch { return ''; }
+  let shared = '';
+  try { shared = sessionStorage.getItem(TOKEN_KEY) ?? ''; } catch { /* storage blocked */ }
+  return sessionToken() || shared;
 }
 export function setServerToken(token: string): void {
   try { if (token.trim()) sessionStorage.setItem(TOKEN_KEY, token.trim()); else sessionStorage.removeItem(TOKEN_KEY); } catch { /* Storage blocked: requests stay unauthenticated. */ }
@@ -58,7 +62,7 @@ export async function apiFetch(url: string, init?: RequestInit): Promise<Respons
 /** Native exports use a save dialog. Browser exports keep their download link. */
 export async function downloadFile(blob: Blob, name: string): Promise<string | null> {
   if (isDesktop()) {
-    name = ({ 'marker.job.json': 'marker.betajob', 'marker.result.json': 'marker.betamarker', 'pattern.doc.json': 'pattern.betapattern' } as Record<string, string>)[name] ?? name;
+    name = ({ 'marker.job.json': 'marker.betajob', 'marker.result.json': 'marker.betamarker', 'pattern.doc.json': 'pattern.betapattern' } as Record<string, string>)[name] ?? name.replace(/\.job\.json$/, '.betajob');
     const path = await invoke<string | null>('desktop_save', { name, bytes: Array.from(new Uint8Array(await blob.arrayBuffer())) });
     window.dispatchEvent(new CustomEvent('desktop-saved', { detail: { path, name } }));
     return path;

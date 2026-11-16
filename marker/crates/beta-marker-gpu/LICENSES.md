@@ -76,7 +76,7 @@ The unmodified Sparrow dependency has an MIT LICENSE file (its Cargo licence
 field is empty). Jagua-rs remains the existing, unmodified MPL-2.0 exception.
 No engine source is vendored or patched. No runtime network service is used.
 
-Re-run the audit when the lead regenerates the workspace lockfile.
+Re-run the audit when the maintainer regenerates the workspace lockfile.
 Cross-target dependencies need a fresh audit before shipping on another platform.
 
 ## Additional packages in the full target resolution

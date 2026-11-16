@@ -12,9 +12,9 @@ One guided job in 8 steps: Style → Pattern → Grade → Lay → Gaps → Stri
 | `match-report.ts` | Groups the engine's per-garment match results into one report per style rule (matched, off with the worst mm, not in the marker) and thins dense stripe lines for drawing. Pass/fail and mm come from Rust. |
 | `snap.ts`, `view.ts`, `units.ts` | Pointer snapping and picking, screen/world view maths and ruler ticks, cm/inch conversion and parsing (inch fractions, comma decimals). |
 | `ui.ts`, `art.ts`, `style.css` | The screen and its pictures. `style.css` is imported by `main.ts` after the design system. |
-| `i18n.ts`, `locales/` | English source; Hindi and Tamil drafts for every string, marked for native review. |
+| `i18n.ts`, `locales/en.json` | All Style flow words, by key. |
 | `style-smoke.mjs` | Page helpers for a headless driver (positions, session, captured export files, accessibility spot check). |
 
-Checks (worktree root): `npx vitest run marker/apps/web/src/style` (unit tests; `preview.test.ts` runs the test double on the local Rust WASM when it is built). Headless end-to-end: a CDP driver opens `#/style` (real Style engine and Rust nester), imports `/src/style/style-smoke.mjs`, and sends real mouse and keyboard input through every step.
+Checks (repository root): `npx vitest run marker/apps/web/src/style` (unit tests; `preview.test.ts` runs the test double on the local Rust WASM when it is built). Headless end-to-end: a CDP driver opens `#/style` (real Style engine and Rust nester), imports `/src/style/style-smoke.mjs`, and sends real mouse and keyboard input through every step.
 
 Address switch: `?style-practice=1` replaces nesting with an instant practice layout that is marked "not a real marker" (headless checks only).

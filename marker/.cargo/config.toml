@@ -1,4 +1,4 @@
-# One shared target folder for the whole marker workspace (disk space is limited).
-# Agents working in other worktrees set CARGO_TARGET_DIR to share one folder too.
+# Build output goes to marker/target unless CARGO_TARGET_DIR is set.
+# On a shared or small disk, set CARGO_TARGET_DIR to a folder outside the checkout.
 [build]
 target-dir = "target"

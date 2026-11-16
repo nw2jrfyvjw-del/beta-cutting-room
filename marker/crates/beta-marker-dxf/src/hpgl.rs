@@ -883,6 +883,7 @@ pub fn import_hpgl(bytes: &[u8], opts: &HpglOptions) -> Result<HpglReport> {
     };
     let metrics = compute_metrics(&job, &placements);
     let result = MarkerResult {
+        search: None,
         format: RESULT_FORMAT.into(),
         job_name: job.name.clone(),
         width,

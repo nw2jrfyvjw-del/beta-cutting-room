@@ -1,11 +1,24 @@
 use super::*;
 
+/// The planning rules before fix13a (C13-08): these tests check the search itself.
+fn legacy() -> PlanOptions {
+    PlanOptions {
+        end_allowance_mm: 0.0,
+        lay_cost_m: 0.5,
+        min_passes_per_lay: 1,
+        marker_saving_m: 0.0,
+        marker_saving_pct: 0.0,
+        ..PlanOptions::default()
+    }
+}
+
 fn table(rows: &[(&[u32], f64)]) -> Vec<Candidate> {
     rows.iter()
         .map(|(ratio, length)| Candidate {
             ratio: ratio.to_vec(),
             length: *length,
             result: None,
+            approved: false,
         })
         .collect()
 }
@@ -41,7 +54,7 @@ fn exact_mixed_ratio_beats_single_sizes_and_splits_plies() {
 #[test]
 fn overcut_can_save_fabric_but_never_exceeds_cap() {
     let c = table(&[(&[1], 1000.0), (&[2], 1400.0)]);
-    let opts = PlanOptions::default();
+    let opts = legacy();
     let exact = optimizer::solve(&c, &[3], &[3], 80, &opts);
     assert_eq!(totals(&c, &exact.actions, 1), (vec![3], 2.4));
     let extra = optimizer::solve(&c, &[3], &[4], 80, &opts);
@@ -153,7 +166,7 @@ fn bounded_search_keeps_every_feasible_single_ratio_incumbent() {
     ]);
     let opts = PlanOptions {
         search_nodes: 1,
-        ..Default::default()
+        ..legacy()
     };
     let s = optimizer::solve(&c, &[10, 10], &[10, 10], 2, &opts);
     let (made, length) = totals(&c, &s.actions, 2);
@@ -398,4 +411,207 @@ fn v1_plan_lays_read_their_plies_as_passes() {
     assert_eq!((lay.plies, lay.passes), (24, 12));
     let round_trip: Lay = serde_json::from_str(&serde_json::to_string(&lay).unwrap()).unwrap();
     assert_eq!((round_trip.plies, round_trip.passes), (24, 12));
+}
+
+// fix13a (C13-08): fewer tiny lays and no new marker for a tiny saving.
+#[test]
+fn c13_08_passes_are_split_evenly_and_lays_respect_the_fewest_passes() {
+    let c = table(&[(&[1], 1000.0)]);
+    let opts = PlanOptions::default();
+    assert_eq!(opts.min_passes_per_lay, defaults::MIN_PASSES_PER_LAY);
+    // 103 garments, at most 50 passes a lay: 35 + 34 + 34, never 50 + 50 + 3.
+    let s = optimizer::solve(&c, &[103], &[103], 50, &opts);
+    let mut passes: Vec<u32> = s.actions.iter().map(|(_, p)| *p).collect();
+    passes.sort_unstable();
+    assert_eq!(passes, vec![34, 34, 35]);
+    // Without the rule (min 1) the old split is still possible.
+    let old = PlanOptions {
+        min_passes_per_lay: 1,
+        ..PlanOptions::default()
+    };
+    let s = optimizer::solve(&c, &[103], &[103], 50, &old);
+    assert_eq!(totals(&c, &s.actions, 1).0, vec![103]);
+}
+
+#[test]
+fn c13_08_a_new_marker_that_saves_too_little_is_left_out() {
+    // S 5, M 4 with up to one extra M allowed. "S1 M1" ×4 + a new "S1" ×1 saves 0.9 m
+    // against "S1 M1" ×5 (one M over), but needs one more marker and one more lay.
+    let c = table(&[(&[1, 1], 2000.0), (&[1, 0], 900.0)]);
+    let opts = PlanOptions {
+        lay_cost_m: 0.2,
+        search_nodes: 100_000,
+        ..PlanOptions::default()
+    };
+    let plain = optimizer::solve(&c, &[5, 4], &[5, 5], 50, &opts);
+    assert!(
+        plain.actions.iter().any(|(i, _)| *i == 1),
+        "{:?}",
+        plain.actions
+    );
+    let mut warnings = vec![];
+    let kept = optimizer::drop_small_markers(
+        &c,
+        &[5, 4],
+        &[5, 5],
+        50,
+        &opts,
+        plain,
+        |i| format!("{:?}", c[i].ratio),
+        &mut warnings,
+    );
+    assert_eq!(kept.actions, vec![(0, 5)]);
+    assert!(warnings[0].contains("was not made"), "{warnings:?}");
+    // An approved marker is never left out, and a saving above the limit keeps the marker.
+    let mut approved = c.clone();
+    approved[1].approved = true;
+    let plain = optimizer::solve(&approved, &[5, 4], &[5, 5], 50, &opts);
+    let kept = optimizer::drop_small_markers(
+        &approved,
+        &[5, 4],
+        &[5, 5],
+        50,
+        &opts,
+        plain,
+        |_| String::new(),
+        &mut vec![],
+    );
+    assert!(kept.actions.iter().any(|(i, _)| *i == 1));
+    let generous = PlanOptions {
+        marker_saving_m: 0.5,
+        marker_saving_pct: 0.0,
+        ..opts.clone()
+    };
+    let plain = optimizer::solve(&c, &[5, 4], &[5, 5], 50, &generous);
+    let kept = optimizer::drop_small_markers(
+        &c,
+        &[5, 4],
+        &[5, 5],
+        50,
+        &generous,
+        plain,
+        |_| String::new(),
+        &mut vec![],
+    );
+    assert!(kept.actions.iter().any(|(i, _)| *i == 1));
+}
+
+#[test]
+fn c13_08_the_app_shows_the_same_defaults_the_engine_uses() {
+    // The browser form reads apps/web/src/plan-defaults.ts; the CLI reads `defaults`.
+    let ts = include_str!("../../../apps/web/src/plan-defaults.ts");
+    let value = |name: &str| -> f64 {
+        let line = ts
+            .lines()
+            .find(|l| l.contains(&format!("export const {name} =")))
+            .unwrap_or_else(|| panic!("{name} missing in plan-defaults.ts"));
+        line.split('=')
+            .nth(1)
+            .unwrap()
+            .trim()
+            .trim_end_matches(';')
+            .trim()
+            .parse()
+            .unwrap()
+    };
+    let d = PlanOptions::default();
+    assert_eq!(value("END_ALLOWANCE_MM"), d.end_allowance_mm);
+    // "Plan all colours" in the job database uses the same end allowance.
+    let jobdb = include_str!("../../beta-marker-jobdb/src/stock.rs");
+    assert!(jobdb.contains(&format!(
+        "pub const END_ALLOWANCE_MM: f64 = {:.1};",
+        d.end_allowance_mm
+    )));
+    assert_eq!(value("LAY_COST_M"), d.lay_cost_m);
+    assert_eq!(value("MIN_PASSES_PER_LAY"), f64::from(d.min_passes_per_lay));
+    assert_eq!(value("MARKER_SAVING_M"), d.marker_saving_m);
+    assert_eq!(value("MARKER_SAVING_PCT"), d.marker_saving_pct);
+}
+
+/// fix14a (C14-49): a small last lay of one marker is split evenly when the fewest-passes rule
+/// asks for it; the passes (garments and fabric) stay the same and there are never more lays.
+#[test]
+fn c14_49_lays_of_one_marker_are_split_evenly_not_60_60_2() {
+    let split = optimizer::even_passes(vec![(0, 60), (1, 10), (0, 60), (0, 2)], 60, 3);
+    let zero: Vec<u32> = split
+        .iter()
+        .filter(|(i, _)| *i == 0)
+        .map(|(_, p)| *p)
+        .collect();
+    assert_eq!(zero, vec![41, 41, 40]);
+    assert!(split.contains(&(1, 10)));
+    // Already fine, or no rule: unchanged (same order).
+    let fine = vec![(0, 40), (1, 2), (0, 40)];
+    assert_eq!(optimizer::even_passes(fine.clone(), 60, 1), fine);
+    assert_eq!(
+        optimizer::even_passes(vec![(0, 40), (0, 40)], 60, 3),
+        vec![(0, 40), (0, 40)]
+    );
+    // A marker cut only 2 passes in total keeps its 2 passes (an exact cut needs them).
+    assert_eq!(optimizer::even_passes(vec![(2, 2)], 60, 3), vec![(2, 2)]);
+}
+
+/// fix14a (C14-43): planner notes in plain words.
+#[test]
+fn c14_43_planner_notes_are_plain_words() {
+    let mut r = std::collections::BTreeMap::new();
+    r.insert("XL".to_string(), 1_u32);
+    r.insert("S".to_string(), 2_u32);
+    assert_eq!(super::ratio_words(&r), "S 2, XL 1");
+    assert!(!super::SEARCH_LIMIT_NOTE.contains("optimality"));
+}
+
+/// fix16c (C16-03): on striped fabric every pass of a cut plan takes whole stripe repeats, as the lay sheet and the
+/// floor do, so the plan's fabric total includes the alignment.
+#[test]
+fn c16_03_striped_plan_counts_whole_repeats_per_pass() -> Result<()> {
+    let mut order = simon_order(false);
+    order.job.fabric.repeat = Some(beta_marker_core::Repeat {
+        period_x: Some(25.0),
+        ..Default::default()
+    });
+    // The planner takes the repeat from the order's fabric.
+    let mut zero = order.clone();
+    zero.quantities.values_mut().for_each(|q| *q = 0);
+    assert_eq!(
+        plan(&zero, &PlanOptions::default())?
+            .options
+            .stripe_repeat_mm,
+        Some(25.0)
+    );
+    // 1013 mm + 2 x 20 mm = 1053 mm becomes 43 repeats = 1075 mm per pass.
+    let opts = PlanOptions {
+        end_allowance_mm: 20.0,
+        stripe_repeat_mm: Some(25.0),
+        ..PlanOptions::default()
+    };
+    assert!((opts.pass_mm(1013.0) - 1075.0).abs() < 1e-9);
+    assert!(
+        (opts.pass_mm(1010.0) - 1050.0).abs() < 1e-9,
+        "a whole number of repeats stays as it is"
+    );
+    let plain = PlanOptions {
+        stripe_repeat_mm: None,
+        ..opts.clone()
+    };
+    assert!((plain.pass_mm(1013.0) - 1053.0).abs() < 1e-9);
+    order.quantities = [("S".to_string(), 10u32)].into_iter().collect();
+    let c = table(&[(&[1], 1013.0)]);
+    let p = assemble(
+        &order,
+        &opts,
+        &["S".to_string()],
+        &c,
+        &[(0, 10)],
+        true,
+        vec![],
+    );
+    assert_eq!(p.lays.len(), 1);
+    assert!(
+        (p.lays[0].fabric_m - 10.75).abs() < 1e-9,
+        "{}",
+        p.lays[0].fabric_m
+    );
+    assert!((p.total_fabric_m - 10.75).abs() < 1e-9);
+    Ok(())
 }

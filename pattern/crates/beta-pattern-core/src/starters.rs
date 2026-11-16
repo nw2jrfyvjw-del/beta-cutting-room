@@ -293,7 +293,13 @@ mod tests {
             } else {
                 assert_eq!(p.grain, q.grain);
             }
-            assert_eq!(p.marks.len(), q.marks.len());
+            // Export adds the stitch line (layer 14) after the piece's own marks.
+            let sew = usize::from(
+                q.marks
+                    .last()
+                    .is_some_and(|m| m.text.as_deref() == Some("sew line")),
+            );
+            assert_eq!(p.marks.len() + sew, q.marks.len());
             for (a, b) in p.marks.iter().zip(&q.marks) {
                 assert_eq!(a.kind, b.kind);
                 assert_eq!(a.text, b.text);

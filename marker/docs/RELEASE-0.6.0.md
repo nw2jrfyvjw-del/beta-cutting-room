@@ -4,7 +4,7 @@
 > removed in [0.7](RELEASE-0.7.0.md). These counts, packages and performance
 > statements describe 0.6, not the current development branch.
 
-This release builds on `marker/mvp` at `6b1f5dc`. BETA is a fun project
+This release builds on development commit `6b1f5dc`. BETA is a fun project
 created with the help of modern AI tools. These are unsigned local release
 packages. No push, public upload, publication or deployment is part of this work.
 Only public tracked source was copied to the approved isolated Linux builder.
@@ -118,7 +118,7 @@ are not bundled in the application release.
   `/beta-cutting-room/app/`, including offline reload, real synthetic-photo
   scanning, nesting, PDF export/sharing and projector geometry. No API
   requests or uncaught exceptions were observed. The final rebuilt app is
-  checked byte-for-byte against this tested app before handoff.
+  checked byte-for-byte against this tested app before release.
 
 The Windows CLI passed all **81 CLI audit calls**. QA-006 completed in
 **1.0226 seconds**, with all **114 placements**, the exact lock retained and
@@ -144,13 +144,13 @@ selected entries**, **97 metadata-only entries**, and **zero requiring review**.
 Full notices accompany the desktop, ZIP, tar and static app.
 
 The desktop executable, installer, both CLIs and all three Pages WASM modules
-had zero Windows user, Linux home, known worktree or Cargo-target path matches
+had zero Windows user, Linux home, known source-checkout or Cargo-target path matches
 in UTF-8 and both UTF-16 alignments. Every WASM in the Pages folder also passed
 `node deploy/release-build.mjs --verify`. Compressed payloads are covered by
 the matching uncompressed executable and archive checks. This does not prove
 bit-for-bit reproducibility or clean-PC installer acceptance.
 
-## Artifacts and handoff
+## Artifacts
 
 Files are under `$CARGO_TARGET_DIR/releases/0.6.0/`. The installer filename has
 no spaces. The current release record stays outside its own archives.
@@ -181,5 +181,5 @@ Cargo target was removed. No other server folder or service was changed.
 
 No GitHub operation, release tag, public upload, push, publication, deployment
 or service installation was performed. The local artifacts and Pages folder
-are ready for the lead's review. Browser test counts cover the tested pages;
+are ready for the maintainer's review. Browser test counts cover the tested pages;
 OS/browser background diagnostics were not audited.

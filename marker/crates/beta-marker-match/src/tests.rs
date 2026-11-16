@@ -10,6 +10,34 @@ fn opts() -> NestOptions {
     }
 }
 
+/// fix16c (C16-22): these tests check matching geometry, not speed. On a busy computer (the README's `cargo test`
+/// beside a browser or another build) a short search can stop before it finds a complete marker, and the README run
+/// failed for that alone. A search that reached its time limit runs again with ten times the time, up to four
+/// times; every other result, error or not, is returned as it is. (This shadows the crate's `nest_with_rules`.)
+fn nest_with_rules(job: &Job, opts: &NestOptions) -> anyhow::Result<MarkerResult> {
+    patiently(opts, |o| super::nest_with_rules(job, o))
+}
+fn patiently(
+    opts: &NestOptions,
+    mut search: impl FnMut(&NestOptions) -> anyhow::Result<MarkerResult>,
+) -> anyhow::Result<MarkerResult> {
+    let mut opts = opts.clone();
+    let mut retries = 0;
+    loop {
+        match search(&opts) {
+            Err(e)
+                if retries < 4
+                    && e.to_string().contains("time limit")
+                    && opts.time_limit_s < 60.0 =>
+            {
+                opts.time_limit_s *= 10.0;
+                retries += 1;
+            }
+            other => return other,
+        }
+    }
+}
+
 #[test]
 fn shared_layer_matching_and_shade_include_the_second_garment() {
     let mut j = job();
@@ -120,6 +148,7 @@ fn result(job: &Job, positions: &[[f64; 2]]) -> MarkerResult {
         })
         .collect();
     let mut r = MarkerResult {
+        search: None,
         format: RESULT_FORMAT.into(),
         job_name: job.name.clone(),
         width: job.fabric.width,
@@ -505,10 +534,48 @@ fn absolute_matching_stays_in_global_phase_after_band_shift() -> anyhow::Result<
     j.order = Some(Order {
         sizes: std::collections::BTreeMap::from([("M".into(), 3)]),
     });
-    let r = nest_with_rules(&j, &opts())?;
+    // This test checks the matching phase, not speed: 60 ms or 0.5 s found no complete marker when the computer was
+    // busy, and 3 s still failed beside two browsers (C16-22). The test helper above gives a search that reached its
+    // time limit ten times the time.
+    let r = nest_with_rules(
+        &j,
+        &NestOptions {
+            time_limit_s: 3.0,
+            ..opts()
+        },
+    )?;
     assert!(r.length > 117.0, "the fixture must exercise a shifted band");
     assert!(match_errors(&j, &r).is_empty());
     assert!(checks::shade_errors(&j, &r).is_empty());
+    Ok(())
+}
+
+/// fix16c (C16-22): a search that ran out of time on a busy computer runs again with ten times the time; any
+/// other error comes back at once.
+#[test]
+fn a_matching_search_that_ran_out_of_time_gets_ten_times_the_time() -> anyhow::Result<()> {
+    let mut budgets = Vec::new();
+    let r = patiently(&opts(), |o| {
+        budgets.push(o.time_limit_s);
+        if budgets.len() < 3 {
+            anyhow::bail!(
+                "Matching search reached its time limit before finding a complete marker."
+            )
+        }
+        super::nest_with_rules(&job(), o)
+    })?;
+    assert_eq!(budgets.len(), 3);
+    assert!(
+        (budgets[1] - 0.6).abs() < 1e-9 && (budgets[2] - 6.0).abs() < 1e-9,
+        "{budgets:?}"
+    );
+    assert!(match_errors(&job(), &r).is_empty());
+    let mut calls = 0;
+    let other = patiently(&opts(), |_| {
+        calls += 1;
+        anyhow::bail!("Fabric width must be positive.")
+    });
+    assert!(other.is_err() && calls == 1);
     Ok(())
 }
 
@@ -593,4 +660,120 @@ fn shade_fixed_optional_mirror_does_not_require_mirror_quantity() -> anyhow::Res
         result.placements.iter().map(identity).collect();
     assert_eq!(identities.len(), result.placements.len());
     Ok(())
+}
+
+/// fix16a (C16-02): a shirt with a side-seam pair (front to back) and a sleeve pair (sleeve
+/// underarm to front underarm), stripes across the width. Left and right copies are mirrored, so
+/// a left sleeve matched to the RIGHT front as well over-constrains the garment; copies now meet
+/// hand to hand and the marker is made, with every pair matched.
+fn shirt() -> Job {
+    let piece = |id: &str, w: f64, h: f64, mirror: u32, points: &[(&str, [f64; 2])]| Piece {
+        id: id.into(),
+        name: id.into(),
+        quantity: 1,
+        mirror_quantity: mirror,
+        outline: vec![[0.0, 0.0], [w, 0.0], [w, h], [0.0, h]],
+        match_points: points
+            .iter()
+            .map(|(p, at)| MatchPoint {
+                id: (*p).into(),
+                point: *at,
+            })
+            .collect(),
+        rotation: RotationRule::Fixed,
+        ..Default::default()
+    };
+    let at = |piece: &str, point: &str| PointRef {
+        piece_id: piece.into(),
+        point_id: point.into(),
+    };
+    Job {
+        format: JOB_FORMAT.into(),
+        name: "stripe shirt".into(),
+        fabric: Fabric {
+            width: 400.0,
+            repeat: Some(Repeat {
+                period_x: Some(25.0),
+                tolerance_mm: 0.2,
+                ..Default::default()
+            }),
+            ..Default::default()
+        },
+        pieces: vec![
+            piece(
+                "Front",
+                100.0,
+                60.0,
+                1,
+                &[("side hem", [96.0, 4.0]), ("underarm", [71.0, 55.0])],
+            ),
+            piece("Back", 100.0, 60.0, 0, &[("side hem", [96.0, 4.0])]),
+            piece("Sleeve", 60.0, 40.0, 1, &[("C", [13.0, 35.0])]),
+        ],
+        match_rules: vec![
+            MatchRule {
+                a: at("Front", "side hem"),
+                b: Some(at("Back", "side hem")),
+                axes: MatchAxes::X,
+                offset: [0.0; 2],
+            },
+            MatchRule {
+                a: at("Sleeve", "C"),
+                b: Some(at("Front", "underarm")),
+                axes: MatchAxes::X,
+                offset: [0.0; 2],
+            },
+        ],
+        ..Default::default()
+    }
+}
+
+#[test]
+fn c16_02_side_seam_and_sleeve_pairs_nest_together() {
+    let j = shirt();
+    let mut o = opts();
+    o.time_limit_s = 2.0;
+    // A busy computer may stop the search at its time limit: then once more with ten times the time.
+    let r = match nest_with_rules(&j, &o) {
+        Err(e) if e.to_string().contains("time limit") => {
+            o.time_limit_s = 20.0;
+            nest_with_rules(&j, &o)
+        }
+        other => other,
+    }
+    .expect("side seam + sleeve match must nest");
+    assert!(
+        match_errors(&j, &r).is_empty(),
+        "{:?}",
+        match_errors(&j, &r)
+    );
+    let report = beta_marker_core::validate(&j, &r);
+    assert!(report.ok, "{:?}", report.errors);
+    // Each copy meets its own hand: 2 sleeve rows and 2 side-seam rows per garment.
+    let rows = beta_marker_core::validate::match_reports(&j, &r).unwrap();
+    assert_eq!(rows.len(), 4, "{rows:?}");
+    assert!(rows.iter().all(|x| x.pass), "{rows:?}");
+}
+
+#[test]
+fn c16_02_a_pair_that_cannot_be_met_is_named_in_plain_words() {
+    let mut j = job();
+    // The same two points matched twice with offsets 10 mm apart: no layout meets both.
+    let mut second = j.match_rules[0].clone();
+    second.offset = [10.0, 0.0];
+    second.axes = MatchAxes::X;
+    j.match_rules[0].axes = MatchAxes::X;
+    j.match_rules.push(second);
+    // No layout exists; a busy computer may stop the search at its time limit first: then once
+    // more with more time.
+    // (The engine itself: the tests' patient helper would retry a time limit up to four times.)
+    let mut e = super::nest_with_rules(&j, &opts()).unwrap_err().to_string();
+    if e.contains("time limit") {
+        let mut o = opts();
+        o.time_limit_s = 2.0;
+        e = super::nest_with_rules(&j, &o).unwrap_err().to_string();
+    }
+    assert!(e.starts_with("The stripes cannot be matched"), "{e}");
+    assert!(e.contains("a point p to b point p"), "{e}");
+    assert!(!e.starts_with("repeat search"), "{e}");
 }

@@ -11,6 +11,9 @@ const TECHNICAL = [
   /^Expanded \d+ compact pairs/, /^Cluster construction used/, /^Cluster strategy used plain/, /^Exact copy aggregation:/,
   /^Large pieces first, then/, /^Small pieces removed and reinserted/, /candidate failed; plain fallback:/,
   /^Retained valid incumbent after/, /^Raced plain, cluster/, /^Race candidates:/,
+  /^Persistent browser separator:/,
+  // fix16a (C16-14, C16-18): search diagnostics stay out of the plan and its printout.
+  /independently checked marker retained/, /portfolio workers did not return a marker/,
   /^Calibration for .* kept the short marker/, /^Final nest for .* kept its validated incumbent/, /^Final ratio kept its validated incumbent/,
 ];
 

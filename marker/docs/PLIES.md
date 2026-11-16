@@ -1,6 +1,6 @@
 # Plies, passes and lays: one meaning everywhere
 
-Round 0.7. Before this round, "plies" meant fabric layers on the Style Lay step,
+Since 0.7. Before 0.7, "plies" meant fabric layers on the Style Lay step,
 but spread passes in the cut planner and the Floor. Style handed its layer count
 to the planner as "Max plies per lay", so a folded plan could stack twice the
 layers intended (audit 0.7, problem 6).

@@ -288,6 +288,7 @@ fn recut_scheduling_is_atomic_and_rejects_duplicates() {
 }
 fn actuals() -> LayActuals {
     LayActuals {
+        stripe_repeat_mm: None,
         lay: "L1".into(),
         order: "O1".into(),
         width_mm: 1000.0,
@@ -570,4 +571,181 @@ fn accurate_cost_applies_matching_rules() -> anyhow::Result<()> {
     let estimate = accurate_estimate(&j, 100.0, 1, 0.02, 42)?;
     assert!(beta_marker_core::validate(&j, &estimate.marker).ok);
     Ok(())
+}
+#[test]
+fn tickets_name_parts_plainly_and_sticker_pdfs_stay_small() {
+    // C12-18: "Part: Back", not "Part: back-S (normal)"; piece stickers are small enough to print.
+    assert_eq!(part_name("back-S", "S"), "Back");
+    assert_eq!(part_name("neck_rib-M", "M"), "Neck rib");
+    assert_eq!(part_name("Sleeve", "L"), "Sleeve");
+    let b = bundle_lay(&lay(), BundleRules::default()).expect("bundles");
+    let stickers: usize = b.iter().map(|x| x.stickers.len()).sum();
+    let pdf = sticker_pdf(&b, TicketPaper::Label100x50).expect("sticker PDF");
+    let per = pdf.len() / stickers.max(1);
+    eprintln!(
+        "sticker PDF: {} bytes for {stickers} stickers, {per} per sticker",
+        pdf.len()
+    );
+    assert!(per < 6000, "{per} bytes per sticker");
+}
+/// Inflate every page stream of a ticket PDF into one string.
+fn pdf_text(pdf: &[u8]) -> String {
+    let mut out = String::new();
+    let mut at = 0;
+    while let Some(p) = pdf[at..].windows(10).position(|w| w == b">>\nstream\n") {
+        let start = at + p + 10;
+        let head = String::from_utf8_lossy(&pdf[at..start]).to_string();
+        let length: usize = head
+            .rsplit("/Length ")
+            .next()
+            .unwrap()
+            .split_whitespace()
+            .next()
+            .unwrap()
+            .parse()
+            .unwrap();
+        // Pictures of names (C14-29) are image masks, not compressed page text.
+        if head.contains("/FlateDecode") {
+            let mut page = Vec::new();
+            std::io::Read::read_to_end(
+                &mut flate2::read::ZlibDecoder::new(&pdf[start..start + length]),
+                &mut page,
+            )
+            .unwrap();
+            out.push_str(&String::from_utf8_lossy(&page));
+        }
+        at = start + length;
+    }
+    out
+}
+#[test]
+fn c13_03_tickets_and_stickers_print_with_the_longest_names_the_forms_accept() {
+    // fix13a: an 80-character style name and an order with Ø and quotes used to stop the print
+    // ("label text too long"). Now the line shrinks, then ends with "…"; the QR keeps the full text.
+    let mut l = lay();
+    l.style =
+        "Men's woven shirt «Classic» with <b>stripes</b> & yoke — long sleeve №7 (longer)".into();
+    assert_eq!(l.style.chars().count(), 80);
+    l.order = "PO-Ø/2026-001 \"rush\" for the export buyer, first delivery batch".into();
+    l.colour = "Navy/White & Sky <i>Blue</i> stripe".into();
+    let b = bundle_lay(&l, BundleRules::default()).expect("bundles");
+    let tickets = ticket_pdf(&b, TicketPaper::A4).expect("tickets print");
+    let stickers = sticker_pdf(&b[..1], TicketPaper::Label100x50).expect("stickers print");
+    for pdf in [&tickets, &stickers] {
+        let text = pdf_text(pdf);
+        // Ellipsis (WinAnsi 0x85) on the shortened style line; Ø (0xD8) prints as itself.
+        assert!(text.contains(r"\205) Tj"), "no ellipsis");
+        assert!(text.contains(r"PO-\330/2026-001"), "Ø lost");
+        // Every text line is at least 5 pt.
+        for size in text.split(" Tf").filter_map(|s| s.rsplit("/F1 ").next()) {
+            if let Ok(pt) = size.trim().parse::<f64>() {
+                assert!(pt >= 5.0 - 1e-9, "{pt} pt");
+            }
+        }
+    }
+    let font = String::from_utf8_lossy(&tickets).contains("/Encoding /WinAnsiEncoding");
+    assert!(font);
+    // The QR payload still carries the whole style name.
+    let p = ScanPayload::bundle(&b[0]).expect("payload");
+    assert_eq!(p.s, l.style);
+    // A short name is printed in full, unchanged.
+    let short = bundle_lay(&lay(), BundleRules::default()).expect("bundles");
+    let text = pdf_text(&ticket_pdf(&short, TicketPaper::A4).expect("pdf"));
+    assert!(!text.contains(r"\205"));
+}
+
+#[test]
+fn c14_29_names_in_other_scripts_never_print_as_question_marks() {
+    use beta_marker_core::pdf_text::{self, TextImage};
+    let mut l = lay();
+    l.order = "PO-٢٠٢٦-שלום".into();
+    l.colour = "नीला".into();
+    l.style = "कुर्ता Classic".into();
+    let b = bundle_lay(&l, BundleRules::default()).expect("bundles");
+    // First print without pictures: code points, never "?", and the names are reported.
+    pdf_text::begin(&[]).unwrap();
+    let plain = ticket_pdf(&b[..2], TicketPaper::A4).expect("tickets");
+    let needed = pdf_text::end();
+    let text = pdf_text(&plain);
+    assert!(!text.contains('?'), "a ? on the ticket");
+    assert!(text.contains("U+0928"), "no code points for the colour");
+    assert!(needed.contains(&"नीला".to_string()), "{needed:?}");
+    assert!(needed.contains(&"कुर्ता".to_string()), "{needed:?}");
+    assert!(needed.contains(&"PO-٢٠٢٦-שלום".to_string()), "{needed:?}");
+    // Second print with a picture for every reported run: drawn as image masks, nothing missing.
+    let pictures: Vec<TextImage> = needed
+        .iter()
+        .map(|t| TextImage {
+            text: t.clone(),
+            width: 8,
+            height: 2,
+            ascent: 1.5,
+            left: 0.0,
+            em: 2.0,
+            advance: 8.0,
+            bits: "/wA=".into(),
+        })
+        .collect();
+    for (stickers, paper) in [(false, TicketPaper::A4), (true, TicketPaper::Letter)] {
+        pdf_text::begin(&pictures).unwrap();
+        let pdf = if stickers {
+            sticker_pdf(&b[..1], paper)
+        } else {
+            ticket_pdf(&b, paper)
+        }
+        .expect("print with pictures");
+        assert!(pdf_text::end().is_empty());
+        let raw = String::from_utf8_lossy(&pdf);
+        // Each picture is stored once, however many labels use it.
+        assert_eq!(raw.matches("/ImageMask true").count(), pictures.len());
+        let text = pdf_text(&pdf);
+        assert!(!text.contains('?') && !text.contains("U+"), "{text}");
+        assert!(text.contains("/BTx0 Do"));
+    }
+    // US Letter is 8.5 x 11 inches.
+    pdf_text::begin(&pictures).unwrap();
+    let letter = ticket_pdf(&b[..1], TicketPaper::Letter).expect("letter");
+    pdf_text::end();
+    assert!(String::from_utf8_lossy(&letter).contains("/MediaBox [0 0 612"));
+}
+#[test]
+fn c14_42_stickers_count_garments_from_one_and_print_no_slot() {
+    let b = bundle_lay(&lay(), BundleRules::default()).expect("bundles");
+    let text = pdf_text(&sticker_pdf(&b[..1], TicketPaper::A4).expect("stickers"));
+    assert!(!text.contains("Slot"), "slot printed");
+    assert!(!text.contains("Garment 0"), "garment 0 printed");
+    assert!(text.contains("Garment 1"), "{text}");
+}
+#[test]
+fn c14_35_sticker_pdf_is_compact() {
+    // A 120-pass lay of the test garment: 480 stickers. The QR codes are drawn in module units under one transform
+    // per code, so the PDF stays small (it was 1.68 MB with four decimals per dark run).
+    let mut l = lay();
+    l.plies = vec![PlyRun {
+        first: 1,
+        last: 120,
+        shade_group: "A".into(),
+    }];
+    let b = bundle_lay(&l, BundleRules::default()).expect("bundles");
+    let t = std::time::Instant::now();
+    let pdf = sticker_pdf(&b, TicketPaper::A4).expect("stickers");
+    eprintln!(
+        "480 stickers: {} ms, {} bytes",
+        t.elapsed().as_millis(),
+        pdf.len()
+    );
+    assert!(pdf.len() < 900_000, "{} bytes", pdf.len());
+    let text = pdf_text(&pdf);
+    assert!(text.contains(" cm\n") && text.contains(" 1 re\n") && text.contains("f Q"));
+}
+
+#[test]
+fn striped_report_uses_shared_pass_length() {
+    let mut a = actuals();
+    a.marker_length_mm = 3727.619084908;
+    a.end_allowance_per_ply_mm = 40.0;
+    a.stripe_repeat_mm = Some(37.0);
+    a.plies = 20;
+    let r = lay_report(&a).unwrap();
+    assert_eq!(r.planned_mm, 3774.0 * 20.0);
 }

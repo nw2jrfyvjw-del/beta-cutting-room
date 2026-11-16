@@ -1,12 +1,16 @@
+import { engineUrl } from './assets';
 export * from './pattern';
 export * from './export';
 export * from './import';
 export * from './cutroom';
-export { createMarkerNester, nest } from './nest';
+export * from './pdf-text';
+export { browserCoreLimit, createMarkerNester, nest } from './nest';
 export type { MarkerNester, MarkerNesterConfig, BrowserNestOptions, NestProgress } from './nest';
 export type * from './types';
 import type { AllowedRotations, Demand, Issue, Job, MarkerDrawing, MarkerResult, Metrics, Placement, Pt, ValidationReport } from './types';
 interface RawWasm {
+  pass_length_mm: (job: string, length: number, end: number) => number;
+  buying_length_mm: (mm: number) => number;
   default: (options?: { module_or_path: string | URL }) => Promise<unknown>;
   validate: (job: string, result: string) => string;
   metrics: (job: string, placements: string) => string;
@@ -21,6 +25,8 @@ interface RawWasm {
 }
 /** Typed calls into the Rust core. Parse errors throw an exception. */
 export interface MarkerCore {
+  pass_length_mm(job: Job, length: number, end: number): number;
+  buying_length_mm(mm: number): number;
   validate(job: Job, result: MarkerResult): ValidationReport;
   metrics(job: Job, placements: Placement[]): Metrics;
   allowed_rotations(job: Job, id: string, mirrored: boolean): AllowedRotations;
@@ -33,12 +39,14 @@ export interface MarkerCore {
   transform(points: Pt[], mirrored: boolean, rot: number, translate: Pt): Pt[];
 }
 /** Load generated wasm-bindgen files from a local URL. No server API is required. */
-export async function loadMarkerCore(moduleUrl: string | URL = new URL('wasm/beta_marker_wasm.js', document.baseURI)): Promise<MarkerCore> {
-  const url = new URL(String(moduleUrl), document.baseURI).href;
+export async function loadMarkerCore(moduleUrl: string | URL = engineUrl('wasm/beta_marker_wasm.js', document.baseURI)): Promise<MarkerCore> {
+  const url = engineUrl(String(moduleUrl), document.baseURI).href;
   const raw = await import(/* @vite-ignore */ url) as RawWasm;
-  await raw.default({ module_or_path: new URL('./beta_marker_wasm_bg.wasm', url) });
+  await raw.default({ module_or_path: engineUrl('./beta_marker_wasm_bg.wasm', url) });
   const json = JSON.stringify;
   return {
+    pass_length_mm: (job, length, end) => raw.pass_length_mm(JSON.stringify(job), length, end),
+    buying_length_mm: mm => raw.buying_length_mm(mm),
     validate: (job, result) => JSON.parse(raw.validate(json(job), json(result))),
     metrics: (job, placements) => JSON.parse(raw.metrics(json(job), json(placements))),
     allowed_rotations: (job, id, mirrored) => JSON.parse(raw.allowed_rotations(json(job), id, mirrored)),
@@ -54,3 +62,6 @@ export async function loadMarkerCore(moduleUrl: string | URL = new URL('wasm/bet
 
 export * from './quick';
 export * from './style';
+
+export * from './production';
+export * from './production-batch';

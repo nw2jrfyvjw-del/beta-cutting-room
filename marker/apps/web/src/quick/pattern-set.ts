@@ -1,24 +1,29 @@
 import type { QuickPiece } from '@beta/marker-wasm';
 import { defaultFabric, fabricProblem, initialState, materials, type PaperFabric, type QuickState } from './state';
 
-const FORMAT = 'beta-marker.paper-set/v1';
+const FORMAT = 'beta-marker.paper-set/v2';
+const FORMATS = ['beta-marker.paper-set/v1', FORMAT];
+/** Small grey photo of a piece's area (JPEG, base64) and its mm box, saved so a reopened set still shows the paper. */
+export interface SavedView { jpeg: string; bbox: [number, number, number, number] }
 const fail = (): never => { throw new Error('This is not a valid paper pattern set. Open a BETA paper-set.json file.'); };
 const object = (v: unknown): Record<string, unknown> => v && typeof v === 'object' && !Array.isArray(v) ? v as Record<string, unknown> : fail();
 const text = (v: unknown, max = 160): string => typeof v === 'string' && v.length > 0 && v.length <= max ? v : fail();
 const safeKey = (v: string): boolean => !['__proto__','constructor','prototype'].includes(v);
 
-/** Portable local outlines and settings; no source photos, object URLs or saved marker. */
-export function savePatternSet(state: QuickState): string {
+/** Portable local outlines and settings; no full source photos, object URLs or saved marker.
+ * Each piece keeps its Rust provenance: photo fingerprint and scale, detected/corrected points, tape checks, approval. */
+export function savePatternSet(state: QuickState, views: Record<string, SavedView> = {}): string {
   if (state.photos.some(p => p.status === 'reading')) throw new Error('Wait for photo reading to finish before saving.');
   const fabrics = Object.fromEntries(materials(state).map(m => [m, m === state.material ? state.fabric : Object.hasOwn(state.fabricProfiles,m) ? state.fabricProfiles[m]! : defaultFabric()]));
   if (Object.values(fabrics).some(fabricProblem)) throw new Error('Correct the fabric GSM and gaps before saving.');
   if (!state.pieces.some(p => p.status !== 'deleted') || state.pieces.filter(p => p.status !== 'deleted').length > 300
     || state.photos.filter(p => p.status === 'done').length > 100 || materials(state).length > 40) throw new Error('Keep this set to 1..300 pieces, 100 photos and 40 fabric groups.');
   const source = JSON.stringify({ format: FORMAT, name: state.setName.trim() || 'Paper pattern set', practice: state.practice,
-    reference: state.reference, selectedMaterial: state.material,
+    reference: state.reference, selectedMaterial: state.material, sheet: state.sheet, toleranceMm: state.tolerance,
     fabrics, garments: state.garments,
     pieces: state.pieces.filter(p => p.status !== 'deleted').map(p => p.piece),
-    photos: state.photos.filter(p => p.status === 'done').map(({ id, name, size }) => ({ id, name, size })),
+    photos: state.photos.filter(p => p.status === 'done').map(({ id, name, size, scan }) => ({ id, name, size, ...(scan?.photoHash ? { hash: scan.photoHash } : {}) })),
+    views: Object.fromEntries(Object.entries(views).filter(([id]) => state.pieces.some(p => p.piece.id === id && p.status !== 'deleted'))),
   }, null, 2);
   if (new TextEncoder().encode(source).length > 8_000_000) throw new Error('Pattern set exceeds 8 MB. Split it into smaller styles.');
   return source;
@@ -40,7 +45,7 @@ function fabric(value: unknown): PaperFabric {
 export async function openPatternSet(source: string, assist: (p: QuickPiece[]) => Promise<QuickPiece[]>): Promise<QuickState> {
   if (source.length > 8_000_000) throw new Error('Pattern set exceeds 8 MB. Split it into smaller styles.');
   const v = object(JSON.parse(source));
-  if (v.format !== FORMAT || typeof v.practice !== 'boolean' || !['a4-sheet','beta-target'].includes(String(v.reference))) fail();
+  if (!FORMATS.includes(String(v.format)) || typeof v.practice !== 'boolean' || !['a4-sheet','beta-target'].includes(String(v.reference))) fail();
   if (!Array.isArray(v.pieces) || !v.pieces.length || v.pieces.length > 300 || !Array.isArray(v.photos) || v.photos.length > 100) fail();
   const profiles = object(v.fabrics);
   if (Object.keys(profiles).length > 40) fail();
@@ -69,10 +74,24 @@ export async function openPatternSet(source: string, assist: (p: QuickPiece[]) =
   // Assist validates outlines and existing review fields, without accepting suggestions.
   const pieces = await assist(v.pieces as QuickPiece[]);
   if (pieces.length !== ids.size || pieces.some(p => !ids.has(p.id))) fail();
-  let state: QuickState = { ...initialState(), setName: text(v.name,80), practice: v.practice as boolean,
+  const sheet = ['a4','a3','letter','beta-sheet'].includes(String(v.sheet)) ? v.sheet as QuickState['sheet'] : 'a4';
+  const tolerance = typeof v.toleranceMm === 'number' && Number.isFinite(v.toleranceMm) && v.toleranceMm >= 0.5 && v.toleranceMm <= 5 ? v.toleranceMm : 2;
+  let state: QuickState = { ...initialState(), sheet, tolerance, setName: text(v.name,80), practice: v.practice as boolean,
     reference: v.reference as QuickState['reference'], fabricProfiles, garments, photos,
     pieces: pieces.map(piece => ({ piece, status: 'pending', dismissed: [] })), step: 'review' };
   const material = typeof v.selectedMaterial === 'string' && materials(state).includes(v.selectedMaterial) ? v.selectedMaterial : materials(state)[0]!;
   state = { ...state, material, fabric: fabricProfiles[material]! };
   return state;
+}
+/** Saved photo views of a set (empty for v1 files or when absent). Damaged entries are skipped. */
+export function readSavedViews(source: string): Record<string, SavedView> {
+  try {
+    const v = JSON.parse(source) as { views?: Record<string, unknown> };
+    const out: Record<string, SavedView> = {};
+    for (const [id, raw] of Object.entries(v.views ?? {})) {
+      const r = raw as Partial<SavedView>;
+      if (typeof r.jpeg === 'string' && r.jpeg.length < 6_000_000 && Array.isArray(r.bbox) && r.bbox.length === 4 && r.bbox.every(n => typeof n === 'number' && Number.isFinite(n))) out[id] = { jpeg: r.jpeg, bbox: r.bbox as SavedView['bbox'] };
+    }
+    return out;
+  } catch { return {}; }
 }

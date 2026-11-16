@@ -78,7 +78,9 @@ fn original_garment_files_import_grade_and_dxf_roundtrip() {
             for g in evaluate::grade(&doc, size, 0.1).unwrap() {
                 let p = round.pieces.iter().find(|p| p.id == g.piece.id).unwrap();
                 assert!((area(&p.outline) - area(&g.piece.outline)).abs() < 0.01);
-                assert_eq!(p.marks.len(), g.piece.marks.len());
+                // Export adds the stitch line (layer 14) when the piece has an allowance.
+                let sew = usize::from((area(&g.seam) - area(&g.piece.outline)).abs() > 1.0);
+                assert_eq!(p.marks.len(), g.piece.marks.len() + sew);
             }
         }
         assert!(report.warnings.iter().any(|w| w.contains("mirrored-pair")));

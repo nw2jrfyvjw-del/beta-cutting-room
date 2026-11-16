@@ -6,8 +6,8 @@ BETA Pattern is the open-source pattern-making and grading software of Project B
 grading, digitizing, seven original basic blocks and the style-to-marker flow.
 These are starting drafts, not fit-certified production patterns. See
 [the style API](docs/STYLE-API.md), [block formulas](docs/BLOCKS.md),
-[verification report](docs/STYLE-REPORT.md), [SPEC.md](SPEC.md) and the
-[cutting-room plan](../marker/docs/CUTTING-ROOM-PLAN.md).
+[SPEC.md](SPEC.md) and the
+[roadmap](../marker/docs/ROADMAP.md).
 
 BETA aims to make practical pattern tools easy to inspect and improve. Seamly2D
 and Valentina are GPL applications; their app code is not included. BETA reads a

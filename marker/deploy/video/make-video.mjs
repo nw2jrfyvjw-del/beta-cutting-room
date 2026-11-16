@@ -17,9 +17,7 @@ const here = dirname(fileURLToPath(import.meta.url));
 const args = Object.fromEntries(process.argv.slice(3).reduce((a, v, i, all) => (v.startsWith('--') ? [...a, [v.slice(2), all[i + 1]?.startsWith('--') || all[i + 1] === undefined ? '1' : all[i + 1]]] : a), []));
 const step = process.argv[2] ?? 'all';
 const out = resolve(args.out ?? 'demo-video');
-const language = args.lang ?? 'en';
-if (!['en', 'hi'].includes(language)) throw new Error('Supported narration languages: en, hi');
-const work = join(out, language === 'hi' ? 'work-hi' : 'work');
+const work = join(out, 'work');
 const FPS = 30;
 const VOICE = args.voice ?? 'en-IN', VOICE_NAME = args['voice-name'] ?? 'Microsoft Heera', RATE = args.rate ?? '1.12';
 const playwright = resolve(args.playwright ?? process.env.PLAYWRIGHT_CORE ?? 'node_modules/playwright-core');
@@ -37,11 +35,10 @@ const esc = (p) => fwd(p).replace(/:/g, '\\:').replace(/'/g, "\\'");
 function tts() {
   const dir = join(work, 'tts'), raw = join(dir, 'raw'); mkdirSync(raw, { recursive: true });
   const lines = join(work, 'lines.json');
-  writeFileSync(lines, JSON.stringify(allBeats().map((b) => ({ id: b.id, say: language === 'hi' ? b.hi : b.say }))));
+  writeFileSync(lines, JSON.stringify(allBeats().map((b) => ({ id: b.id, say: b.say }))));
   if (args['voice-dir']) importRecordings(resolve(args['voice-dir']), raw, scenes);
   else {
     const engine = args.engine ?? 'kokoro';
-    if (language === 'hi' && engine !== 'kokoro') throw new Error('Hindi needs Kokoro with the curated draft phonemes, or --voice-dir recordings.');
     let command, params;
     if (engine === 'onecore') {
       command = 'powershell';
@@ -51,7 +48,7 @@ function tts() {
       const models = args.models ?? process.env.NARRATION_MODELS;
       if (!models) throw new Error('Pass --models <local model folder>. See AUDIO-SOURCES.md; inference never downloads files.');
       command = args.python ?? process.env.NARRATION_PYTHON ?? 'python';
-      params = [join(here, 'neural-tts.py'), '--models', resolve(models), '--lines', lines, '--out', raw, '--engine', engine, '--voice', args['neural-voice'] ?? (language === 'hi' ? 'hm_omega' : 'af_heart'), '--wpm', args.wpm ?? '145', ...(language === 'hi' ? ['--phonemes', join(here, 'hindi-phonemes.json')] : [])];
+      params = [join(here, 'neural-tts.py'), '--models', resolve(models), '--lines', lines, '--out', raw, '--engine', engine, '--voice', args['neural-voice'] ?? 'af_heart', '--wpm', args.wpm ?? '145'];
     }
     const r = spawnSync(command, params, { stdio: 'inherit', windowsHide: true });
     if (r.status !== 0) throw new Error(`Narration failed: ${r.error ?? r.status}`);
@@ -126,7 +123,7 @@ const ASS_HEAD = (w, h, styles) => `[Script Info]\nScriptType: v4.00+\nPlayResX:
 const style = (name, size, align, ml, mr, mv, box = '&H1E1C2310') => `Style: ${name},Segoe UI Semibold,${size},&H00FFFFFF,&H00FFFFFF,${box},&H00000000,1,0,0,0,100,100,0,0,3,16,0,${align},${ml},${mr},${mv},1`;
 
 /** Caption events for a sequence of scenes laid end to end. */
-function captionEvents(seq, lang = 'en') {
+function captionEvents(seq) {
   const beats = Object.fromEntries(allBeats().map((b) => [b.id, b]));
   const ev = [];
   for (const { s, offset, from = 0, to = s.duration } of seq) {
@@ -135,7 +132,7 @@ function captionEvents(seq, lang = 'en') {
       const next = s.beats[i + 1]?.at ?? s.duration;
       const start = offset + b.at - from, end = offset + Math.min(b.at + b.dur + 0.6, next - 0.05, to) - from;
       const beat = beats[b.id];
-      ev.push({ start, end, text: lang === 'en' ? beat.en : beat[lang], scene: s.scene ?? s.id, beat: b.id });
+      ev.push({ start, end, text: beat.en, scene: s.scene ?? s.id, beat: b.id });
     }
   }
   return ev;
@@ -224,36 +221,24 @@ async function build() {
   writeFileSync(list, ['ffconcat version 1.0', ...order.map((s) => `file '${fwd(join(work, 'scenes', `${s.id}.mp4`))}'`)].join('\n'));
   const rawMain = join(work, 'main.video.mp4');
   ff(['-f', 'concat', '-safe', '0', '-i', list, '-c', 'copy', rawMain]);
-  const ev = captionEvents(seq, language);
+  const ev = captionEvents(seq);
   const sceneDef = Object.fromEntries(scenes.map((s) => [s.id, s]));
   const capStyle = (sceneId) => ({ marker: 'CapTop', pattern: 'CapTop', phone: 'CapPhone' })[sceneDef[sceneId].take === 'phone' ? 'phone' : sceneId] ?? 'Cap';
   const assLines = ev.map((e) => `Dialogue: 0,${assTime(e.start)},${assTime(e.end)},${capStyle(e.scene)},,0,0,0,,${assText(wrap2(e.text, capStyle(e.scene) === 'CapPhone' ? 30 : 44))}`);
   for (const { s, offset } of seq) {
     const def = sceneDef[s.id];
-    if (language === 'hi' || !def.section || def.take === 'card') continue;
+    if (!def.section || def.take === 'card') continue;
     const chip = capStyle(s.id) === 'CapTop' ? 'ChipLow' : 'Chip';
     assLines.push(`Dialogue: 1,${assTime(offset + 0.2)},${assTime(offset + 4.2)},${chip},,0,0,0,,{\\fad(250,300)}${assText(def.section)}`);
   }
-  if (language === 'hi') assLines.push(`Dialogue: 2,0:00:00.00,${assTime(total)},Review,,0,0,0,,Hindi script needs native review`);
   const ass = join(work, 'main.ass');
-  writeFileSync(ass, ASS_HEAD(1920, 1080, [style('Cap', 70, 2, 120, 120, 40), style('CapTop', 70, 8, 120, 120, 24), style('CapPhone', 62, 2, 850, 60, 40), style('Chip', 44, 7, 34, 34, 30, '&H00526B17'), style('ChipLow', 44, 1, 34, 34, 30, '&H00526B17'), style('Review', 26, 9, 30, 30, 4)]) + assLines.join('\n') + '\n', 'utf8');
-  if (language === 'hi') writeFileSync(ass, readFileSync(ass, 'utf8').replaceAll('Segoe UI Semibold', 'Nirmala UI'));
+  writeFileSync(ass, ASS_HEAD(1920, 1080, [style('Cap', 70, 2, 120, 120, 40), style('CapTop', 70, 8, 120, 120, 24), style('CapPhone', 62, 2, 850, 60, 40), style('Chip', 44, 7, 34, 34, 30, '&H00526B17'), style('ChipLow', 44, 1, 34, 34, 30, '&H00526B17')]) + assLines.join('\n') + '\n', 'utf8');
   console.log(`Main timeline: ${total.toFixed(1)} s. Mixing audio...`);
   const audio = narration(ev, total, 'main');
-  const main = join(out, `beta-demo-${language}.mp4`);
+  const main = join(out, 'beta-demo-en.mp4');
   ff(['-i', rawMain, '-i', audio, '-filter_complex', `[0:v]subtitles='${esc(ass)}'[v]`, '-map', '[v]', '-map', '1:a', ...X264_FINAL(20), ...AAC, '-shortest', '-metadata', 'title=BETA Cutting Room - demo', main]);
-  writeSrt(join(out, `beta-demo-${language}.srt`), ev);
-  writeVtt(join(out, `beta-demo-${language}.vtt`), ev, language === 'hi' ? 'Hindi script needs native review.' : undefined);
-  if (language === 'hi') {
-    const info = { total: +total.toFixed(2), main: { file: main, mb: +mb(main), loudness: verifyAudio(main) }, review: 'Hindi script needs native review', voice: JSON.parse(readFileSync(join(work, 'tts', 'voice.json'), 'utf8')), scenes: seq.map(({s, offset}) => ({id:s.id, start:offset, seconds:s.duration})) };
-    writeFileSync(join(out, 'build-info-hi.json'), JSON.stringify(info, null, 2));
-    console.log(JSON.stringify({total: info.total, main: info.main, review: info.review}, null, 2));
-    return;
-  }
-  writeSrt(join(out, 'beta-demo-hi.draft-needs-native-review.srt'), captionEvents(seq, 'hi'));
-  writeSrt(join(out, 'beta-demo-ta.draft-needs-native-review.srt'), captionEvents(seq, 'ta'));
-  writeVtt(join(out, 'beta-demo-hi.draft-needs-native-review.vtt'), captionEvents(seq, 'hi'), 'Hindi draft translation. Needs review by a native speaker.');
-  writeVtt(join(out, 'beta-demo-ta.draft-needs-native-review.vtt'), captionEvents(seq, 'ta'), 'Tamil draft translation. Needs review by a native speaker.');
+  writeSrt(join(out, 'beta-demo-en.srt'), ev);
+  writeVtt(join(out, 'beta-demo-en.vtt'), ev);
   // Web copy for the website (must stay under 25 MB to be self-hosted on the site).
   const web = join(out, 'beta-demo-en.web.mp4');
   if (statSync(main).size < 24 * 1048576) copyFileSync(main, web);
@@ -349,19 +334,18 @@ p { font-size: 40px; font-weight: 600; color: ${C.muted}; }
   const posterPng = join(work, 'poster.png');
   await renderHtml([
     { html: posterHtml, file: posterPng, w: 1920, h: 1080 },
-    { html: explainerImage('en'), file: join(out, 'beta-explainer-en.png'), w: 1080, h: 1350 },
-    { html: explainerImage('hi'), file: join(out, 'beta-explainer-hi.draft-needs-native-review.png'), w: 1080, h: 1350 },
+    { html: explainerImage(), file: join(out, 'beta-explainer-en.png'), w: 1080, h: 1350 },
   ]);
   ff(['-i', posterPng, '-q:v', '3', join(out, 'beta-demo-poster.jpg')]);
   ff(['-i', posterPng, '-vf', 'scale=1280:-2', '-q:v', '4', join(out, 'beta-demo-poster-1280.jpg')]);
-  for (const f of ['beta-explainer-en.png', 'beta-explainer-hi.draft-needs-native-review.png']) ff(['-i', join(out, f), '-q:v', '3', join(out, f.replace('.png', '.jpg'))]);
+  for (const f of ['beta-explainer-en.png']) ff(['-i', join(out, f), '-q:v', '3', join(out, f.replace('.png', '.jpg'))]);
   if (!existsSync(main)) console.warn('Build the video before stills.');
 }
 
 // ---------------- Self-check: contact sheet ----------------
 function check() {
   const font = 'C\\:/Windows/Fonts/segoeuib.ttf';
-  const sheets = [['beta-demo-en.mp4', 'contact-sheet-main.png', 5], ['beta-teaser-vertical.mp4', 'contact-sheet-teaser.png', 6], ['beta-demo-hi.mp4', 'contact-sheet-hindi.png', 5]];
+  const sheets = [['beta-demo-en.mp4', 'contact-sheet-main.png', 5], ['beta-teaser-vertical.mp4', 'contact-sheet-teaser.png', 6]];
   for (const [src, dst, cols] of sheets) {
     const f = join(out, src); if (!existsSync(f)) continue;
     const d = probe(f), n = Math.floor(d / 10) + 1, rows = Math.ceil(n / cols);
@@ -395,11 +379,10 @@ function script() {
   if (t) { const total = t.scenes.filter((s) => !s.id.startsWith('v-')).reduce((a, s) => a + s.duration, 0); lines.push(`Last recorded length: ${Math.floor(total / 60)} min ${Math.round(total % 60)} s.`, ''); }
   for (const s of scenes) {
     const rec = t?.scenes.find((x) => x.id === s.id);
-    lines.push(`## ${s.id}${s.section ? ` - ${s.section}` : ''}${rec ? ` (${rec.duration.toFixed(1)} s)` : ''}`, '', `**Picture:** ${what[s.id] ?? ''}`, '', '| # | Voice (English) | Caption | Hindi draft | Tamil draft |', '|---|---|---|---|---|');
-    s.beats.forEach((b, i) => lines.push(`| ${i + 1}${b.teaser ? ' (teaser)' : ''} | ${b.say} | ${b.en ?? 'same'} | ${b.hi} | ${b.ta} |`));
+    lines.push(`## ${s.id}${s.section ? ` - ${s.section}` : ''}${rec ? ` (${rec.duration.toFixed(1)} s)` : ''}`, '', `**Picture:** ${what[s.id] ?? ''}`, '', '| # | Voice | Caption |', '|---|---|---|');
+    s.beats.forEach((b, i) => lines.push(`| ${i + 1}${b.teaser ? ' (teaser)' : ''} | ${b.say} | ${b.en ?? 'same'} |`));
     lines.push('');
   }
-  lines.push('Hindi and Tamil lines are drafts. They need review by a native speaker before anyone publishes them.', '');
   writeFileSync(join(here, 'SCRIPT.md'), lines.join('\n'));
   console.log('Wrote SCRIPT.md');
 }

@@ -3,7 +3,7 @@
 Release build, seed 1, two tasks in parallel, three workers per task. Fabric is
 open and 1500 mm wide. All three layouts passed independent validation without
 warnings. Median sampled CPU was 100%; no CPU or sampling-gap outlier was found.
-These are shared-machine results. Search budgets are 60 seconds; runtime includes
+These results come from a computer with other work running. Search budgets are 60 seconds; runtime includes
 construction and checking overhead. Lengths are mm. Useful demand and occupied
 efficiency agree for these single-layer jobs.
 
@@ -16,4 +16,4 @@ efficiency agree for these single-layer jobs.
 Raw jobs, layouts, validation, timing and CPU samples are retained outside git
 under `$BETA_DATA_DIR/marker-bench/quality-v03/freesewing-60s`.
 FreeSewing fixtures are MIT-licensed. Historical 120-second figures and their
-different conditions appear in the [handoff](2026-10-19-v03-handoff.md).
+different conditions were kept as internal notes.

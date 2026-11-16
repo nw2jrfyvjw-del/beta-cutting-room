@@ -45,7 +45,7 @@ describe('cutting-room file entry and shared Rust contracts', () => {
         expect(doc.sizes).toEqual(['S', 'M', 'L', 'XL']);
         expect(doc.pieces).toHaveLength(2);
         expect(JSON.stringify(doc)).toContain('m.chest');
-        expect(() => readPattern('{"format":"wrong"}')).toThrow('beta-pattern');
+        expect(() => readPattern('{"format":"wrong"}')).toThrow('BETA pattern file');
         const broken = structuredClone(doc);
         broken.measurements.M!.chest = 'invalid' as unknown as number;
         expect(() => readPattern(JSON.stringify(broken))).toThrow('finite');

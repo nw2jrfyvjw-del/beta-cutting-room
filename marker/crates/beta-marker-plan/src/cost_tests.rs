@@ -47,6 +47,7 @@ fn fake(job: &Job, seconds: f64) -> MarkerResult {
         .collect::<Vec<_>>();
     let m = beta_marker_core::compute_metrics(job, &placements);
     MarkerResult {
+        search: None,
         format: RESULT_FORMAT.into(),
         job_name: job.name.clone(),
         width: job.fabric.width,
@@ -72,6 +73,8 @@ fn class_probes_fix_short_search_bias_with_actual_final_lengths() -> Result<()> 
         max_candidates: 2,
         max_refinements: 2,
         lay_cost_m: 0.0,
+        // Marker metres only (fix13a made 20 mm the default end allowance).
+        end_allowance_mm: 0.0,
         ..Default::default()
     };
     let mut calls = Vec::new();

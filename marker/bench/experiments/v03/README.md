@@ -2,10 +2,10 @@
 
 The 40 development IDs are frozen before outcomes are inspected. They are
 stratified tasks outside both confirmation ID lists, selected with seed 7030789.
-The round-2 300 IDs and matched-duration 60 IDs stay unchanged. Conversion records
+The 300 IDs and matched-duration 60 IDs of the 18 October 2026 laptop run stay unchanged. Conversion records
 the split and every original/retained orientation set outside git.
 
-The original plan had eight variants. The lead reduced it after five completed
+The original plan had eight variants. The maintainer reduced it after five completed
 comparisons, before shuffle, adaptive and faster-shrink trials started. The
 active and deferred lists are frozen in `study-plan.json`. The five measured
 variants each get a fresh baseline: 200 pairs, 400 trials, plus load-only replays.
@@ -15,7 +15,7 @@ Even original task indices run baseline first; odd indices run variant first.
 The same task, seed and time budget occur in both arms. This is 40 unique tasks,
 not 400 independent tasks. The source order is retained for load reruns.
 
-The user explicitly authorized shared-machine measurements with unrelated
+The measurements ran on a computer with other, unrelated
 background programs left running. Startup waits only for our own marker-quality
 builds/benchmarks to be idle. It does not wait for low total CPU. The wrapper
 records three background samples and CPU samples every five seconds in
@@ -48,7 +48,7 @@ confirmation applies both the CPU and sampling-gap rules from the start.
 
 The revised scope runs only Simon, Teagan and Titan at 60 seconds after these
 checks. The 300-task, matched-time, academic and longer feature confirmations
-are deferred to the lead on a quiet machine. Their absence is not evidence of
+are deferred to the maintainer on a quiet machine. Their absence is not evidence of
 commercial parity. Unmeasured search controls remain options, not recommended
 defaults.
 

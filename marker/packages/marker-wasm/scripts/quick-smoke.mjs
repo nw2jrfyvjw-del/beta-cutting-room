@@ -31,9 +31,7 @@ mkdirSync(outputDir,{recursive:true});
 for (const [name,bytes] of [
  ['a4-tiles.pdf',raw.tiled_marker_pdf(JSON.stringify(j),JSON.stringify(r),'{"paper":"A4","overlap_mm":10}')],
  ['a3-tiles.pdf',raw.tiled_marker_pdf(JSON.stringify(j),JSON.stringify(r),'{"paper":"A3","overlap_mm":10}')],
- ['chalk-en.pdf',raw.chalk_guide_pdf(JSON.stringify(j),JSON.stringify(r),'{"language":"en"}')],
- ['chalk-hi.pdf',raw.chalk_guide_pdf(JSON.stringify(j),JSON.stringify(r),'{"language":"hi"}')],
- ['chalk-ta.pdf',raw.chalk_guide_pdf(JSON.stringify(j),JSON.stringify(r),'{"language":"ta"}')],
+ ['chalk.pdf',raw.chalk_guide_pdf(JSON.stringify(j),JSON.stringify(r))],
 ]) {assert.equal(Buffer.from(bytes.slice(0,4)).toString(),'%PDF');writeFileSync(resolve(outputDir,name),bytes);}
 writeFileSync(resolve(outputDir,'scan-overlay.png'),new Uint8Array(scan.overlayPng));
 // Repeated calls detect retained native image buffers / growing WASM memory.

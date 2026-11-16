@@ -1,3 +1,4 @@
+import { releaseEnvironment } from '../../../deploy/release-build.mjs';
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { mkdirSync } from 'node:fs';
@@ -5,7 +6,7 @@ import { resolve } from 'node:path';
 const pattern = fileURLToPath(new URL('../../../../pattern/crates/beta-pattern-wasm/', import.meta.url));
 const pkg = fileURLToPath(new URL('../pkg/', import.meta.url));
 if (!process.env.CARGO_TARGET_DIR) throw new Error('Set CARGO_TARGET_DIR for the pattern workspace.');
-const env = {...process.env,CARGO_PROFILE_RELEASE_OPT_LEVEL:'z',CARGO_PROFILE_RELEASE_LTO:'fat',CARGO_PROFILE_RELEASE_CODEGEN_UNITS:'1',CARGO_PROFILE_RELEASE_PANIC:'abort'};
+const env = {...releaseEnvironment(),CARGO_PROFILE_RELEASE_OPT_LEVEL:'z',CARGO_PROFILE_RELEASE_LTO:'fat',CARGO_PROFILE_RELEASE_CODEGEN_UNITS:'1',CARGO_PROFILE_RELEASE_PANIC:'abort'};
 function run(command,args) {
   const result=spawnSync(command,args,{cwd:pattern,env,stdio:'inherit'});
   if(result.error) throw result.error;

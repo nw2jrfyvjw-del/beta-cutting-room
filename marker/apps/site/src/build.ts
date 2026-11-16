@@ -21,7 +21,9 @@ const root = join(dirname(fileURLToPath(import.meta.url)), '..');
 const dist = join(root, 'dist');
 const dataDir = join(root, 'data', 'benchmark');
 const publicDir = join(root, 'public');
-const manualSrc = join(root, '..', '..', 'docs', 'CUTTING-ROOM-MANUAL.html');
+// fix16c (C16-12): the 1.0 user manual (also the app's Help screen) and its pictures.
+const manualSrc = join(root, '..', '..', 'docs', 'USER-MANUAL.html');
+const manualPictures = join(root, '..', '..', 'docs', 'manual');
 
 const files = readdirSync(dataDir).filter((f) => f.endsWith('.json')).sort().map((name) => ({ name, text: readFileSync(join(dataDir, name), 'utf8') }));
 const { runs, errors } = loadRuns(files);
@@ -46,7 +48,10 @@ writeFileSync(join(dist, 'assets', 'site.js'), clientScript(readFileSync(join(ro
 const hasManual = existsSync(manualSrc);
 if (hasManual) {
   mkdirSync(join(dist, 'docs'), { recursive: true });
-  cpSync(manualSrc, join(dist, 'docs', 'cutting-room-manual.html'));
+  cpSync(manualSrc, join(dist, 'docs', 'user-manual.html'));
+  if (existsSync(manualPictures)) cpSync(manualPictures, join(dist, 'docs', 'manual'), { recursive: true, filter: (src) => !src.endsWith('README.md') });
+  // The 0.4 to 0.8 sites linked docs/cutting-room-manual.html: that address now forwards to the 1.0 manual.
+  writeFileSync(join(dist, 'docs', 'cutting-room-manual.html'), '<!doctype html><html lang="en"><head><meta charset="utf-8"><title>User manual moved</title><meta name="robots" content="noindex"><link rel="icon" href="../assets/brand/favicon.svg"><meta http-equiv="refresh" content="0; url=user-manual.html"><link rel="canonical" href="user-manual.html"></head><body><p>The user manual is now at <a href="user-manual.html">user-manual.html</a>.</p></body></html>\n');
 }
 
 const renderers: Record<string, () => Raw> = {

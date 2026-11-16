@@ -134,12 +134,21 @@ pub fn match_errors(job: &Job, result: &MarkerResult) -> Vec<Issue> {
                 ));
                 continue;
             }
-            for a in aa {
+            // fix16a (C16-02): copies meet hand to hand (left sleeve to left front).
+            let la: Vec<&Placement> = aa.iter().map(|p| **p).collect();
+            let lb: Vec<&Placement> = bb.iter().map(|p| **p).collect();
+            let pairs = if rule.b.is_some() {
+                beta_marker_core::rules::match_pairs(bundle, &la, &lb)
+            } else {
+                (0..la.len()).map(|i| (i, 0)).collect()
+            };
+            for (ia, ib) in pairs {
+                let a = la[ia];
                 let Some(ap) = point(&job, &rule.a, a) else {
                     continue;
                 };
                 let partners: Vec<_> = if let Some(b) = &rule.b {
-                    bb.iter().filter_map(|p| point(&job, b, p)).collect()
+                    point(&job, b, lb[ib]).into_iter().collect()
                 } else {
                     vec![[repeat.offset_x, repeat.offset_y]]
                 };

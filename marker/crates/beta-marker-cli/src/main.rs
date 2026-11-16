@@ -6,7 +6,11 @@ use clap::{Parser, Subcommand};
 mod cmd;
 
 #[derive(Parser)]
-#[command(name = "beta-marker", version, about = "BETA Marker: open-source garment marker planner")]
+#[command(
+    name = "beta-marker",
+    version,
+    about = "BETA Cutting Room command line: open-source markers, cut plans, rolls and cutting-room files"
+)]
 struct Cli {
     #[command(subcommand)]
     command: Command,
@@ -38,6 +42,8 @@ enum Command {
     Cutroom(cmd::cutroom::Args),
     /// Persistent unattended production jobs, checkpoints and recovery
     Queue(cmd::queue::Args),
+    /// Shared job file of a server: backup, restore, check, repair
+    Jobdb(cmd::jobdb::Args),
 }
 
 fn main() -> anyhow::Result<()> {
@@ -54,5 +60,6 @@ fn main() -> anyhow::Result<()> {
         Command::Roll(a) => cmd::roll::run(a),
         Command::Cutroom(a) => cmd::cutroom::run(a),
         Command::Queue(a) => cmd::queue::run(a),
+        Command::Jobdb(a) => cmd::jobdb::run(a),
     }
 }

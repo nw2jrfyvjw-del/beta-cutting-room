@@ -9,7 +9,7 @@ use beta_marker_core::{Job, Layout, MarkerResult, Nap, Placement, Pt, RESULT_FOR
 use geo::{Distance, Euclidean, Polygon, Relate};
 use rand::{RngExt, SeedableRng, rngs::Xoshiro256PlusPlus, seq::SliceRandom};
 use std::collections::BTreeMap;
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::AtomicBool;
 use std::time::Duration;
 
 #[derive(Clone)]
@@ -75,7 +75,7 @@ struct Limit<'a> {
 
 impl Limit<'_> {
     fn stopped(&self) -> bool {
-        Instant::now() >= self.deadline || self.cancel.is_some_and(|c| c.load(Ordering::Relaxed))
+        Instant::now() >= self.deadline || crate::control::cancelled(self.cancel)
     }
 }
 
@@ -588,6 +588,7 @@ fn marker(
     placements.extend(placed.iter().map(|p| p.placement.clone()));
     renumber(&mut placements, fixed);
     let mut result = MarkerResult {
+        search: None,
         format: RESULT_FORMAT.into(),
         job_name: job.name.clone(),
         width: job.fabric.width,
@@ -1323,7 +1324,7 @@ fn pack_inner(
             "Rejected {rejected} invalid search candidates; retained the checked incumbent."
         ));
     }
-    if cancel.is_some_and(|c| c.load(Ordering::Relaxed)) {
+    if crate::control::stop_requested(cancel) {
         result
             .warnings
             .push("Search cancelled; best independently valid complete marker retained.".into());

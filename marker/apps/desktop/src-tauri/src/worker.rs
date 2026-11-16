@@ -22,35 +22,30 @@ pub(crate) fn run() -> anyhow::Result<()> {
     }
     let reply = match api::route(&Method::Post, path, &body) {
         Route::Nest(input) => {
-            let mut last_layout: Option<std::time::Instant> = None;
             let mut progress = |p: beta_marker_nest::NestProgress| {
-                if last_layout.is_none_or(|last| last.elapsed().as_secs_f64() >= 0.5) {
-                    last_layout = Some(std::time::Instant::now());
-                    emit(json!({"progress":{"running":true,"elapsed_s":p.seconds,
-                        "best_length_mm":p.length,"best_efficiency":p.result.efficiency,"result":p.result}}));
-                }
+                emit(json!({"progress":{"running":true,"elapsed_s":p.seconds,
+                    "best_length_mm":p.length,"best_efficiency":p.result.efficiency,"result":p.result}}));
             };
-            let result = if input.adaptive {
-                if beta_marker_match::needs_rules(&input.job) {
-                    Err(anyhow::anyhow!(
-                        "Strategy comparison currently requires no stripe/check or shade matching. Use ordinary search for this job."
-                    ))
-                } else {
-                    beta_marker_nest::nest_adaptive_with_progress(
-                        &input.job,
-                        &input.options,
-                        &mut progress,
-                    )
-                }
-            } else if beta_marker_match::needs_rules(&input.job) {
-                beta_marker_match::nest_with_rules_and_progress(
-                    &input.job,
-                    &input.options,
-                    &mut progress,
-                )
-            } else {
-                beta_marker_nest::nest_with_progress(&input.job, &input.options, &mut progress)
-            };
+            let cancel = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
+            let result = beta_marker_nest::production::nest_with_engine(
+                &input.job,
+                &input.options,
+                &cancel,
+                &mut progress,
+                |job, options, tuning, callback| {
+                    if input.adaptive {
+                        anyhow::ensure!(
+                            !beta_marker_match::needs_rules(job),
+                            "Strategy comparison does not support matching rules"
+                        );
+                        beta_marker_nest::nest_adaptive_with_progress(job, options, callback)
+                    } else if beta_marker_match::needs_rules(job) {
+                        beta_marker_match::nest_with_rules_and_progress(job, options, callback)
+                    } else {
+                        beta_marker_nest::production::tuned(job, options, tuning, callback)
+                    }
+                },
+            );
             match result {
                 Ok(r) => Reply::json(r),
                 Err(e) => Reply::error(400, &format!("{e:#}")),

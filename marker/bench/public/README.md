@@ -3,16 +3,15 @@
 Run from `marker/`. Rust 1.90+, Cargo and a C/C++ toolchain are required. The
 one-time Lectra conversion also needs Python 3.11 and about 9 GB of free RAM.
 Keep `BETA_DATA_DIR` and `CARGO_TARGET_DIR` outside the checkout. Set
-`CARGO_BUILD_JOBS=3` when building on a shared machine.
+`CARGO_BUILD_JOBS=3` when other work runs on the same computer.
 
-The recorded server engine is commit `a2d5de276e5d679acd00a023476ed84209924c57`.
-The final public runner is pinned at `0ecfd71`, whose CPU nesting, matching,
-validator, benchmark runner and selected search settings are identical to that
-server revision. Use a fresh checkout at `0ecfd71` to reproduce that baseline.
-Later commits add the report and website data. Running the command
-on newer engine code measures that newer revision; it is not a replay of the
-recorded executable. The historical laptop results used a different, locally
-modified round-2 source and the earlier converter.
+The recorded 19-20 October server runs used the engine and runner of the public
+release v0.4.0: its CPU nesting, matching, validator, benchmark runner and
+selected search settings are the code that ran. Download the v0.4.0 source from
+the releases page to reproduce that baseline. Running the command on newer
+engine code measures that newer engine on the same task IDs; it is not a replay
+of the recorded executable. The historical laptop results used a different, locally
+modified source of the 18 October 2026 laptop run and the earlier converter.
 
 ## Paired 0.8 candidate versus 0.7.0
 
@@ -52,7 +51,7 @@ PYTHON="$BETA_DATA_DIR/venvs/marker-bench/bin/python"
 On Windows use `Scripts/python.exe` in the venv and PowerShell's `&` call
 operator. Use backticks for continued commands, or put each command on one line.
 The two reference files contain only public task IDs. They preserve the
-confirmation sets from round 2; re-sampling the v0.3 eligible population would
+confirmation sets from the 18 October 2026 laptop run; re-sampling the v0.3 eligible population would
 produce a different suite. Conversion retains optional mirror states, uses
 per-piece tilt and converts coordinates to mm. The four source MD5 checksums
 and restricted unpickler are documented in [the audit](../lectra/README.md).

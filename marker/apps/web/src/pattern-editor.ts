@@ -1,3 +1,4 @@
+import { safeText } from './table/xlsx';
 import { apiFetch } from './transport';
 import type { PatternCore, PatternDocument, PatternInspection, PatternToolSpec, PatternToolParameter, PatternPiece, PatternEdge, Json, Pt } from '@beta/marker-wasm';
 import { PatternHistory, appendPieceEdge, blankPattern, constructionOrder, deleteConstruction, dependencyDelete, formulaOptions, insertFormula, rememberObject, value } from './pattern-state';
@@ -50,12 +51,21 @@ export function installPatternEditor(root: HTMLElement, host: Host) {
   <div class="pd-layout"><aside class="pd-palette" aria-label="Drafting tools"><h2>Draft tools</h2><input id="pd-search" type="search" aria-label="Find a drafting tool" placeholder="Find a tool"><div id="pd-tools"></div></aside>
   <section class="pd-stage"><div class="pd-canvas-heading"><strong id="pd-title"></strong><span id="pd-engine"></span></div><svg id="pd-canvas" tabindex="0" role="group" aria-label="Pattern drafting canvas. Tab to objects. Enter selects. Drag numeric free points. Shift-drag pans. Wheel zooms."></svg><div class="pd-canvas-foot"><span id="pd-cursor">Millimetres · y points up</span><span>Wheel: zoom · Shift-drag: pan · Esc: cancel</span></div><div id="pd-controls"></div></section>
   <aside class="pd-history" aria-label="Construction history"><h2>Constructions</h2><p class="hint">Select to highlight and edit.</p><ol id="pd-history"></ol><div class="pd-actions"><button id="pd-edit">Edit selected</button><button id="pd-delete">Delete selected</button></div><div id="pd-checks" aria-live="polite"></div></aside></div>
-  <dialog id="pd-tool-dialog" aria-labelledby="pd-tool-title"><form id="pd-tool-form"><h2 id="pd-tool-title"></h2><p id="pd-tool-help"></p><label>Object ID<input id="pd-object-id" required pattern="[A-Za-z_][A-Za-z0-9_.]*" autocomplete="off"></label><div id="pd-tool-fields" class="fields"></div><label>Measurement / variable picker<select id="pd-picker"><option value="">Choose a value to insert</option></select></label><p id="pd-formula-check" role="status" aria-live="polite"></p><div class="pd-actions"><button type="submit" class="primary">Apply tool</button><button type="button" id="pd-tool-cancel">Cancel</button></div></form></dialog>
+  <dialog id="pd-tool-dialog" aria-labelledby="pd-tool-title"><form id="pd-tool-form"><h2 id="pd-tool-title"></h2><p id="pd-tool-help"></p><label>Name<input id="pd-object-id" title="Letters, digits, dots and _ ; for example front.A" required pattern="[A-Za-z_][A-Za-z0-9_.]*" autocomplete="off"></label><div id="pd-tool-fields" class="fields"></div><label>Measurement / variable picker<select id="pd-picker"><option value="">Choose a value to insert</option></select></label><p id="pd-formula-check" role="status" aria-live="polite"></p><div class="pd-actions"><button type="submit" class="primary">Apply tool</button><button type="button" id="pd-tool-cancel">Cancel</button></div></form></dialog>
   <dialog id="pd-delete-dialog" aria-labelledby="pd-delete-title"><h2 id="pd-delete-title">Delete construction and dependants?</h2><p id="pd-delete-details"></p><div class="pd-actions"><button id="pd-delete-confirm">Delete listed items</button><button id="pd-delete-cancel">Keep items</button></div></dialog><datalist id="pd-formulas"></datalist>`;
     const $ = <T extends Element = HTMLElement>(s: string): T => root.querySelector<T>(s)!;
     const input = (s: string): HTMLInputElement => $<HTMLInputElement>(s);
     const text = (s: string): string => input(s).value;
     const canvas = $<SVGSVGElement>('#pd-canvas'), dialog = $<HTMLDialogElement>('#pd-tool-dialog');
+    /** "back.A" -> "Back · A"; "front_center_par1" -> "Front center par1". */
+    const friendlyName = (id: string): string => { const [first = '', ...rest] = id.split('.'); const word = (s: string) => s.replace(/_/g, ' '); const head = word(first); return [head.charAt(0).toUpperCase() + head.slice(1), ...rest.map(word)].join(' · '); };
+    const KIND_TEXT: Record<string, string> = { line: 'Line', cubic: 'Curve', spline: 'Curve', arc: 'Arc', elliptical_arc: 'Arc', arc_length: 'Arc', offset_path: 'Offset line', derived_path: 'Line from other lines', cubic_path: 'Curve', cut_path: 'Cut line', move: 'Moved copy', rotate: 'Turned copy', mirror_line: 'Mirror', mirror_axis: 'Mirror', shaped_notch: 'Notch', seam_intersections: 'Seam points', points: 'Points', button: 'Buttons' };
+    const kindText = (id: string): string => {
+        const object = doc.drawing[id] as { kind?: string; operation?: { op?: string } } | undefined;
+        if (!object) return '';
+        if (object.kind === 'point') { const op = object.operation?.op ?? ''; return catalog.find(t => t.id === op)?.name ?? (op === 'absolute' ? 'Coordinates' : op === 'polar' ? 'Distance and angle' : op.replace(/_/g, ' ')); }
+        return KIND_TEXT[object.kind ?? ''] ?? (object.kind ?? '').replace(/_/g, ' ');
+    };
     let focusedFormula: HTMLInputElement | undefined;
     const status = (s: string, error = false) => { $('#pd-status').textContent = s; $('#pd-status').classList.toggle('error-text', error); };
     async function run(action: () => void | Promise<void>) { if (working)
@@ -85,7 +95,7 @@ export function installPatternEditor(root: HTMLElement, host: Host) {
         doc = next;
         lastMs = performance.now() - start;
         await refresh();
-        status(`${host.saved() ? 'Saved on this computer.' : 'Browser storage is full. Save pattern JSON now.'} ${Object.keys(doc.drawing).length} constructions · ${lastMs.toFixed(1)} ms edit · ${doc.sizes.length} sizes.`);
+        status(`${host.saved() ? 'Saved on this device.' : 'Browser storage is full. Save the pattern file now.'} ${Object.keys(doc.drawing).length} constructions · ${lastMs.toFixed(1)} ms edit · ${doc.sizes.length} sizes.`);
     }
     function options(items: string[], current = ''): string { return items.map(n => `<option ${n === current ? 'selected' : ''} value="${esc(n)}">${esc(n)}</option>`).join(''); }
     function field(id: string, label: string, v: unknown, type = 'text', extra = ''): string { return `<label>${label}<input id="${id}" value="${esc(v)}" type="${type}" ${extra}></label>`; }
@@ -95,15 +105,12 @@ export function installPatternEditor(root: HTMLElement, host: Host) {
     function currentPiece(): PatternPiece | undefined { return doc.pieces.find(p => p.id === pieceId) ?? doc.pieces[0]; }
     function updateToolbar() {
         $('#pd-title').textContent = doc.name;
-        $('#pd-engine').textContent = `${host.core() ? 'Rust WASM' : 'Local Rust server'} · ${lastMs.toFixed(1)} ms`;
+        $('#pd-engine').textContent = `${host.core() ? 'On this device' : 'BETA server'} · ${lastMs.toFixed(1)} ms`;
         $('#pd-size').innerHTML = options(doc.sizes, size);
         input('#pd-undo').disabled = !history.canUndo;
         input('#pd-redo').disabled = !history.canRedo;
-        $('#pd-history').innerHTML = constructionOrder(doc).map(id => `<li><button data-object="${esc(id)}" aria-pressed="${id === selected}"><b>${esc(id)}</b><small>${esc(doc.drawing[id]?.kind === 'point' ? (doc.drawing[id] as {
-            operation: {
-                op: string;
-            };
-        }).operation.op : doc.drawing[id]?.kind)}</small></button></li>`).join('');
+        // People read "Back · A" and "Coordinates"; the internal name (back.A) stays in the tooltip and the edit dialog.
+        $('#pd-history').innerHTML = constructionOrder(doc).map(id => `<li><button data-object="${esc(id)}" aria-pressed="${id === selected}" title="${esc(id)}"><b>${esc(friendlyName(id))}</b><small>${esc(kindText(id))}</small></button></li>`).join('');
         $('#pd-edit').toggleAttribute('disabled', !selected);
         $('#pd-delete').toggleAttribute('disabled', !selected);
         $('#pd-checks').innerHTML = `<h3>Piece checks</h3>${(inspection?.pieces ?? []).map(p => `<p class="${p.ok ? 'pd-ok' : 'error-text'}">${esc(doc.pieces.find(q => q.id === p.id)?.name ?? p.id)}: ${p.ok ? 'Closed · no crossing edges' : esc(p.error)}</p>`).join('') || '<p class="hint">Build a piece from connected paths to check it.</p>'}`;
@@ -140,8 +147,10 @@ export function installPatternEditor(root: HTMLElement, host: Host) {
                 reference = '';
                 alignedNest = undefined;
             }
-            if ($('#pd-status').classList.contains('error-text'))
-                status('Draft ready. Choose a tool or select a construction.');
+            // Replace the loading (or an old error) line once Rust has evaluated the draft.
+            const line = $('#pd-status');
+            if (line.classList.contains('error-text') || /^Loading/.test(line.textContent ?? ''))
+                status(`Draft ready: ${Object.keys(doc.drawing).length} constructions, ${doc.sizes.length} sizes. Choose a tool or select a construction.`);
         }
         catch (e) {
             status(err(e), true);
@@ -215,7 +224,7 @@ export function installPatternEditor(root: HTMLElement, host: Host) {
                 if (!p)
                     return '';
                 const label = o.kind === 'point' ? p : o.points.length === 2 ? [(p[0] + o.points[1]![0]) / 2, (p[1] + o.points[1]![1]) / 2] : o.points[Math.floor(o.points.length / 2)]!;
-                return `<g data-canvas-object="${esc(id)}" role="button" tabindex="0" aria-label="${esc(id)} ${o.kind}" aria-pressed="${chosen}"><title>${esc(id)} · ${esc(doc.drawing[id]?.kind)}</title>${o.kind === 'point' ? `<circle cx="${p[0]}" cy="${-p[1]}" r="${chosen ? r * 1.6 : r}" style="fill:${c};stroke:var(--draw-halo)" stroke-width="${unit}"/>` : `<polyline points="${path(o.points)}" fill="none" stroke="transparent" stroke-width="${unit * 13}"/><polyline points="${path(o.points)}" fill="none" style="stroke:${c}" stroke-width="${unit * (chosen ? 2.8 : 1.3)}" pointer-events="none"/>`}${showLabels ? `<text x="${label[0]! + r * 2}" y="${-label[1]! - r * 2}" font-size="${12 * unit}"  style="fill:var(--draw-label);stroke:var(--draw-halo)" paint-order="stroke" stroke-width="${unit * 3}" pointer-events="none">${esc(id)}</text>` : ''}</g>`;
+                return `<g data-canvas-object="${esc(id)}" role="button" tabindex="0" aria-label="${esc(friendlyName(id))} ${o.kind}" aria-pressed="${chosen}"><title>${esc(friendlyName(id))} · ${esc(doc.drawing[id]?.kind)}</title>${o.kind === 'point' ? `<circle cx="${p[0]}" cy="${-p[1]}" r="${chosen ? r * 1.6 : r}" style="fill:${c};stroke:var(--draw-halo)" stroke-width="${unit}"/>` : `<polyline points="${path(o.points)}" fill="none" stroke="transparent" stroke-width="${unit * 13}"/><polyline points="${path(o.points)}" fill="none" style="stroke:${c}" stroke-width="${unit * (chosen ? 2.8 : 1.3)}" pointer-events="none"/>`}${showLabels ? `<text x="${label[0]! + r * 2}" y="${-label[1]! - r * 2}" font-size="${12 * unit}"  style="fill:var(--draw-label);stroke:var(--draw-halo)" paint-order="stroke" stroke-width="${unit * 3}" pointer-events="none">${esc(friendlyName(id).replace(/ · /g, ' '))}</text>` : ''}</g>`;
             }).join('');
         }
         if (calibrating)
@@ -233,7 +242,7 @@ export function installPatternEditor(root: HTMLElement, host: Host) {
         if (p)
             pieceId = p.id;
         if (mode === 'draft')
-            $('#pd-controls').innerHTML = `<div class="pd-info"><h2>Draft from measurements</h2><p>Choose a tool. Click reference points or paths on the canvas, then enter lengths or formulas. All formula lengths are in mm. Free points with numeric coordinates can be dragged.</p><p>Selected: <strong>${esc(selected || 'none')}</strong></p></div><details><summary>Trace a photo or scan</summary><div class="fields"><label>Background PNG/JPEG<input type="file" id="pd-trace-file" accept="image/png,image/jpeg"></label>${field('pd-known-distance', 'Known distance (mm)', 100, 'number', 'min="0.01" step="any"')}${field('pd-trace-opacity', 'Image opacity', trace?.opacity ?? .45, 'range', 'min="0.1" max="1" step="0.05"')}</div><button id="pd-calibrate" ${trace ? '' : 'disabled'}>Set scale with two image points</button><button id="pd-trace-clear">Remove background</button><button id="pd-digitize">Open Digitize</button><p class="hint">${trace?.calibrated ? 'Scale calibrated. Trace points, lines and curves over the image.' : 'Choose two image positions a known distance apart. Photo and scale are included in the JSON backup.'}</p></details>`;
+            $('#pd-controls').innerHTML = `<div class="pd-info"><h2>Draft from measurements</h2><p>Choose a tool. Click reference points or paths on the canvas, then enter lengths or formulas. All formula lengths are in mm. Free points with numeric coordinates can be dragged.</p><p>Selected: <strong>${esc(selected || 'none')}</strong></p></div><details><summary>Trace a photo or scan</summary><div class="fields"><label>Background PNG/JPEG<input type="file" id="pd-trace-file" accept="image/png,image/jpeg"></label>${field('pd-known-distance', 'Known distance (mm)', 100, 'number', 'min="0.01" step="any"')}${field('pd-trace-opacity', 'Image opacity', trace?.opacity ?? .45, 'range', 'min="0.1" max="1" step="0.05"')}</div><button id="pd-calibrate" ${trace ? '' : 'disabled'}>Set scale with two image points</button><button id="pd-trace-clear">Remove background</button><button id="pd-digitize">Open Digitize</button><p class="hint">${trace?.calibrated ? 'Scale calibrated. Trace points, lines and curves over the image.' : 'Choose two image positions a known distance apart. Photo and scale are saved in the pattern file.'}</p></details>`;
         if (mode === 'draft')
             $('#pd-controls').insertAdjacentHTML('beforeend', `<details><summary>Drawing groups</summary>${Object.entries(doc.groups ?? {}).map(([id, g]) => `<label class="check"><input data-pd-group="${esc(id)}" type="checkbox" ${g.visible === false ? '' : 'checked'}>${esc(g.name)} (${g.objects.length} objects)</label>`).join('') || '<p>Use a move, rotate or mirror tool with Apply to group.</p>'}</details>`);
         if (mode === 'measurements')
@@ -252,9 +261,9 @@ export function installPatternEditor(root: HTMLElement, host: Host) {
         if (mode === 'grading')
             $('#pd-controls').insertAdjacentHTML('beforeend', production.rules());
         if (mode === 'output')
-            $('#pd-controls').innerHTML = `<h2>Save and cut</h2><p>Save pattern JSON above to keep formulas, rules, measurements and the trace photo.</p><div class="pd-actions"><button id="pd-export-dxf">DXF-AAMA / ASTM-style</button><label>PDF paper<select id="pd-paper"><option>A4</option><option>A3</option></select></label><button id="pd-export-pdf">Tiled 1:1 PDF</button><button id="pd-export-plt">Plotter PLT</button><button id="pd-send-marker" class="primary">Send sizes to marker</button><button id="pd-import">Import from Seamly2D</button></div><p>DXF includes all sizes and BETA's public grade-rule comments. Other CAD systems may read the outlines without importing native grade rules. PDF uses physical A4/A3 pages and a separate 100 mm test-square page and 10 mm overlaps between tiles. Print at Actual size / 100%.</p><div id="pd-output-ratios" class="fields">${doc.sizes.map(s => field(`pd-ratio-${doc.sizes.indexOf(s)}`, `${esc(s)} garments`, s === doc.base_size ? 1 : 0, 'number', 'min="0" max="100000" step="1"')).join('')}</div>`;
+            $('#pd-controls').innerHTML = `<h2>Save and cut</h2><p>Save the pattern file to keep formulas, rules, measurements and the trace photo.</p><div class="pd-actions"><button id="pd-export-dxf">DXF-AAMA / ASTM-style</button><label>PDF paper<select id="pd-paper"><option>A4</option><option>A3</option></select></label><button id="pd-export-pdf">Tiled 1:1 PDF</button><button id="pd-export-plt">Plotter PLT</button><button id="pd-send-marker" class="primary">Send sizes to marker</button><button id="pd-import">Import from Seamly2D</button></div><p>DXF includes all sizes and BETA's public grade-rule comments. Other CAD systems may read the outlines without importing native grade rules. PDF uses physical A4/A3 pages and a separate 100 mm test-square page and 10 mm overlaps between tiles. Print at Actual size / 100%.</p><div id="pd-output-ratios" class="fields">${doc.sizes.map(s => field(`pd-ratio-${doc.sizes.indexOf(s)}`, `${esc(s)} garments`, s === doc.base_size ? 1 : 0, 'number', 'min="0" max="100000" step="1"')).join('')}</div>`;
         if (mode === 'guide')
-            $('#pd-controls').innerHTML = `<h2>Draft your first shirt block in BETA</h2><p>This teaching block explains the workflow. Fit-test a sample before production.</p><ol class="pd-guide"><li><strong>Set measurements.</strong> Open Measurements. Enter chest, waist, back length, neck, shoulder and arm depth for each size, in mm. Add an ease variable for room around the body.</li><li><strong>Place the origin.</strong> In Draft choose Absolute point. Name it A and use x = 0, y = 0.</li><li><strong>Mark the waist and chest.</strong> Add B at x = (m.waist+v.ease)/4, y = 0. Add C at x = (m.chest+v.ease)/4, y = m.back_length-m.arm_depth.</li><li><strong>Mark the shoulder and neck.</strong> Add D at x = m.neck/6+m.shoulder, y = m.back_length-25. Add E at x = m.neck/6, y = m.back_length. Add F at x = 0, y = m.back_length-m.neck/6-10.</li><li><strong>Connect the block.</strong> Use Line for A–B, B–C, D–E and F–A. Add control points and use Cubic curve for C–D (armhole) and E–F (neck). The four point inputs are start, two controls and end.</li><li><strong>Make a piece.</strong> Open Piece, start a path, then click the six edges in order. Reverse an edge if its direction opposes the path. Finish only when the path closes.</li><li><strong>Add cutting details.</strong> Set 10 mm seam allowance, grain, quantity and pairs. Add side-seam notches and a name label.</li><li><strong>Grade.</strong> Choose a second size and compare the nest. Attach factory dx/dy rules only when measurement-based grading is not suitable.</li><li><strong>Check and export.</strong> Read the inline piece checks. Save JSON, export a DXF or print a 1:1 PDF. Check the 100 mm square with a ruler. Send a size ratio to Marker.</li></ol><button id="pd-teaching">Load the teaching bodice</button>`;
+            $('#pd-controls').innerHTML = `<h2>Draft your first shirt block in BETA</h2><p>This teaching block explains the workflow. Fit-test a sample before production.</p><ol class="pd-guide"><li><strong>Set measurements.</strong> Open Measurements. Enter chest, waist, back length, neck, shoulder and arm depth for each size, in mm. Add an ease variable for room around the body.</li><li><strong>Place the origin.</strong> In Draft choose Absolute point. Name it A and use x = 0, y = 0.</li><li><strong>Mark the waist and chest.</strong> Add B at x = (m.waist+v.ease)/4, y = 0. Add C at x = (m.chest+v.ease)/4, y = m.back_length-m.arm_depth.</li><li><strong>Mark the shoulder and neck.</strong> Add D at x = m.neck/6+m.shoulder, y = m.back_length-25. Add E at x = m.neck/6, y = m.back_length. Add F at x = 0, y = m.back_length-m.neck/6-10.</li><li><strong>Connect the block.</strong> Use Line for A–B, B–C, D–E and F–A. Add control points and use Cubic curve for C–D (armhole) and E–F (neck). The four point inputs are start, two controls and end.</li><li><strong>Make a piece.</strong> Open Piece, start a path, then click the six edges in order. Reverse an edge if its direction opposes the path. Finish only when the path closes.</li><li><strong>Add cutting details.</strong> Set 10 mm seam allowance, grain, quantity and pairs. Add side-seam notches and a name label.</li><li><strong>Grade.</strong> Choose a second size and compare the nest. Attach factory dx/dy rules only when measurement-based grading is not suitable.</li><li><strong>Check and export.</strong> Read the inline piece checks. Save the pattern file, export a DXF or print a 1:1 PDF. Check the 100 mm square with a ruler. Send a size ratio to Marker.</li></ol><button id="pd-teaching">Load the teaching bodice</button>`;
         bindControls();
         production.bind();
     }
@@ -391,7 +400,7 @@ export function installPatternEditor(root: HTMLElement, host: Host) {
         click('#pd-measure-export', () => { if (host.core()) {
             host.download(host.core()!.export_measurements(doc), 'measurements.csv', 'text/csv');
             return;
-        } const keys = [...new Set(Object.values(doc.measurements).flatMap(r => Object.keys(r)))]; const quote = (v: unknown) => `"${String(v ?? '').replace(/"/g, '""')}"`; host.download([['measurement', ...doc.sizes], ...keys.map(k => [k, ...doc.sizes.map(s => doc.measurements[s]?.[k] ?? '')])].map(r => r.map(quote).join(',')).join('\r\n'), 'measurements.csv', 'text/csv'); });
+        } const keys = [...new Set(Object.values(doc.measurements).flatMap(r => Object.keys(r)))]; const quote = (v: unknown) => `"${(typeof v === 'number' ? String(v) : safeText(String(v ?? ''))).replace(/"/g, '""')}"`; host.download([['measurement', ...doc.sizes], ...keys.map(k => [k, ...doc.sizes.map(s => doc.measurements[s]?.[k] ?? '')])].map(r => r.map(quote).join(',')).join('\r\n'), 'measurements.csv', 'text/csv'); });
         change('#pd-measure-file', async () => {
             const file = input('#pd-measure-file').files?.[0];
             if (!file)

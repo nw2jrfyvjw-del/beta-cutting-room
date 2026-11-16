@@ -83,7 +83,7 @@ export function readRollCsv(text: string): RollRegister {
 export function readPattern(text: string): PatternDocument {
     const d = JSON.parse(text) as PatternDocument;
     if (!d || d.format !== 'beta-pattern.doc/v1' || typeof d.name !== 'string' || !Array.isArray(d.sizes) || !d.sizes.length || d.sizes.length > 100 || !d.sizes.every(s => typeof s === 'string') || typeof d.base_size !== 'string' || !Array.isArray(d.pieces) || d.pieces.some(p => !p || typeof p.id !== 'string' || typeof p.name !== 'string' || !Array.isArray(p.edges)))
-        throw new Error('Choose a beta-pattern.doc/v1 JSON document.');
+        throw new Error('Choose a BETA pattern file.');
     for (const key of ['measurements', 'variables', 'drawing'] as const) {
         d[key] ??= {};
         if (typeof d[key] !== 'object' || Array.isArray(d[key]))

@@ -560,7 +560,7 @@ fn write_summary(
         }
     }
     let mut summary = format!(
-        "# BETA Marker {dataset} benchmark\n\nRevision: {}. Dirty worktree: {:?}. Platform: {} / {}.\n\n{} runs; {} valid. Experiment wall time {:.3} s; this arm's summed nesting time {:.3} s. Parallel tasks: {jobs}; workers per task: {threads}. Paired study: {paired}. A paired study's wall time includes both arms. Full tasks, seeds, budgets and settings are saved in run.json and replay.json.\n\nDifferences are percentage points, BETA minus reference. Tie: absolute difference <= 0.1 point. Failed runs have no numeric score. too_long counts as a loss; other failures and pending-validator cases are unscored. Search budgets exclude some import/construction/final-check overhead; runtime_s records the complete engine call plus evidence I/O. The sample is unweighted.\n\n| Group | Attempts | Valid comparisons | Mean difference | Median difference | Win / tie / loss |\n|---|---:|---:|---:|---:|---|\n| All | {} |\n",
+        "# BETA Marker {dataset} benchmark\n\nRevision: {}. Uncommitted changes: {:?}. Platform: {} / {}.\n\n{} runs; {} valid. Experiment wall time {:.3} s; this arm's summed nesting time {:.3} s. Parallel tasks: {jobs}; workers per task: {threads}. Paired study: {paired}. A paired study's wall time includes both arms. Full tasks, seeds, budgets and settings are saved in run.json and replay.json.\n\nDifferences are percentage points, BETA minus reference. Tie: absolute difference <= 0.1 point. Failed runs have no numeric score. too_long counts as a loss; other failures and pending-validator cases are unscored. Search budgets exclude some import/construction/final-check overhead; runtime_s records the complete engine call plus evidence I/O. The sample is unweighted.\n\n| Group | Attempts | Valid comparisons | Mean difference | Median difference | Win / tie / loss |\n|---|---:|---:|---:|---:|---|\n| All | {} |\n",
         revision.unwrap_or("unknown"),
         dirty,
         std::env::consts::OS,
@@ -696,6 +696,7 @@ mod tests {
             .collect::<Vec<_>>();
         let m = compute_metrics(job, &placements);
         Ok(MarkerResult {
+            search: None,
             format: RESULT_FORMAT.into(),
             job_name: job.name.clone(),
             width: job.fabric.width,

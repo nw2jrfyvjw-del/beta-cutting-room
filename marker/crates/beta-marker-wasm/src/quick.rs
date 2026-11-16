@@ -1,15 +1,126 @@
 //! Quick Marker's JSON boundary. All computation and validation stays in Rust.
 use super::{read, read_job, write};
 use beta_marker_core::{Layout, Nap, Pt, Spacing};
-use beta_pattern_digitize::{assist, quick};
+use beta_pattern_digitize::{
+    assist,
+    edit::{self, EditOp, PhotoView},
+    provenance::{self, GatePolicy},
+    quick, reference,
+};
 use serde::{Deserialize, Serialize};
+use std::cell::RefCell;
 use wasm_bindgen::prelude::*;
 fn message(e: impl std::fmt::Display) -> String {
     e.to_string()
 }
+/// Processed photos of recent scans, for snapping and piece views.
+/// At most four photos (about 3 MB each) are kept; the oldest is dropped.
+const KEEP_VIEWS: usize = 4;
+thread_local! {
+    static VIEWS: RefCell<Vec<(String, PhotoView)>> = const { RefCell::new(Vec::new()) };
+}
+fn keep_view(photo_id: &str, view: PhotoView) {
+    VIEWS.with(|v| {
+        let mut v = v.borrow_mut();
+        v.retain(|(id, _)| id != photo_id);
+        v.push((photo_id.to_string(), view));
+        while v.len() > KEEP_VIEWS {
+            v.remove(0);
+        }
+    });
+}
+fn with_view<T>(photo_id: &str, f: impl FnOnce(Option<&PhotoView>) -> T) -> T {
+    VIEWS.with(|v| {
+        let v = v.borrow();
+        f(v.iter()
+            .find(|(id, _)| id == photo_id)
+            .map(|(_, view)| view))
+    })
+}
 #[wasm_bindgen]
 pub fn quick_scan(photo: &[u8], options: &str) -> Result<String, String> {
-    write(&quick::scan_bytes(photo, &read(options)?).map_err(message)?)
+    let options: quick::Options = read(options)?;
+    let (scan, view) = quick::scan_bytes_view(photo, &options).map_err(message)?;
+    keep_view(&options.photo_id, view);
+    write(&scan)
+}
+/// Forget a photo's processed copy (after the photo is removed).
+#[wasm_bindgen]
+pub fn quick_forget_photo(photo_id: &str) {
+    VIEWS.with(|v| v.borrow_mut().retain(|(id, _)| id != photo_id));
+}
+/// Is the processed photo still kept for snapping?
+#[wasm_bindgen]
+pub fn quick_has_photo(photo_id: &str) -> bool {
+    with_view(photo_id, |v| v.is_some())
+}
+/// FNV-1a 64-bit hash of a photo file, to recognise it when re-attached.
+#[wasm_bindgen]
+pub fn quick_photo_hash(photo: &[u8]) -> String {
+    provenance::fnv64(photo)
+}
+/// One outline, mark, grain, fold or tape-check edit. Returns the piece.
+#[wasm_bindgen]
+pub fn quick_edit(piece: &str, op: &str) -> Result<String, String> {
+    let mut piece: quick::QuickPiece = read(piece)?;
+    assist::validate_pieces(std::slice::from_ref(&piece)).map_err(message)?;
+    let op: EditOp = read(op)?;
+    let photo = piece.photo_id.clone();
+    with_view(&photo, |view| edit::apply(&mut piece, &op, view)).map_err(message)?;
+    write(&piece)
+}
+#[derive(Deserialize)]
+#[serde(default, rename_all = "camelCase", deny_unknown_fields)]
+struct ViewOptions {
+    pad_mm: f64,
+    max_px: u32,
+}
+impl Default for ViewOptions {
+    fn default() -> Self {
+        Self {
+            pad_mm: 12.,
+            max_px: 900,
+        }
+    }
+}
+/// Rectified grey photo of the piece area (JPEG) with its mm box.
+#[wasm_bindgen]
+pub fn quick_piece_view(piece: &str, options: &str) -> Result<String, String> {
+    let piece: quick::QuickPiece = read(piece)?;
+    let o: ViewOptions = read(options)?;
+    let crop = with_view(&piece.photo_id, |view| {
+        view.ok_or_else(|| "Open the source photo again to see it behind the outline".to_string())?
+            .crop(&piece.piece.outline, o.pad_mm, o.max_px)
+            .map_err(message)
+    })?;
+    write(&crop)
+}
+/// Whether the accepted pieces may go into a marker, with per-check errors.
+#[wasm_bindgen]
+pub fn quick_gate(pieces: &str, policy: &str) -> Result<String, String> {
+    let pieces: Vec<quick::QuickPiece> = read(pieces)?;
+    assist::validate_pieces(&pieces).map_err(message)?;
+    write(&provenance::gate(&pieces, &read::<GatePolicy>(policy)?).map_err(message)?)
+}
+#[derive(Serialize)]
+struct Approved {
+    pieces: Vec<quick::QuickPiece>,
+    gate: provenance::Gate,
+}
+/// Stamp approval on every piece when the gate passes.
+#[wasm_bindgen]
+pub fn quick_approve(pieces: &str, policy: &str, at: &str) -> Result<String, String> {
+    let mut pieces: Vec<quick::QuickPiece> = read(pieces)?;
+    assist::validate_pieces(&pieces).map_err(message)?;
+    let at = (!at.trim().is_empty()).then(|| at.chars().take(40).collect());
+    let gate =
+        provenance::approve(&mut pieces, &read::<GatePolicy>(policy)?, at).map_err(message)?;
+    write(&Approved { pieces, gate })
+}
+/// Printable A4 BETA calibration sheet (PDF bytes).
+#[wasm_bindgen]
+pub fn calibration_sheet_pdf() -> Vec<u8> {
+    reference::calibration_sheet_pdf()
 }
 #[wasm_bindgen]
 pub fn quick_assist(pieces: &str) -> Result<String, String> {
@@ -26,6 +137,23 @@ pub fn quick_pieces_to_job(pieces: &str, fabric: &str, garments: &str) -> Result
     let pieces: Vec<quick::QuickPiece> = read(pieces)?;
     let setup: PaperFabric = read(fabric)?;
     setup.validate(&pieces)?;
+    // With an agreed tolerance, the two-axis tape gate must pass first.
+    if let Some(tolerance_mm) = setup.tolerance_mm {
+        let gate = provenance::gate(
+            &pieces,
+            &GatePolicy {
+                tolerance_mm,
+                ..Default::default()
+            },
+        )
+        .map_err(message)?;
+        if !gate.allowed {
+            let mut why = gate.reasons.clone();
+            why.extend(gate.photos.iter().flat_map(|p| p.reasons.iter().cloned()));
+            why.extend(gate.pieces.iter().flat_map(|p| p.reasons.iter().cloned()));
+            return Err(format!("Not ready for a marker. {}", why.join(" ")));
+        }
+    }
     let mut job = quick::pieces_to_job(
         &pieces,
         &quick::QuickFabric {
@@ -53,6 +181,29 @@ pub fn quick_pieces_to_job(pieces: &str, fabric: &str, garments: &str) -> Result
             "set_name": setup.set_name,
         }),
     );
+    // Where each piece came from and what was checked (no photo pixels).
+    job.meta.insert(
+        "beta_digitize".into(),
+        serde_json::json!({
+            "tolerance_mm": setup.tolerance_mm,
+            "pieces": pieces.iter().map(|p| {
+                let pr = &p.provenance;
+                serde_json::json!({
+                    "id": p.piece.id,
+                    "status": pr.status,
+                    "geometry": provenance::geometry_hash(&p.piece),
+                    "photo": pr.source.as_ref().map(|s| serde_json::json!({
+                        "id": s.photo_id, "name": s.photo_name, "hash": s.photo_hash,
+                        "sheet": s.sheet, "corners_corrected": s.corners_corrected, "verdict": s.verdict,
+                    })),
+                    "checks": pr.checks.iter().map(|c| serde_json::json!({
+                        "axis": c.axis, "measured_mm": c.measured_mm, "error_mm": c.error_mm,
+                    })).collect::<Vec<_>>(),
+                    "edits": pr.edits,
+                })
+            }).collect::<Vec<_>>(),
+        }),
+    );
     write(&job)
 }
 
@@ -73,6 +224,9 @@ struct PaperFabric {
     piece_gap_mm: f64,
     #[serde(default)]
     edge_gap_mm: f64,
+    /// Agreed tape-check tolerance (mm). When set, the gate must pass.
+    #[serde(default)]
+    tolerance_mm: Option<f64>,
 }
 impl PaperFabric {
     fn validate(&self, pieces: &[quick::QuickPiece]) -> Result<(), String> {
@@ -196,8 +350,13 @@ pub fn tiled_marker_pdf(job: &str, result: &str, options: &str) -> Result<Vec<u8
 }
 #[wasm_bindgen]
 pub fn chalk_guide_pdf(job: &str, result: &str, options: &str) -> Result<Vec<u8>, String> {
-    beta_marker_export::chalk_guide_pdf(&read_job(job)?, &read(result)?, &read(options)?)
-        .map_err(message)
+    // Options are optional: an empty string keeps the defaults (centimetres).
+    let options: beta_marker_export::ChalkGuideOptions = if options.trim().is_empty() {
+        Default::default()
+    } else {
+        read(options)?
+    };
+    beta_marker_export::chalk_guide_pdf(&read_job(job)?, &read(result)?, &options).map_err(message)
 }
 #[wasm_bindgen]
 pub fn projector_layout(job: &str, result: &str) -> Result<String, String> {
@@ -281,6 +440,76 @@ mod tests {
         ] {
             assert!(quick_pieces_to_job(&input, fabric, r#"{"M":1}"#).is_err());
         }
+    }
+    #[test]
+    fn edit_gate_and_tolerance_contract() {
+        let p = panel();
+        let json = serde_json::to_string(&p).unwrap();
+        let moved: quick::QuickPiece = serde_json::from_str(
+            &quick_edit(&json, r#"{"op":"move","index":2,"to":[101,200]}"#).unwrap(),
+        )
+        .unwrap();
+        assert_eq!(moved.piece.outline[2], [101., 200.]);
+        assert_eq!(
+            moved.provenance.status,
+            provenance::GeometryStatus::Corrected
+        );
+        assert!(
+            quick_edit(&json, r#"{"op":"snap","from":1,"to":1}"#)
+                .unwrap_err()
+                .contains("source photo")
+        );
+        assert!(quick_piece_view(&json, "{}").is_err());
+        // Two tape checks (length, width) pass the gate; the job then builds.
+        let mut checked = p.clone();
+        for op in [
+            r#"{"op":"add-check","a":[0,0],"b":[0,200],"measured_mm":200.5}"#,
+            r#"{"op":"add-check","a":[0,100],"b":[100,100],"measured_mm":99.4}"#,
+        ] {
+            checked = serde_json::from_str(
+                &quick_edit(&serde_json::to_string(&checked).unwrap(), op).unwrap(),
+            )
+            .unwrap();
+        }
+        let list = serde_json::to_string(&vec![checked.clone()]).unwrap();
+        let gate: serde_json::Value =
+            serde_json::from_str(&quick_gate(&list, r#"{"toleranceMm":1}"#).unwrap()).unwrap();
+        assert_eq!(gate["allowed"], true);
+        assert!((gate["photos"][0]["width"]["errorMm"].as_f64().unwrap() - 0.6).abs() < 1e-9);
+        let fabric = r#"{"width_mm":1500,"tolerance_mm":1}"#;
+        let job: beta_marker_core::Job =
+            serde_json::from_str(&quick_pieces_to_job(&list, fabric, r#"{"M":1}"#).unwrap())
+                .unwrap();
+        assert_eq!(
+            job.meta["beta_digitize"]["pieces"][0]["checks"]
+                .as_array()
+                .unwrap()
+                .len(),
+            2
+        );
+        // A stricter tolerance blocks the marker with the reason in mm.
+        let err = quick_pieces_to_job(
+            &list,
+            r#"{"width_mm":1500,"tolerance_mm":0.5}"#,
+            r#"{"M":1}"#,
+        )
+        .unwrap_err();
+        assert!(err.contains("+0.6 mm"), "{err}");
+        let unchecked = serde_json::to_string(&vec![p]).unwrap();
+        assert!(
+            quick_pieces_to_job(&unchecked, fabric, r#"{"M":1}"#)
+                .unwrap_err()
+                .contains("Measure one length")
+        );
+        let approved: serde_json::Value = serde_json::from_str(
+            &quick_approve(&list, r#"{"toleranceMm":1}"#, "2026-11-06").unwrap(),
+        )
+        .unwrap();
+        assert_eq!(approved["pieces"][0]["provenance"]["status"], "approved");
+        assert!(quick_approve(&unchecked, r#"{"toleranceMm":1}"#, "").is_err());
+        assert_eq!(quick_photo_hash(b""), "cbf29ce484222325");
+        assert!(!quick_has_photo("nope"));
+        assert!(calibration_sheet_pdf().starts_with(b"%PDF-1.4"));
     }
     #[test]
     fn quick_json_contract_retains_review_fields_and_rejects_missing_size() {

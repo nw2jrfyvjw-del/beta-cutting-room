@@ -1,4 +1,4 @@
-# Folded and tubular markers: round 0.7 (fold7)
+# Folded and tubular markers: 0.7
 
 ## Summary
 
@@ -76,7 +76,7 @@ bounded packer, which can mix both, also runs on folded jobs. When the cheap
 seed shows that fold halves and wide pieces already fill the fold edge, all the
 time goes to the bounded packer. The shortest valid marker wins, ties go to
 fewer surplus copies. Surplus copies cost fabric length, so length is the
-objective. The round-0.7 WIP had added a surplus-area penalty to the bounded
+objective. An unfinished 0.7 change had added a surplus-area penalty to the bounded
 packer's local scoring. It forced every T-shirt half onto the fold and made the
 marker 3.6% longer (7.21 m instead of 6.96 m), so it was removed.
 
@@ -117,7 +117,7 @@ add up along the marker.
 
 ## Before and after
 
-Before: `df1f0c3` (export7). After: this branch. Both run the same job files
+Before: `df1f0c3` (0.7 before the fold change). After: the 0.7 fold change. Both run the same job files
 (the shirt job comes from the new importer; its as-imported row uses the old
 default, pairs off). "vs open" compares with the open lay at twice the width,
 which uses the same fabric area. Means of valid runs; every run was valid.
@@ -170,13 +170,13 @@ Notes:
   already full, the bounded packer keeps the whole budget, and it mixes fold
   halves with full cuts (that is how 6.96 m beats 7.21 m with every half on the
   fold).
-- Single runs on a shared laptop; differences under about 1% are noise.
+- Single runs on a laptop with other work running; differences under about 1% are noise.
 
 ## Tests
 
 | Check | Result |
 |---|---|
-| `cargo test --workspace --no-fail-fast` in `marker/` | 460 passed, 0 failed, 9 ignored (export7: 451) |
+| `cargo test --workspace --no-fail-fast` in `marker/` | 460 passed, 0 failed, 9 ignored (before the fold change: 451) |
 | `cargo test --workspace` in `pattern/` | 114 passed, 0 failed |
 | `cargo clippy --all-targets -D warnings`: core, nest, dxf, CLI, WASM | Pass (with the pre-existing `labels.rs` `chunks_exact_to_as_chunks` lint in beta-marker-export allowed) |
 | `npx vitest run` | 436 passed in 40 files |
@@ -193,7 +193,7 @@ explicit; pinned halves nest in Sparrow and sit exactly on the fold; tube pairs
 use both folds at one place; too-deep tube halves stay single; the fold-edge
 note fires only when fold pieces set the length.
 
-Marker WASM: 4,491,499 bytes raw, 1,307,723 gzip -9 (export7: 4,368,636 /
+Marker WASM: 4,491,499 bytes raw, 1,307,723 gzip -9 (before the fold change: 4,368,636 /
 1,283,856; +2.8% raw, +1.9% gzip, mostly `geo` polygon union for the pinned
 outlines). Pattern WASM 5,028,138; floor WASM 3,832,102.
 
@@ -201,8 +201,8 @@ outlines). Pattern WASM 5,028,138; floor WASM 3,832,102.
 
 All inputs are public: `testdata/dxf/shirt-aama-mm.dxf`, the FreeSewing
 fixtures in `testdata/open/freesewing`, and BETA's own T-shirt block as
-exported by the Style flow (audit7's `round-style-folded.job.json`). Teagan's
-front and back get fold lines on their centre line, as in round 0.5.
+exported by the Style flow (the 0.7 audit file `round-style-folded.job.json`). Teagan's
+front and back get fold lines on their centre line, as in 0.5.
 
 ```text
 cargo build --release -p beta-marker-nest --example fold_yield
@@ -211,6 +211,6 @@ fold_yield JOB SECONDS SEED browser|native [open|folded|tubular] [WIDTH_MM] [RES
 
 `fold_yield` recomputes useful yield from the layer assignments, independent
 of the result's own fields. Before and after binaries are frozen copies of this
-example built from `df1f0c3` and from this branch. Runs alternate before/after
-per case, so machine load hits both equally. This laptop is shared with other agents, so
+example built from `df1f0c3` and from the 0.7 fold change. Runs alternate before/after
+per case, so machine load hits both equally. Other work ran on the same laptop, so
 finite-budget results carry load noise.

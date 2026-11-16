@@ -2,10 +2,18 @@
 use super::{TOLERANCE, issue};
 use crate::geometry::{angle_diff_deg, grain_alignment_deg, norm_deg, place};
 use crate::model::*;
-use crate::rules::{bundle_sizes, bundle_layer_copies, flip_allowed, placement_bundles, placed_outline};
+use crate::rules::{
+    bundle_layer_copies, bundle_sizes, flip_allowed, placed_outline, placement_bundles,
+};
 use std::collections::{BTreeMap, HashMap};
 
-pub(super) fn layers(job: &Job, piece: &Piece, pl: &Placement, interchangeable: bool, report: &mut ValidationReport) {
+pub(super) fn layers(
+    job: &Job,
+    piece: &Piece,
+    pl: &Placement,
+    interchangeable: bool,
+    report: &mut ValidationReport,
+) {
     if pl.layer_allocations.is_empty() {
         return;
     }
@@ -16,21 +24,42 @@ pub(super) fn layers(job: &Job, piece: &Piece, pl: &Placement, interchangeable: 
     for (index, layer) in pl.layer_allocations.iter().enumerate() {
         let Some(layer) = layer else { continue };
         useful += 1;
-        valid &= canonical.get(layer.bundle as usize).is_some_and(|size| *size == piece.size);
+        valid &= canonical
+            .get(layer.bundle as usize)
+            .is_some_and(|size| *size == piece.size);
         // A fold line declares geometric symmetry, not optional face-down cutting.
         // Its two full layer copies are interchangeable; asymmetric pieces still
         // require the physical normal/mirrored split unless flipping is allowed.
         valid &= layer.mirrored == (index == 1) || interchangeable;
     }
     valid &= useful > 0
-        && pl.bundle == pl.layer_allocations.iter().flatten().next().map(|a| a.bundle);
+        && pl.bundle
+            == pl
+                .layer_allocations
+                .iter()
+                .flatten()
+                .next()
+                .map(|a| a.bundle);
     if !valid {
-        report.errors.push(issue("layer_allocation",
-            format!("Piece '{}' has invalid physical layer, hand or garment assignments.", piece.id), &[&piece.id]));
+        report.errors.push(issue(
+            "layer_allocation",
+            format!(
+                "Piece '{}' has invalid physical layer, hand or garment assignments.",
+                piece.id
+            ),
+            &[&piece.id],
+        ));
     }
     if useful < count {
-        report.warnings.push(issue("surplus_copy",
-            format!("Piece '{}' cuts {} unassigned surplus layer copies.", piece.id, count - useful), &[&piece.id]));
+        report.warnings.push(issue(
+            "surplus_copy",
+            format!(
+                "Piece '{}' cuts {} unassigned surplus layer copies.",
+                piece.id,
+                count - useful
+            ),
+            &[&piece.id],
+        ));
     }
 }
 
@@ -63,7 +92,12 @@ pub(super) fn bundles(job: &Job, result: &MarkerResult, report: &mut ValidationR
     let needed = job.fabric.shade.is_some()
         || job.fabric.nap == Nap::OneWayPerBundle
         || !job.match_rules.is_empty();
-    if !needed && result.placements.iter().all(|p| p.bundle.is_none() && p.layer_allocations.is_empty()) {
+    if !needed
+        && result
+            .placements
+            .iter()
+            .all(|p| p.bundle.is_none() && p.layer_allocations.is_empty())
+    {
         return;
     }
     let pieces: HashMap<_, _> = job.pieces.iter().map(|p| (p.id.as_str(), p)).collect();
@@ -113,7 +147,11 @@ pub(super) fn bundles(job: &Job, result: &MarkerResult, report: &mut ValidationR
             for (mirror, n) in expected {
                 let actual = counts.get(&(p.id.as_str(), mirror)).copied().unwrap_or(0);
                 let upper = if job.fabric.layout == Layout::Open
-                    || result.placements.iter().any(|p| !p.layer_allocations.is_empty()) {
+                    || result
+                        .placements
+                        .iter()
+                        .any(|p| !p.layer_allocations.is_empty())
+                {
                     n
                 } else if flip_allowed(job, p) {
                     n + 1 // A final two-layer placement may produce one surplus copy.
@@ -183,7 +221,6 @@ pub(super) fn bundles(job: &Job, result: &MarkerResult, report: &mut ValidationR
                 ));
             }
         }
-
     }
     // `rules::bundle_sizes` defines the garments with or without an order.
     let mut expected_sizes = BTreeMap::<Option<&str>, u64>::new();

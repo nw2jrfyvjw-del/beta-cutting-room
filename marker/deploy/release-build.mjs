@@ -16,7 +16,8 @@ export function releaseEnvironment(env = process.env, root = workspace, cargoHom
   for (const [source, destination] of [[resolve(cargoHome), '/cargo'], [resolve(root), '/build']]) {
     // rustc diagnostics and include paths can use either separator on Windows.
     for (const prefix of new Set([source, source.replaceAll('\\', '/')])) {
-      flags.push(`--remap-path-prefix=${prefix}=${destination}`);
+      const flag = `--remap-path-prefix=${prefix}=${destination}`;
+      if (!flags.includes(flag)) flags.push(flag);
     }
   }
   const result = { ...env, CARGO_HOME: resolve(cargoHome), CARGO_ENCODED_RUSTFLAGS: flags.join('\x1f'), CARGO_INCREMENTAL: '0' };
@@ -29,7 +30,7 @@ export function localPathLeaks(bytes, roots = [workspace, process.env.CARGO_HOME
   const utf8 = bytes.toString('utf8').toLowerCase();
   const utf16 = bytes.subarray(0, bytes.length - bytes.length % 2).toString('utf16le').toLowerCase();
   const utf16Odd = bytes.subarray(1, 1 + Math.floor((bytes.length - 1) / 2) * 2).toString('utf16le').toLowerCase();
-  const needles = ['C:\\Users\\', 'C:/Users/', '/home/', ...roots.flatMap(root => [resolve(root), resolve(root).replaceAll('\\', '/')])];
+  const needles = ['C:\\Users\\', 'C:/Users/', '/home/', '/Users/', ...roots.flatMap(root => [resolve(root), resolve(root).replaceAll('\\', '/')])];
   return [...new Set(needles)].filter(needle => [utf8, utf16, utf16Odd].some(text => text.includes(needle.toLowerCase())));
 }
 
@@ -41,13 +42,14 @@ function main(args) {
     return;
   }
   const mode = args[0] || 'cli';
-  if (args.length > 1) throw new Error('Usage: node deploy/release-build.mjs [cli|desktop|marker-wasm|pattern-wasm|floor-wasm|cutroom-wasm] or --verify <binary>');
+  if (args.length > 1) throw new Error('Usage: node deploy/release-build.mjs [cli|desktop|marker-wasm|pattern-wasm|floor-wasm|cutroom-wasm|jobdb-wasm] or --verify <binary>');
   const scripts = {
     desktop: 'apps/desktop/scripts/tauri.mjs',
     'marker-wasm': 'packages/marker-wasm/scripts/build-wasm.mjs',
     'pattern-wasm': 'packages/marker-wasm/scripts/build-pattern-wasm.mjs',
     'floor-wasm': 'apps/web/scripts/build-floor-wasm.mjs',
     'cutroom-wasm': 'packages/marker-wasm/scripts/build-cutroom-wasm.mjs',
+    'jobdb-wasm': 'apps/web/scripts/build-jobdb-wasm.mjs',
   };
   if (mode !== 'cli' && !scripts[mode]) throw new Error(`Unknown release build: ${mode}`);
   if (!process.env.CARGO_TARGET_DIR) throw new Error('Set CARGO_TARGET_DIR to external build output.');

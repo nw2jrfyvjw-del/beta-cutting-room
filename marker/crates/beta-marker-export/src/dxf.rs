@@ -15,8 +15,9 @@ fn line(out: &mut String, a: Pt, b: Pt, layer: u8) -> std::fmt::Result {
 /// is four LINEs so generic import cannot mistake it for a garment piece.
 pub fn to_dxf(job: &Job, result: &MarkerResult, opts: &ExportOptions) -> anyhow::Result<String> {
     let scene = scene::build(job, result, opts)?;
+    // C14-60: the first comment says what this file is, so BETA's reader can explain it.
     let mut out = String::from(
-        "0\nSECTION\n2\nHEADER\n9\n$ACADVER\n1\nAC1009\n9\n$INSUNITS\n70\n4\n9\n$MEASUREMENT\n70\n1\n0\nENDSEC\n0\nSECTION\n2\nTABLES\n0\nTABLE\n2\nLAYER\n70\n7\n",
+        "999\nBETA marker DXF: pieces as placed on the fabric. Open the pattern DXF or the .betamarker file to edit the marker.\n0\nSECTION\n2\nHEADER\n9\n$ACADVER\n1\nAC1009\n9\n$INSUNITS\n70\n4\n9\n$MEASUREMENT\n70\n1\n0\nENDSEC\n0\nSECTION\n2\nTABLES\n0\nTABLE\n2\nLAYER\n70\n7\n",
     );
     for layer in [0, 1, 4, 7, 8, 13, 15] {
         writeln!(out, "0\nLAYER\n2\n{layer}\n70\n0\n62\n7\n6\nCONTINUOUS")?;

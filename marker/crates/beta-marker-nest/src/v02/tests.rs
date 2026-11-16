@@ -922,6 +922,7 @@ fn pending_flip_validator_is_reported_without_accepting_the_result() -> Result<(
         },
     ];
     let mut result = MarkerResult {
+        search: None,
         format: beta_marker_core::RESULT_FORMAT.into(),
         job_name: j.name.clone(),
         width: j.fabric.width,

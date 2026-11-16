@@ -1,14 +1,14 @@
 {
   "schema": "beta-site-benchmark/1",
   "id": "lectra-60s-laptop-r2",
-  "title": "Lectra dataset, 60 seconds per task (round-2 laptop)",
+  "title": "Lectra dataset, 60 seconds per task (laptop run)",
   "kind": "lectra",
   "status": "final",
   "order": 30,
   "date": "2026-10-18",
-  "summary_text": "Completed round-2 laptop measurement. This uses the earlier converter and engine; compare hardware, budgets and assumptions before attributing the change.",
+  "summary_text": "Completed laptop measurement of 18 October 2026. This uses the earlier converter and engine; compare hardware, budgets and assumptions before attributing the change.",
   "software": {
-    "beta_version": "0.1.0 (round-2 workspace)",
+    "beta_version": "0.1.0 (development source of 18 October 2026)",
     "engine_revision": "3022b1285ff7",
     "engine": "sparrow 0.3.0 on jagua-rs 1.0 (unmodified), BETA garment rules, independent validator"
   },
@@ -238,18 +238,16 @@
     "max": 37.1418
   },
   "reproduce": {
-    "commands": [
-      "Use the archived round-2 source and inputs identified in marker/bench/results/2026-10-18-round2-manifest.md. Current public-suite commands use the corrected v0.3 converter."
-    ],
-    "doc": "marker/bench/results/2026-10-18-round2-manifest.md"
+    "commands": [],
+    "doc": "marker/docs/benchmarks.md"
   },
   "sources": [
     {
-      "label": "Round-2 60-second report",
+      "label": "60-second report, 18 October 2026",
       "url": "marker/bench/results/2026-10-18-lectra-60s.md"
     },
     {
-      "label": "Round-2 policy audit",
+      "label": "Conversion audit, 18 October 2026",
       "url": "marker/bench/results/2026-10-18-lectra-round2-policy.md"
     }
   ],
@@ -556,7 +554,7 @@
     "99698"
   ],
   "x_provenance": {
-    "origin": "Completed archived round-2 evidence; aggregate values cross-checked against the published report.",
+    "origin": "Completed archived evidence of 18 October 2026; aggregate values cross-checked against the published report.",
     "source_dirty": true,
     "results_csv_sha256": "af840ac16ee10590c90fb88ec6052ee26465f79f4e335b40123b8beb0c3396cd",
     "run_json_sha256": "a075ec1046ddc78919aec6c9b07a80eb3b3562246498c7e193689ef4b4fbfd4b",

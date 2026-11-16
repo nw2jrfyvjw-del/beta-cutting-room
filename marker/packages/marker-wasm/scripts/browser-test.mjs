@@ -10,6 +10,8 @@ import { resolve, join, dirname, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { gzipSync } from 'node:zlib';
 
+const portfolioCores = Number(process.argv[6] ?? 0);
+const throttleRate = portfolioCores ? 1 : 4;
 const here = dirname(fileURLToPath(import.meta.url));
 const out = resolve(process.argv[2] || join(here, '../../../../out/wasm-browser'));
 mkdirSync(out, { recursive: true });
@@ -21,7 +23,7 @@ await build({ entryPoints: [join(here, 'stall-worker.ts')], bundle: true, format
 const wasm = readFileSync(join(pkg, 'beta_marker_wasm_bg.wasm'));
 const report = { started_at: new Date().toISOString(), wasm_bytes: wasm.length,
   wasm_gzip_bytes: gzipSync(wasm, { level: 9 }).length, cases: [], requests: [], exceptions: [],
-  benchmark_execution: 'Rust BrowserSession on renderer main thread with CDP 4x CPU throttling; Worker checked separately',
+  benchmark_execution: portfolioCores ? 'Independent WASM Web Workers; no CPU throttling' : 'Rust BrowserSession on renderer main thread with CDP 4x CPU throttling; Worker checked separately',
 };
 const html = `<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width">
 <title>BETA offline browser nesting check</title><style>body{font:18px system-ui;max-width:760px;margin:60px auto;padding:20px;background:#f5f4ef;color:#173d38}output{display:block;padding:24px;background:white;border:1px solid #bbb}</style>
@@ -41,14 +43,16 @@ const server = createServer((req, res) => {
   res.end(readFileSync(files[path]));
 });
 await new Promise(r => server.listen(0, '127.0.0.1', r));
-const url = `http://127.0.0.1:${server.address().port}/`;
+const url = `http://127.0.0.1:${server.address().port}/?cores=${portfolioCores || (process.argv[3] ? 1 : 8)}&seed=${Number(process.env.BETA_BENCH_SEED ?? 1)}${process.env.BETA_BENCH_PORTFOLIO ? `&portfolio=${encodeURIComponent(process.env.BETA_BENCH_PORTFOLIO)}` : ''}`;
 const chrome = [process.env.CHROME_PATH, 'C:/Program Files/Google/Chrome/Application/chrome.exe',
   'C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe'].find(p => p && existsSync(p));
 if (!chrome) throw new Error('Set CHROME_PATH to a Chrome/Chromium executable.');
 const profile = mkdtempSync(join(out, 'chrome-profile-'));
 const browser = spawn(chrome, ['--headless=new', '--remote-debugging-port=0', `--user-data-dir=${profile}`,
   '--no-first-run', '--no-default-browser-check', '--disable-extensions', '--disable-background-networking',
-  '--disable-component-update', '--disable-sync', 'about:blank'], { stdio: 'ignore', windowsHide: true });
+  '--disable-component-update', '--disable-sync',
+  // Linux benchmark hosts without a usable Chrome sandbox can pass extra flags.
+  ...(process.env.CHROME_ARGS ? process.env.CHROME_ARGS.split(' ').filter(Boolean) : []), 'about:blank'], { stdio: 'ignore', windowsHide: true });
 const delay = ms => new Promise(r => setTimeout(r, ms));
 let ws, nextId = 0, benchmarking = false;
 const pending = new Map();
@@ -106,6 +110,8 @@ try {
   await send('Page.navigate', { url });
   await until('!!globalThis.harness');
   await evaluate('harness.init()');
+  report.browser = await send('Browser.getVersion');
+  report.device = await evaluate('({hardwareConcurrency:navigator.hardwareConcurrency,deviceMemory:navigator.deviceMemory})');
   // All worker and WASM assets are now resident. Stop the static server too:
   // this is stronger than merely omitting beta-marker serve.
   server.closeAllConnections();
@@ -129,26 +135,29 @@ try {
     assert(report.watchdog.validation.ok && report.watchdog.closed && report.watchdog.wall_s < 9,
       'real stalled Worker terminates and retains its Rust-validated seed');
     assert(report.watchdog.heartbeats > 50, 'UI remains responsive while a Worker is stuck');
+    report.poolStop = await evaluate('harness.workerDemo(true, 8)');
+    assert(report.poolStop.validation.ok && report.poolStop.events.at(-1).cancelled,
+      'pool Stop retains a checked marker when other workers have not finished');
   }
   assert(report.requests.length === afterLoad, 'no page network request after the server stops');
   const screenshot = await send('Page.captureScreenshot', { format: 'png' });
   writeFileSync(join(out, 'offline-worker.png'), Buffer.from(screenshot.data, 'base64'));
-  await evaluate('harness.dispose()');
+  if (!portfolioCores) await evaluate('harness.dispose()');
   if (process.argv[3]) {
     if (!process.send) throw new Error('Use wasm-benchmark.mjs for timed trials; it provides an external watchdog.');
     const cases = JSON.parse(readFileSync(resolve(process.argv[3]), 'utf8'));
     const roundSeconds = Number(process.argv[4] ?? 2);
     if (!Number.isFinite(roundSeconds) || roundSeconds < 0.05 || roundSeconds > 30) throw new Error('Invalid round duration.');
     report.round_time_s = roundSeconds;
-    await send('Emulation.setCPUThrottlingRate', { rate: 4 });
+    await send('Emulation.setCPUThrottlingRate', { rate: throttleRate });
     await send('Runtime.addBinding', { name: 'betaBenchProgress' });
-    report.cpu_throttle_rate = 4;
+    report.cpu_throttle_rate = throttleRate;
     // Check that main-thread throttling is effective on fixed work.
     const calibration = `(()=>{let x=0;const start=performance.now();for(let i=0;i<30000000;i++)x=Math.imul(x^i,1664525)+1013904223|0;return {ms:performance.now()-start,x}})()`;
-    report.calibration_4x = await evaluate(calibration);
+    report.calibration_search_rate = await evaluate(calibration);
     await send('Emulation.setCPUThrottlingRate', { rate: 1 });
     report.calibration_1x = await evaluate(calibration);
-    await send('Emulation.setCPUThrottlingRate', { rate: 4 });
+    await send('Emulation.setCPUThrottlingRate', { rate: throttleRate });
     writeFileSync(join(out, 'browser-report.json'), JSON.stringify(report, null, 2));
     process.send({ type: 'metadata', report });
     writeFileSync(join(out, 'wasm-results.jsonl'), '');
@@ -160,13 +169,13 @@ try {
         process.send({ type: 'start', id: item.id, budget_s: seconds });
         let value;
         try {
-          value = await evaluate(`harness.benchmark(${JSON.stringify(item.job)},${seconds},${roundSeconds})`);
+          value = await evaluate(`harness.${portfolioCores ? "portfolioBenchmark" : "benchmark"}(${JSON.stringify(item.job)},${seconds},${roundSeconds},${portfolioCores})`);
         } catch (error) {
           value = { error: String(error), validation: { ok: false }, wall_s: (performance.now() - start) / 1000 };
         }
         benchmarking = false;
         if (value.error) report.benchmark_failures.push({ id: item.id, budget_s: seconds, error: value.error });
-        const row = { id: item.id, budget_s: seconds, round_time_s: roundSeconds, cpu_throttle_rate: 4, ...value };
+        const row = { execution: portfolioCores ? 'workers' : 'renderer', id: item.id, budget_s: seconds, round_time_s: roundSeconds, cpu_throttle_rate: throttleRate, requested_cores: portfolioCores || 1, ...value };
         appendFileSync(join(out, 'wasm-results.jsonl'), JSON.stringify(row) + '\n');
         process.send({ type: 'result', row });
         console.log(value.error ? `${item.id} WASM ${seconds}s: FAILED (${value.wall_s.toFixed(2)}s)`

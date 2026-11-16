@@ -12,6 +12,10 @@ serde.workspace = true
 serde_json.workspace = true
 anyhow.workspace = true
 image = { version = "=0.25.8", default-features = false, features = ["jpeg", "png"] }
+# Already used by image: read large phone photos straight to grey at a smaller size.
+zune-jpeg = { version = "0.4.21", default-features = false, features = ["std"] }
+zune-core = { version = "0.4.12", default-features = false, features = ["std"] }
+png = "0.18.1"
 
 [[bin]]
 name = "beta-digitize"

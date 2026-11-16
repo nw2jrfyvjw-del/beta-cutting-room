@@ -4,7 +4,7 @@ Small JSON bindings for the offline drafting editor. The core owns construction,
 formula, allowance, grading, import and print geometry. This crate adapts those
 results for browser forms and canvas drawing. There is no runtime network use.
 
-Build from the repository root with the assigned pattern `CARGO_TARGET_DIR`,
+Build from the repository root with your own `CARGO_TARGET_DIR` for the pattern workspace,
 `CARGO_BUILD_JOBS` and matching `WASM_BINDGEN`:
 
 ```text
@@ -65,7 +65,7 @@ and JSON support. The server does not load wasm-bindgen or a browser runtime.
 
 ## Checks
 
-From the pattern workspace, with the assigned external target directory:
+From the pattern workspace, with an external `CARGO_TARGET_DIR`:
 
 ```text
 cargo test --workspace
@@ -75,8 +75,7 @@ cargo clippy --workspace --all-targets -- -D warnings
 Six adapter tests cover JSON drafting/grade/export/reopen, measurement changes,
 CSV round trips, formula failures, snapping, image calibration, every piece-menu
 operation, immutable sources, seam-truing length and physical output wrappers.
-The web state tests and real-WASM browser smoke are documented in
-`marker/apps/web/PATTERN_UI_REPORT.md`.
+The web state tests and the real-WASM browser smoke run with the web app's tests.
 
 No new crate or npm dependency was added. Local BETA crates are Apache-2.0;
 existing serde/serde_json and wasm-bindgen are MIT OR Apache-2.0.

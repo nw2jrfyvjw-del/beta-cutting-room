@@ -1,6 +1,6 @@
 import { describe,it,expect } from 'vitest';
 import { FloorStore,emptyFloor,importFormat,scannerPayload } from './floor-state';
-import { languages,label } from './floor-i18n';
+import en from './locales/en.json';
 import type { FloorCore,FloorState,FloorResponse } from './floor-types';
 
 function core(change:(s:FloorState,op:string)=>FloorState):FloorCore {
@@ -25,11 +25,32 @@ describe('Floor accepted-state persistence',()=>{
     store.read('export');expect(writes).toBe(1);
   });
 });
+describe('Floor records in two windows (QA9-02)',()=>{
+  it('protects the first write when two windows opened an empty register',()=>{
+    let disk:string|null=null;
+    const add=core(s=>{s.orders.push({external_id:'first',purchase_order:'PO',buyer:'B',style:'TEE',colour:'Blue',size:'M',quantity:1,due_date:''});return s;});
+    const a=new FloorStore(add,t=>{disk=t;},()=>disk),b=new FloorStore(add,t=>{disk=t;},()=>disk);
+    a.apply('import');
+    expect(()=>b.apply('import')).toThrow('Another window changed the floor records');
+    expect((JSON.parse(disk!) as FloorState).orders).toHaveLength(1);
+    expect(b.get()).toEqual(emptyFloor());
+  });
+  it('refuses to overwrite records another window saved meanwhile',()=>{
+    let disk:string|null=null;
+    const add=core((s,op)=>{if(op==='import')s.orders.push({external_id:String(s.orders.length),purchase_order:'PO',buyer:'B',style:'TEE',colour:'Blue',size:'M',quantity:1,due_date:''});return s;});
+    const a=new FloorStore(add,t=>{disk=t;},()=>disk), b=new FloorStore(add,t=>{disk=t;},()=>disk);
+    a.restore(emptyFloor());b.restore(emptyFloor());
+    a.apply('import');a.apply('import');
+    expect(()=>b.apply('import')).toThrow('Another window changed the floor records');
+    expect((JSON.parse(disk!) as FloorState).orders).toHaveLength(2);
+    const reloaded=new FloorStore(add,t=>{disk=t;},()=>disk);reloaded.restore(JSON.parse(disk!));
+    reloaded.apply('import');expect((JSON.parse(disk!) as FloorState).orders).toHaveLength(3);
+  });
+});
 describe('Floor file and scanner entry',()=>{
   it('accepts only bounded CSV/XLSX choices',()=>{expect(importFormat('PO.XLSX',100)).toBe('xlsx');expect(importFormat('rolls.csv',1)).toBe('csv');expect(()=>importFormat('old.xls',5)).toThrow();expect(()=>importFormat('large.csv',5_000_001)).toThrow();});
   it('removes scanner terminators without changing JSON identifiers',()=>{expect(scannerPayload('  {"o":"PO  01","h":"शेड"}\r\n')).toBe('{"o":"PO  01","h":"शेड"}');});
 });
-describe('Draft floor language catalogues',()=>{
-  it('has the same nonempty keys in English, Hindi and Tamil',()=>{for(const locale of [languages.hi,languages.ta]){expect(Object.keys(locale).sort()).toEqual(Object.keys(languages.en).sort());expect(Object.values(locale).every(v=>v.trim())).toBe(true);expect(locale._status).toContain('draft');}});
-  it('keeps the review disclosure in each catalogue',()=>{expect(label('en','draft')).toContain('machine-translated drafts');expect(label('hi','floor')).not.toBe(label('en','floor'));expect(label('ta','floor')).not.toBe(label('en','floor'));});
+describe('Floor labels',()=>{
+  it('has no empty label',()=>{expect(Object.values(en).every(v=>v.trim())).toBe(true);});
 });

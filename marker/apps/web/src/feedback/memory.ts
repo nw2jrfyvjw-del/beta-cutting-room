@@ -1,3 +1,4 @@
+import { localDay } from '../dates';
 import { STORAGE_KEYS } from './config';
 
 /** First-run and "ask once" memory. Local to this computer; never sent anywhere. */
@@ -13,7 +14,7 @@ export function shouldShowWelcome(store: KeyStore | null, automated = false): bo
 }
 export function rememberWelcome(store: KeyStore | null, date = new Date()): void {
   session.add(STORAGE_KEYS.welcome);
-  write(store, STORAGE_KEYS.welcome, date.toISOString().slice(0, 10));
+  write(store, STORAGE_KEYS.welcome, localDay(date.getTime()));
 }
 
 /** The gentle "How did that go?" ask appears at most once for each app version. */

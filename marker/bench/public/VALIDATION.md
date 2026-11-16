@@ -17,7 +17,7 @@ export. Both exports passed the website's actual loader. Their IDs have a
 `smoke-` prefix; neither run is a launch quality result.
 
 The first smoke exposed an old-CSV compatibility issue in the laptop comparison:
-round-2 CSVs have no tier column. The reader now accepts that older format for
+CSVs of the 18 October 2026 laptop run have no tier column. The reader now accepts that older format for
 paired comparisons. New Lectra exports still require explicit A/B evidence.
 The original 30-second evidence was re-exported successfully after that fix.
 

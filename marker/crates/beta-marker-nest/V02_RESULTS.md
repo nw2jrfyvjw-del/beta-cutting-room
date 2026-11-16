@@ -1,12 +1,12 @@
 # Nesting 0.2: implementation and measured results
 
 This is a historical measurement report. The launch update's bounded obstacle
-search, cancellation API and new measurements are in [LAUNCH_FIX.md](LAUNCH_FIX.md).
+search, cancellation API and new measurements came with the 0.4 launch fix.
 In particular, the old construction-before-deadline limitation described below
 does not describe the updated constrained path.
 
-All requested engine paths and CLI controls are implemented on `marker/nest2`.
-The branch includes qa2 `d4c6a82`, merged after its recorded passing tests and
+All requested engine paths and CLI controls are implemented in this version of the nesting engine.
+It includes the validator commit `d4c6a82`, merged after its recorded passing tests and
 Clippy checks. Every current BETA layout below passed `beta_marker_core::validate`
 with no errors or validation warnings. Expected result notes identify blocks,
 shrinkage, portfolio settings and the obstacle packer.
@@ -109,7 +109,7 @@ Final runs started with no compiler processes and less than 16% sampled CPU
 load. No Rust compiler activity was recorded during any reported final run.
 Mean total CPU load ranged from 8.01% to 43.17%; the highest sampled peak was
 78.73%. Load includes the benchmark itself. Academic raw runs set
-`RAYON_NUM_THREADS=3`. This remains a shared-machine experiment.
+`RAYON_NUM_THREADS=3`. This remains an experiment on a busy computer.
 
 Earlier portfolio runs overlapped builds and were repeated. They remain in the
 evidence directory but are excluded from the tables above. Ordinary-job
@@ -118,7 +118,7 @@ The final progress guard at `c56d809` adds independent checks without changing
 geometry or search rules. The shirts repeat uses that commit. Each run records
 its exact commit in `conditions.json`.
 
-Evidence root: `$BETA_DATA_DIR/marker-bench/nest-v02/integrated/`.
+Raw evidence is kept by the maintainers outside the repository.
 Ordinary long runs are at its top level. Final feature, fold and academic runs
 are under `final/`. Each has a summary, validation, result, source job and
 progress where applicable. `conditions.json` and `load.json` contain host-load
@@ -127,7 +127,7 @@ samples. Academic runs also keep raw output, `raw-beta-result.json` and
 
 ## Verification and reproduction
 
-Run Cargo from `marker/`, with the assigned external `CARGO_TARGET_DIR`,
+Run Cargo from `marker/`, with an external `CARGO_TARGET_DIR`,
 `CARGO_BUILD_JOBS=3` and `BETA_DATA_DIR`.
 
 ```text
@@ -162,14 +162,14 @@ current job and width. Search budgets exclude import/final checks, and the
 obstacle path completes a construction before checking time; they are not hard
 end-to-end deadlines.
 
-After merging the matching/planning agents, repeat combined fixed, shade,
+After merging the matching and planning work, repeat combined fixed, shade,
 repeat, bundle and layered-demand cases. Shared core follow-up: move
 `validate::cut_outline` into rules/geometry and use it for block-aware length
 in `compute_metrics`, retaining useful outline area. Share the natural garment
 size bundle order across nest, match, plan and export. No model-field change is
 requested.
 
-The nesting implementation adds no dependencies. The qa2 merge adds these
+The nesting implementation adds no dependencies. The validator merge adds these
 packages, checked with `cargo metadata --offline --format-version 1`:
 
 | Package(s) | Version(s) | Licence |
@@ -182,5 +182,5 @@ packages, checked with `cargo metadata --offline --format-version 1`:
 | zopfli | 0.8.4 | Apache-2.0 |
 
 Sparrow 0.3.0 is MIT. Jagua 1.0.0 remains its unmodified MPL-2.0 dependency.
-The generated lockfile update is excluded; the lead must regenerate it after
+The generated lockfile update is excluded; the maintainer must regenerate it after
 integration.

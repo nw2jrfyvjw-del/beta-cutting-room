@@ -1,3 +1,4 @@
+import { engineUrl } from './assets';
 /** BETA Pattern document contract. Lengths are millimetres; y points up. */
 import type { Fabric, Job, Json, MarkKind, Piece, Pt, RotationRule } from './types';
 export type PatternValue = number | string;
@@ -265,9 +266,9 @@ interface RawPattern {
 }
 /** Load local wasm-bindgen assets. This function never contacts an external service. */
 export async function loadPatternCore(): Promise<PatternCore> {
-    const url = new URL('wasm/beta_pattern_wasm.js', document.baseURI);
+    const url = engineUrl('wasm/beta_pattern_wasm.js', document.baseURI);
     const raw = await import(/* @vite-ignore */ url.href) as RawPattern;
-    await raw.default({ module_or_path: new URL('./beta_pattern_wasm_bg.wasm', url) });
+    await raw.default({ module_or_path: engineUrl('./beta_pattern_wasm_bg.wasm', url) });
     return {
         grade: doc => JSON.parse(raw.grade(JSON.stringify(doc))),
         import_measurements: (doc, source, format, size) => JSON.parse(raw.import_measurements(JSON.stringify(doc), source, format, size)),

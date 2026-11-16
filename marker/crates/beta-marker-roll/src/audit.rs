@@ -19,6 +19,10 @@ pub fn validate_plan(register: &RollRegister, plan: &SpreadingPlan) -> Result<()
     let mut prev: Option<&str> = None;
     let mut changes = 0;
     let mut lay_ids = BTreeSet::new();
+    // fix13a (C13-04): every gap in a roll's cloth is a listed skip that ends just after a
+    // flaw the lay does not accept, and a pass at the gap start would have crossed a flaw.
+    let mut total_skip = 0.0;
+    let mut skipped = BTreeMap::<&str, Vec<(f64, f64)>>::new();
     for l in &plan.lays {
         ensure!(lay_ids.insert(&l.lay.id), "duplicate lay in plan");
         crate::model::positive(l.lay.marker_length_m, "marker length")?;
@@ -30,6 +34,7 @@ pub fn validate_plan(register: &RollRegister, plan: &SpreadingPlan) -> Result<()
         let mut shades = BTreeSet::new();
         let mut by_ply = BTreeMap::<u32, Vec<&crate::SpreadSegment>>::new();
         let mut rows = BTreeMap::<&str, Vec<&crate::SpreadSegment>>::new();
+        let mut skips_found = 0;
         for seg in &l.segments {
             let r = register
                 .rolls
@@ -48,13 +53,37 @@ pub fn validate_plan(register: &RollRegister, plan: &SpreadingPlan) -> Result<()
                 "segment exceeds roll stock"
             );
             let cursor = live_cursor.entry(&seg.roll_id).or_default();
+            if !close(*cursor, seg.roll_start_m) {
+                let (from, to) = (*cursor, seg.roll_start_m);
+                let blocking: Vec<_> = r
+                    .defects
+                    .iter()
+                    .filter(|d| d.blocks(l.lay.fabric_width_mm))
+                    .map(|d| d.span_m())
+                    .collect();
+                ensure!(
+                    to > from
+                        && blocking
+                            .iter()
+                            .any(|(_, b)| close(b + crate::SKIP_MARGIN_M, to))
+                        && blocking
+                            .iter()
+                            .any(|(a, b)| *a < from + seg.length_m
+                                && b + crate::SKIP_MARGIN_M > from)
+                        && l.skips.iter().any(|s| s.roll_id == seg.roll_id
+                            && s.before_ply == seg.ply
+                            && close(s.from_m, from)
+                            && close(s.to_m, to)
+                            && close(s.lost_m, to - from)),
+                    "roll segments are not in physical execution order"
+                );
+                total_skip += to - from;
+                skips_found += 1;
+                skipped.entry(&seg.roll_id).or_default().push((from, to));
+            }
+            *cursor = seg.roll_start_m + seg.length_m;
             ensure!(
-                close(*cursor, seg.roll_start_m),
-                "roll segments are not in physical execution order"
-            );
-            *cursor += seg.length_m;
-            ensure!(
-                r.usable_width_mm + 1e-8 >= l.lay.fabric_width_mm,
+                crate::wide_enough(r.usable_width_mm, l.lay.fabric_width_mm),
                 "roll is narrower than marker"
             );
             ensure!(
@@ -143,6 +172,10 @@ pub fn validate_plan(register: &RollRegister, plan: &SpreadingPlan) -> Result<()
             "unexpected splice instruction"
         );
         ensure!(
+            skips_found == l.skips.len(),
+            "unexpected defect skip instruction"
+        );
+        ensure!(
             rows.len() == l.allocations.len(),
             "allocation rows do not match spread rolls"
         );
@@ -202,8 +235,15 @@ pub fn validate_plan(register: &RollRegister, plan: &SpreadingPlan) -> Result<()
             .unwrap_or_default();
         cuts.sort_by(|a, b| a.0.total_cmp(&b.0));
         let mut cursor = 0.0;
+        let gaps = skipped.remove(balance.roll_id.as_str()).unwrap_or_default();
         for (a, b) in &cuts {
-            ensure!(close(*a, cursor), "roll stock is skipped or reused");
+            ensure!(
+                close(*a, cursor)
+                    || gaps
+                        .iter()
+                        .any(|(from, to)| close(*from, cursor) && close(*to, *a)),
+                "roll stock is skipped or reused"
+            );
             cursor = *b;
         }
         ensure!(
@@ -240,14 +280,15 @@ pub fn validate_plan(register: &RollRegister, plan: &SpreadingPlan) -> Result<()
         .map(|l| f64::from(l.allocated_plies) * l.lay.marker_length_m)
         .sum();
     ensure!(
-        close(used, demand + total_overlap),
+        close(used, demand + total_overlap + total_skip),
         "spread material does not equal demand plus overlap"
     );
     ensure!(
         close(plan.total_used_m, used)
             && close(plan.total_end_bits_m, end)
             && close(plan.splice_overlap_waste_m, total_overlap)
-            && close(plan.total_waste_m, end + total_overlap)
+            && close(plan.defect_skip_waste_m, total_skip)
+            && close(plan.total_waste_m, end + total_overlap + total_skip)
             && close(plan.unopened_stock_m, unopened),
         "plan totals are incorrect"
     );

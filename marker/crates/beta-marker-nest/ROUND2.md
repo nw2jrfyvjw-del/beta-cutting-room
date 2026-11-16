@@ -1,4 +1,4 @@
-# Round 2: CAD nesting safety and real garment benchmarks
+# CAD nesting safety and real garment benchmarks (18 October 2026)
 
 ## Root cause and evidence
 
@@ -54,15 +54,15 @@ clearance/edge/count/grain checks, and the max-length failure path.
 Release build, seed 1, three separator workers, early termination disabled.
 At most four benchmark processes ran concurrently on the 16-core machine.
 Workspace test compilation overlapped the first portion of the batch; Clippy
-compilation (two build jobs) overlapped later runs. Treat these as shared-machine
-measurements, not isolated-machine speed estimates. Every run below passed
+compilation (two build jobs) overlapped later runs. Treat these as measurements on a busy
+computer, not isolated-machine speed estimates. Every run below passed
 `beta_marker_core::validate` with no warnings and no final placement repairs.
 
 Search budgets exclude some startup/final-check overhead. Timings are measured
 wall times returned by the adapter. There are no claims of a proven optimum.
 
-Raw results, validation reports, progress records, logs and variant jobs are in
-`$BETA_DATA_DIR/marker-bench/nest-round2/<run-name>/`. Source jobs under
+Raw results, validation reports, progress records, logs and variant jobs are kept by the maintainers
+outside the repository. Source jobs under
 `testdata/open/` were not changed. The example `garment_bench` writes all four
 JSON evidence files and validates its own result.
 

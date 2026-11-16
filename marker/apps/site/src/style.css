@@ -540,7 +540,9 @@ a.pill:hover { transform: translateY(-1px); border-color: var(--amber); color: v
 }
 
 /* Tables */
-.table-wrap { overflow-x: auto; margin: 1rem 0; border: 1px solid var(--line); border-radius: 12px; background: var(--surface); }
+/* fix16c (C16-39): contain: paint keeps a wide table (and its sticky cells) inside its own scroll box; without it a
+   phone laid compare.html out 945 px wide. */
+.table-wrap { overflow-x: auto; contain: paint; margin: 1rem 0; border: 1px solid var(--line); border-radius: 12px; background: var(--surface); }
 .data-table { width: 100%; border-collapse: collapse; font-size: 0.92rem; font-variant-numeric: tabular-nums; }
 .data-table caption { text-align: left; font-weight: 700; padding: 0.75rem 1rem 0.25rem; }
 .data-table th, .data-table td { padding: 0.6rem 0.9rem; border-bottom: 1px solid var(--line); text-align: left; vertical-align: top; }
@@ -747,3 +749,15 @@ thead .feature-col { z-index: 2; }
 }
 /* Grid items size to their widest unbreakable content by default; the window title must not widen the hero on phones. */
 .hero-inner > * { min-width: 0; }
+
+/* C14-25: on a phone nothing is wider than the screen. Grid and flex children may shrink below their content, long
+   commands wrap inside their box, and fact lists wrap long values. */
+.split > *, .steps, .steps > li, .facts > div, .prose, .tile, .run-card { min-width: 0; }
+pre { max-width: 100%; }
+.facts dd, .steps p, .steps code, .prose a, .prose code, .ref-list a, .disclosure a { overflow-wrap: anywhere; }
+@media (max-width: 640px) {
+  pre code { white-space: pre-wrap; overflow-wrap: anywhere; }
+}
+
+/* C14-55: a negative result reads the same colour on Home and on the Benchmark page. */
+.tile-value.is-neg { color: var(--coral-ink); }

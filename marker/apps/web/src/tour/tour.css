@@ -98,3 +98,5 @@
   .tour-bar span { width: 100%; opacity: .5; }
 }
 @media print { .tour { display: none !important; } }
+/* fixui11 (C11-82): the welcome's message sits on the last card when the visitor came for the tour. */
+.tour-about { margin: 0 0 var(--sp-3); color: var(--text-2); font-size: var(--fs-s); }

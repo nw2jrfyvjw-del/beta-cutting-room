@@ -101,7 +101,9 @@ export function installTour(host: TourHost): { start(): void; running(): boolean
 
   async function finish(choice: Choice): Promise<void> {
     if (!step) return;
+    const sawEnd = step === 'end';
     step = null; window.clearInterval(liveTimer); releaseBackground();
+    window.dispatchEvent(new CustomEvent('beta-tour-end', { detail: { sawEnd } }));
     box.hidden = true; box.innerHTML = '';
     control.stop();
     // A file chooser needs the click that asked for it, so it opens before anything waits.
@@ -132,7 +134,8 @@ export function installTour(host: TourHost): { start(): void; running(): boolean
     else {
       // From Make the marker until the search ends (the engine starts a moment after the click).
       const running = s === 'marker' && times.marker_done === undefined;
-      const live = s === 'marker' ? `<p class="tour-live" id="tour-live">${running ? '<span class="tour-spinner" aria-hidden="true"></span>' : icon('check')}<span>${esc(running ? liveLine(control.progress(), appUnit()) : '')}</span></p>` : '';
+      // fix16c (C16-30): the live line shows only while the search runs (a finished marker left an empty green line).
+      const live = s === 'marker' && running ? `<p class="tour-live" id="tour-live"><span class="tour-spinner" aria-hidden="true"></span><span>${esc(liveLine(control.progress(), appUnit()))}</span></p>` : '';
       const loading = s === 'loading' ? (failure
         ? `<p class="tour-fail" role="alert">${icon('alert')}<span>${esc(failure)}</span></p>`
         : `<p class="tour-live">${'<span class="tour-spinner" aria-hidden="true"></span>'}<span>${esc(loadingText)}</span></p><div class="tour-bar" aria-hidden="true"><span></span></div>`) : '';
@@ -170,6 +173,7 @@ export function installTour(host: TourHost): { start(): void; running(): boolean
         ${choice('dxf', 'open', 'try_dxf', 'try_dxf_text')}
         ${hadStyle ? '' : choice('keep', 'pattern', 'try_keep', 'try_keep_text')}
       </ul>
+      <p class="tour-about">${tx('end_about')}</p>
       <div class="tour-foot"><button type="button" class="ghost small" data-tour="feedback">${icon('chat')}${tx('tell_us')}</button>${isDesktop() ? '' : `<a class="ghost small tour-link" href="../#download">${icon('download')}${tx('desktop')}</a>`}<button type="button" class="small" data-tour="close" id="tour-close">${tx('close')}</button></div>
       <p class="sr-only" role="status" aria-live="polite">${tx('end_title')}. ${tx('end_text')}</p>`;
   }

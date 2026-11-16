@@ -1,12 +1,12 @@
 # Version 0.3 quality validation
 
 The quality branch merged validator/integration commit `55c0123` in merge
-`2588c05`. No other worktree was edited. The lead explicitly authorized testing
+`2588c05`. Nothing outside this source tree was changed. Testing was done
 the combined branch with the two stale UI contract snapshots skipped.
 
 ## Commands and results
 
-All Cargo commands ran from `marker/`, with the assigned external
+All Cargo commands ran from `marker/`, with an external
 `CARGO_TARGET_DIR`, `BETA_DATA_DIR`, and `CARGO_BUILD_JOBS=4`.
 Tests used `RUST_TEST_THREADS=2`; nesting tests use small budgets and two workers.
 
@@ -26,7 +26,7 @@ Only these two tests were skipped:
 - `cmd::serve::tests::v02_routes_preserve_options_and_plan_contract`
 - `tests::json_api_obeys_the_shared_model_contract` in `beta-marker-wasm`
 
-The lead will resolve these snapshots when merging `ui3`. Neither file was edited
+The maintainer will resolve these snapshots when merging `ui3`. Neither file was edited
 on the quality branch.
 
 The two other integration-report failures are fixed here. Generated example JSON
@@ -57,34 +57,34 @@ Two pre-integration baseline attempts were stopped when another compiler started
 Their partial CSV/layout/load evidence is retained under
 `$BETA_DATA_DIR/marker-bench/quality-v03/interrupted-baseline-attempt-*`.
 They are excluded from default selection and confirmation. A third attempt was
-stopped while waiting so the authorized validator merge could be tested.
-No trial from that quiet-machine plan was accepted. The user then explicitly
-authorized shared-machine measurements, with unrelated background programs left
+stopped while waiting so the validator merge could be tested.
+No trial from that quiet-machine plan was accepted. The measurements then ran
+with unrelated background programs left
 running, two task pairs in parallel and three separator workers per task.
 The current protocol is in `bench/experiments/v03/README.md`: adjacent pairs,
 alternating order, CPU samples in conditions.json and score-independent load
-reruns. Only our own worktree's builds/benchmarks gate startup; unrelated programs
+reruns. Only builds and benchmarks of this source tree gate startup; unrelated programs
 are not stopped. Raw and effective evidence are kept separately.
 
 ## Dependencies
 
-The quality implementation adds no crate or npm dependency. The authorized
+The quality implementation adds no crate or npm dependency. The
 integration merge adds a direct `flate2` 1.1.10 edge (MIT OR Apache-2.0), using
 the existing `zlib-rs` 0.6.8 backend (Zlib); both packages were already in the
 workspace graph. Its new internal dependency edges are Apache-2.0 workspace
-crates. The generated Cargo.lock changes are left to the lead to regenerate.
+crates. The generated Cargo.lock changes are left to the maintainer to regenerate.
 Sparrow remains MIT; Jagua is its existing MPL-2.0 dependency. No engine source
 was copied, vendored, or patched.
 
 Matched-duration CLI runs now keep the full recorded duration by default. The
 optional `--match-cap` is applied only when supplied.
 
-## Paired shared-machine runner
+## Paired runner on a busy computer
 
 The new runner tests actual adjacent, alternating native baseline/variant calls
 with the same tasks and seeds. CPU-only rerun tests prove that a later, better
 score cannot replace the first acceptable-load retry. CSV evidence preserves
-quoted fields and embedded newlines. The full shared-machine tooling smoke
+quoted fields and embedded newlines. The full tooling smoke on that computer
 completed two short pairs, wrote CPU samples inside conditions.json, passed the
 load audit and produced effective paired CSVs. Smoke scores are excluded.
 
@@ -106,7 +106,7 @@ PowerShell parsing passed for all quality scripts. No build ran alongside our
 timed trials. Sampling-gap replays use the original executable; the new audit
 selects and finalizes evidence separately.
 
-The lead then limited remaining measurements to the completed 40-task paired
+The maintainer then limited remaining measurements to the completed 40-task paired
 development studies and three FreeSewing jobs at 60 seconds. Shuffle, adaptive
 compression and faster shrink remain options without measurements. Full
 confirmation, matched duration, academic and longer feature runs are deferred.

@@ -1,33 +1,33 @@
-# Real photo-reader teaching sample
+# Real photo-reader sample
 
 `sample-tshirt.png` is original project material, Apache-2.0. It contains no
 factory or vendor data. Generate it with `deploy/video/make-paper-sample.mjs`.
-That script calls the real Rust Pattern WASM T-shirt block and exports its cut
-outlines. It presents a front, back, two sleeves and neck rib at **30% teaching
-scale**, beside a full 210 x 297 mm A4 reference on contrasting matte backing.
-Even lighting and slight perspective are rendered locally, without AI image
-generation, downloaded textures, fonts or third-party photos.
+That script calls the real Rust Pattern WASM T-shirt block (size M of the
+Indian adult chart) and draws its cut outlines **at full size**: front, back,
+one sleeve (cut as a left and right pair) and the neck binding, with an A4
+sheet between the pieces, on a dark matte floor. The picture is rendered by
+headless Chrome with a slight perspective, at 1.4 pixels per mm (2072 x 1554),
+without AI image generation, downloaded textures, fonts or third-party photos.
 
-The strip's drawn arrow runs along its long edge. This makes its grain visible
-in the teaching image; the fixture is not a garment fit or rib-cutting recipe.
-The sample width is 450 mm (the same 30% scale applied to a 1500 mm fabric width)
-and its default order is four teaching garments. Pattern and fabric are scaled
-together; the example does not increase fabric use by changing their ratio.
-The sample is read and nested by the real Rust engines. Explicit `quick-mock=1`
-remains test-only and is never used in launch recording.
+Before 1.0 the sample was a 30% teaching scale, so the Shop's sample
+answer ("0.66 m for 10 T-shirts") was not believable. Now the Shop
+names the pieces (Front, Back, Sleeve, Neck binding), marks the sleeve as a
+pair and starts from 60 inch cloth, so the answer is a real size M T-shirt
+estimate. It is still labelled as the sample's result.
 
-The known long straight body side edge is **143.8546 mm** in the generated
-geometry. The app gives the rounded 14.39 cm value for the sample's tape check.
-This is an independent fixture dimension, not a measurement inferred from the
-scan. Real paper requires a real tape check. A4-only confidence remains medium;
-a successful independent distance check enables the green checked status.
+Known straight edges (from the generated geometry): the side seam of the front
+and back is **479.5 mm** (length check) and the hem is **550.0 mm** (width
+check). The app shows them for the sample's two tape checks. Real paper needs a
+real tape check.
+
+With one A4 sheet on a full-size pattern, the scanner reports that the scale
+far from the sheet is uncertain (`scale_low_confidence`, estimated error about
+7 mm at the far corners). The pieces still read within about 1 mm of their
+drawn size. This is the same message a real photo gets, and the two tape
+checks are what settle it.
 
 `sample-scan.mjs`, called by `scan-status.test.ts`, uses the actual Rust WASM
-scanner. It asserts five pieces, five detected grain lines, no quality warnings,
-and estimated error below 2.2 mm. Routine outline/grain review stays visible as
-guidance. Missing grain, low confidence, blur and other quality warnings remain
-warnings. The launch recorder also gates the sample marker at 65% fabric use.
-
-Regenerate with the WASM modules built from this checkout. Compare the resulting
-PNG and run the scanner regression before replacing the asset. The generated
-SVG, original block job and truth manifest stay in the external fixture folder.
+scanner. It asserts four pieces in the Shop's naming order, each within 3 mm of
+its drawn size, detected grain lines, and no warning other than grain review,
+review required and the one-sheet scale note. `make-paper-sample.mjs` also
+writes `sample-truth.json` with these sizes and edges.

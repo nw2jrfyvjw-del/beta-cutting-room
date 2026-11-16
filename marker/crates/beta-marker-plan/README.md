@@ -1,8 +1,7 @@
 # Cut order planning and marker queue
 
 Version 0.4 adds [width/ratio planning by real cost](OPS.md), queue-owned nesting
-executors and per-class budget calibration. See [OPS_REPORT.md](OPS_REPORT.md)
-for the integration handoff and measurements.
+executors and per-class budget calibration. 
 
 A factory gets an order, for example 1,200 shirts: S 200, M 400, L 400,
 XL 200. The cutting room cannot cut the order in one marker. A marker is the
@@ -77,7 +76,7 @@ is incomplete and search stopped early, infeasibility has not been proved.
 ## Commands
 
 Run these commands from the `marker` workspace. Set `CARGO_TARGET_DIR` to a build
-folder outside the repository and `CARGO_BUILD_JOBS=3` on the shared machine.
+folder outside the repository and `CARGO_BUILD_JOBS=3` when other work runs on the same computer.
 The example generator embeds the existing MIT fixture; it does not copy a new
 dataset into git.
 
@@ -127,7 +126,7 @@ cargo clippy --workspace --all-targets
 The ignored test makes both Simon orders, uses at most six garments per marker
 and 80 plies, and writes orders and validated plans to
 `$BETA_DATA_DIR/marker-bench/plan/`. The awkward order permits 5% extra per size.
-Measurements and limitations are recorded in [REPORT.md](REPORT.md).
+Measurements of that round were kept as internal notes.
 
 No new dependencies are required. The solver and queue use the Rust standard
 library. Existing direct dependencies are `anyhow` (MIT OR Apache-2.0), `serde`
@@ -168,7 +167,7 @@ beta-marker plan order.json --time-per-marker 20 --final-time 120 -o plan.json
 beta-marker plan pipeline order.json --rolls rolls.json --final-time 120 -o cutting-room
 ```
 
-The pipeline is under `plan` so the lead can add a top-level `pipeline` alias
+The pipeline is under `plan` so the maintainer can add a top-level `pipeline` alias
 without changes to owned CLI entry files. Its final budget defaults to 120 s.
 Use `--time-per-marker`, `--final-time`, `--max-markers`, `--search-nodes`,
 `--end-allowance` (mm), `--pieces-per-bundle`, and `--colour` to adjust it.
@@ -204,8 +203,7 @@ Fast tests check allowance units, stock restrictions, conservative shrinkage,
 legacy command parsing, and a complete small pipeline. The ignored
 `simon_long_pipeline` test runs the generated 1200-shirt Simon order with the public
 40-roll synthetic demo stock and 120 s final budgets. Artifacts go under
-`$BETA_DATA_DIR/marker-bench/integrate`. Short-budget measurements and integration
-handoff are in [INTEGRATE_REPORT.md](INTEGRATE_REPORT.md).
+`$BETA_DATA_DIR/marker-bench/integrate`.
 
 Roll usable widths must be measured in the same cuttable, laid-flat frame as
 the job fabric width. Folded/tubular physical part expansion belongs to the

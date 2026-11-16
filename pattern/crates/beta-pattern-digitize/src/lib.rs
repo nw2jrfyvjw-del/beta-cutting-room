@@ -1,6 +1,10 @@
 //! Offline paper-pattern digitizing. Images run down; exported pieces run up, in mm.
 pub mod calibration;
+pub mod edit;
 pub mod geometry;
+pub mod photo_sim;
+pub mod provenance;
+pub mod reference;
 pub mod synthetic;
 pub mod target;
 pub mod vision;

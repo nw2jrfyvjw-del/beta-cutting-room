@@ -127,9 +127,11 @@ fn pdf(s: &SpecSheet) -> Result<Vec<u8>> {
         lines.push("-".repeat(77));
         for row in &s.rows {
             let v = row.values.iter().find(|v| &v.size == size).unwrap();
+            // int15 (C15-16): the name is its own cell (a tab), so a name drawn from a picture
+            // keeps the number columns in line.
             let name: String = row.name.chars().take(30).collect();
             lines.push(format!(
-                "{name:<30} {:>9.2} {:>9} {:>9} {:>7.2} {:>7}",
+                "{name:<30}\t {:>9.2} {:>9} {:>9} {:>7.2} {:>7}",
                 v.measured_mm,
                 number(v.target_mm),
                 number(v.grade_step_mm),

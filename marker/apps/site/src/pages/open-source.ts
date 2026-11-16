@@ -32,7 +32,7 @@ ${section('licence', 'Licence', html`
   </div>
   <aside class="callout callout-plain">
     <h3>Only permissive licences</h3>
-    <p>BETA only adds dependencies under permissive licences (MIT, Apache-2.0, BSD, ISC, zlib), plus jagua-rs under MPL-2.0, used unmodified. A licence check runs on every desktop build. The desktop app ships the full third-party notices.</p>
+    <p>BETA only adds dependencies under permissive licences (MIT, Apache-2.0, BSD, ISC, zlib, Unicode-3.0), plus jagua-rs under MPL-2.0, used unmodified. The website font Bricolage Grotesque uses the SIL Open Font Licence 1.1 (OFL-1.1). A licence check runs on every desktop build. The desktop app ships the full third-party notices.</p>
   </aside>
 </div>`)}
 
@@ -58,7 +58,7 @@ ${section('contribute', 'Contribute', html`
 ${section('contact', 'Contact', html`
 <div class="prose">
   <p>Questions, factory trials and sample markers: ${contactLine()}.</p>
-  <p>We read every message. We answer in English; Hindi and Tamil support is planned.</p>
+  <p>We read every message and answer in English.</p>
   <p>BETA Cutting Room is a fun project, built with the help of modern AI tools. Every marker is still checked by an independent validator, and every claim on this site comes with its source.</p>
 </div>`, { cls: 'section-alt' })}
 

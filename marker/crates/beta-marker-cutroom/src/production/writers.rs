@@ -1,5 +1,6 @@
 //! Spreadsheet, exchange and printable views of the same computed report pack.
 use super::*;
+use beta_marker_core::pdf_text::PdfText;
 use rust_xlsxwriter::{Color, Format, Formula, Workbook};
 use std::fmt::Write;
 
@@ -453,33 +454,29 @@ pub fn xlsx(pack: &ReportPack) -> Result<Vec<u8>> {
     Ok(book.save_to_buffer()?)
 }
 
-fn ascii(s: &str) -> String {
+/// One line of plain text: control characters and other spaces become a space. C14-29: other
+/// characters are kept (the PDF prints names it cannot draw as code points, never "?").
+fn plain(s: &str) -> String {
     s.chars()
         .map(|c| {
-            if c.is_ascii() && !c.is_control() {
-                c
-            } else if c.is_whitespace() {
+            if c.is_control() || c.is_whitespace() {
                 ' '
             } else {
-                '?'
+                c
             }
         })
         .collect()
 }
-fn escaped(s: &str) -> String {
-    ascii(s)
-        .replace('\\', "\\\\")
-        .replace('(', "\\(")
-        .replace(')', "\\)")
-}
 fn wrap(s: &str, limit: usize) -> Vec<String> {
-    let s = ascii(s);
+    let s = plain(s);
     let mut lines = Vec::new();
     let mut line = String::new();
     for word in s.split_whitespace() {
-        for part in word.as_bytes().chunks(limit.max(1)) {
-            let part = String::from_utf8_lossy(part);
-            if line.len() + part.len() + 1 > limit && !line.is_empty() {
+        let chars: Vec<char> = word.chars().collect();
+        for part in chars.chunks(limit.max(1)) {
+            let part: String = part.iter().collect();
+            let (len, add) = (line.chars().count(), part.chars().count());
+            if len + add + 1 > limit && !line.is_empty() {
                 lines.push(std::mem::take(&mut line));
             }
             if !line.is_empty() {
@@ -496,25 +493,25 @@ fn wrap(s: &str, limit: usize) -> Vec<String> {
     }
     lines
 }
-fn text(out: &mut String, x: f64, y: f64, size: f64, s: &str) {
-    let _ = writeln!(
-        out,
-        "BT /F1 {size:.1} Tf {x:.2} {y:.2} Td ({}) Tj ET",
-        escaped(s)
-    );
+/// int15 (C15-16): Latin text in Helvetica; names in other scripts from the app's text pictures
+/// (`beta_marker_core::pdf_text`), as code points only when no picture was given.
+fn text(pdf: &mut PdfText, out: &mut String, x: f64, y: f64, size: f64, s: &str) {
+    pdf.show(out, "/F1", size, x, y, &plain(s));
 }
-fn page_header(title: &str, pack: &ReportPack, part: &str) -> String {
+fn page_header(pdf: &mut PdfText, title: &str, pack: &ReportPack, part: &str) -> String {
     let mut out = "0.09 0.19 0.30 rg 0 771 595.28 71 re f\n1 1 1 rg\n".to_string();
     text(
+        pdf,
         &mut out,
         36.0,
         815.0,
         16.0,
-        "BETA Marker | production report",
+        "BETA Cutting Room | production report",
     );
-    text(&mut out, 36.0, 792.0, 11.0, title);
+    text(pdf, &mut out, 36.0, 792.0, 11.0, title);
     out.push_str("0 0 0 rg\n");
     text(
+        pdf,
         &mut out,
         36.0,
         752.0,
@@ -525,20 +522,24 @@ fn page_header(title: &str, pack: &ReportPack, part: &str) -> String {
         ),
     );
     text(
+        pdf,
         &mut out,
         36.0,
         738.0,
         9.0,
         &format!("Order: {} | Buyer: {}", pack.order, pack.meta.buyer),
     );
-    text(&mut out, 36.0, 719.0, 9.0, part);
+    text(pdf, &mut out, 36.0, 719.0, 9.0, part);
     out
 }
 
 /// A4 PDF with repeated page/table headers, wrapped identifiers and one lay ticket
-/// per lay. Human text uses PDF Helvetica (non-ASCII replaced with '?'); CSV/XLSX
+/// per lay. Human text uses PDF Helvetica with WinAnsiEncoding; names in other scripts print
+/// from the app's text pictures (int15, C15-16), as Unicode code points when there are none,
+/// never "?"; CSV/XLSX
 /// preserve Unicode. Production geometry is provided in separate plot/mini files.
 pub fn pdf(pack: &ReportPack) -> Result<Vec<u8>> {
+    let mut pdf = PdfText::new();
     let mut pages = Vec::new();
     for tab in tables(pack) {
         if tab.name == "Lays" || tab.rows.is_empty() {
@@ -556,6 +557,7 @@ pub fn pdf(pack: &ReportPack) -> Result<Vec<u8>> {
                 .collect()
         };
         let mut out = page_header(
+            &mut pdf,
             &tab.name,
             pack,
             "Blanks mean unmeasured. Values round to six decimals for display.",
@@ -572,14 +574,14 @@ pub fn pdf(pack: &ReportPack) -> Result<Vec<u8>> {
                 y -= 26.0;
                 if y < 160.0 {
                     pages.push(out);
-                    out = page_header(&tab.name, pack, &part);
+                    out = page_header(&mut pdf, &tab.name, pack, &part);
                     y = 696.0;
                 }
-                text(&mut out, 36.0, y, 9.0, &part);
+                text(&mut pdf, &mut out, 36.0, y, 9.0, &part);
                 y -= 18.0;
             }
             let width = 523.0 / cols.len() as f64;
-            let header = |out: &mut String, y: &mut f64| {
+            let header = |pdf: &mut PdfText, out: &mut String, y: &mut f64| {
                 out.push_str("0.90 0.94 0.97 rg\n");
                 let _ = writeln!(out, "36 {} 523 44 re f", *y - 34.0);
                 out.push_str("0 0 0 rg\n");
@@ -589,6 +591,7 @@ pub fn pdf(pack: &ReportPack) -> Result<Vec<u8>> {
                         .enumerate()
                     {
                         text(
+                            pdf,
                             out,
                             40.0 + j as f64 * width,
                             *y - 12.0 * k as f64,
@@ -599,7 +602,7 @@ pub fn pdf(pack: &ReportPack) -> Result<Vec<u8>> {
                 }
                 *y -= 49.0;
             };
-            header(&mut out, &mut y);
+            header(&mut pdf, &mut out, &mut y);
             for row in &tab.rows {
                 let cells: Vec<_> = cols
                     .iter()
@@ -610,13 +613,13 @@ pub fn pdf(pack: &ReportPack) -> Result<Vec<u8>> {
                 for line_index in 0..row_lines {
                     if y < 53.0 {
                         pages.push(out);
-                        out = page_header(&tab.name, pack, &part);
+                        out = page_header(&mut pdf, &tab.name, pack, &part);
                         y = 696.0;
-                        header(&mut out, &mut y);
+                        header(&mut pdf, &mut out, &mut y);
                     }
                     for (j, lines) in cells.iter().enumerate() {
                         if let Some(line) = lines.get(line_index) {
-                            text(&mut out, 40.0 + j as f64 * width, y, 9.0, line);
+                            text(&mut pdf, &mut out, 40.0 + j as f64 * width, y, 9.0, line);
                         }
                     }
                     y -= 12.0;
@@ -631,6 +634,7 @@ pub fn pdf(pack: &ReportPack) -> Result<Vec<u8>> {
     }
     for lay in &pack.lays {
         let mut out = page_header(
+            &mut pdf,
             "Lay / cutting ticket",
             pack,
             &format!("{} | marker {}", lay.lay, lay.marker),
@@ -650,10 +654,10 @@ pub fn pdf(pack: &ReportPack) -> Result<Vec<u8>> {
             for line in wrap(&line, 99) {
                 if y < 53.0 {
                     pages.push(out);
-                    out = page_header("Lay ticket continued", pack, &lay.lay);
+                    out = page_header(&mut pdf, "Lay ticket continued", pack, &lay.lay);
                     y = 687.0;
                 }
-                text(&mut out, 36.0, y, 10.0, &line);
+                text(&mut pdf, &mut out, 36.0, y, 10.0, &line);
                 y -= 16.0;
             }
             y -= 12.0;
@@ -663,6 +667,7 @@ pub fn pdf(pack: &ReportPack) -> Result<Vec<u8>> {
     let count = pages.len();
     for (i, page) in pages.iter_mut().enumerate() {
         text(
+            &mut pdf,
             page,
             36.0,
             25.0,
@@ -676,24 +681,28 @@ pub fn pdf(pack: &ReportPack) -> Result<Vec<u8>> {
             ),
         );
     }
-    pdf_bytes(&pages)
+    pdf_bytes(&pages, &pdf)
 }
-fn pdf_bytes(pages: &[String]) -> Result<Vec<u8>> {
+fn pdf_bytes(pages: &[String], pdf: &PdfText) -> Result<Vec<u8>> {
     let mut objects: Vec<Vec<u8>> = vec![
         b"<< /Type /Catalog /Pages 2 0 R >>".to_vec(),
         Vec::new(),
-        b"<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>".to_vec(),
+        b"<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>"
+            .to_vec(),
     ];
     let mut kids = String::new();
+    // Text pictures (C15-16) follow the pages: two objects per page.
+    let pictures = pdf.xobjects(objects.len() + 2 * pages.len() + 1);
     for page in pages {
         let id = objects.len() + 1;
         write!(kids, "{id} 0 R ")?;
-        objects.push(format!("<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595.28 841.89] /Resources << /Font << /F1 3 0 R >> >> /Contents {} 0 R >>",id+1).into_bytes());
+        objects.push(format!("<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595.28 841.89] /Resources << /Font << /F1 3 0 R >> {pictures} >> /Contents {} 0 R >>",id+1).into_bytes());
         let mut stream = format!("<< /Length {} >>\nstream\n", page.len()).into_bytes();
         stream.extend_from_slice(page.as_bytes());
         stream.extend_from_slice(b"endstream");
         objects.push(stream);
     }
+    objects.extend(pdf.objects());
     objects[1] = format!("<< /Type /Pages /Count {} /Kids [{kids}] >>", pages.len()).into_bytes();
     let mut out = b"%PDF-1.4\n%\xE2\xE3\xCF\xD3\n".to_vec();
     let mut offsets = vec![0];

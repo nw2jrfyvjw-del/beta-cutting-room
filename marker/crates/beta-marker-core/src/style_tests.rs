@@ -41,6 +41,7 @@ fn result(j: &Job) -> MarkerResult {
     }];
     let m = compute_metrics(j, &placements);
     MarkerResult {
+        search: None,
         format: RESULT_FORMAT.into(),
         job_name: j.name.clone(),
         width: j.fabric.width,
@@ -168,7 +169,7 @@ fn lay_and_repeat_metadata_are_validated_and_bounded() {
         overlay(&j, &r, &Default::default())
             .unwrap()
             .spread_length_mm,
-        r.length + 30.
+        80.0 // 45 mm marker + 30 mm ends, rounded to the 10 mm length repeat.
     );
     j.fabric.layout = Layout::Tubular;
     j.meta.get_mut("beta_style_lay").unwrap()["plies"] = json!(3);
@@ -201,4 +202,22 @@ fn bad_counts_and_numeric_rules_return_errors_without_panicking() {
     j.fabric.repeat.as_mut().unwrap().offset_x = f64::INFINITY;
     assert!(check_job(&j).iter().any(|i| i.code == "repeat"));
     assert!(!validate(&j, &r).ok);
+}
+
+#[test]
+fn striped_overlay_uses_shared_pass_rule() {
+    let mut j = job();
+    let r = result(&j);
+    j.meta.insert(
+        "beta_style_lay".into(),
+        json!({"face":"up","plies":20,"end_allowance_mm":20}),
+    );
+    let mut fabric = serde_json::to_value(&j.fabric).unwrap();
+    fabric["repeat"] = json!({"period_x":37.0});
+    j.fabric = serde_json::from_value(fabric).unwrap();
+    let o = overlay(&j, &r, &Default::default()).unwrap();
+    assert_eq!(
+        o.spread_length_mm,
+        crate::rules::pass_length_mm(Some(37.0), r.length, 20.0)
+    );
 }

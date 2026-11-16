@@ -9,7 +9,7 @@
     "Lectra hardware, engine version, worker count and stopping semantics are unknown."
   ],
   "conditions": {
-    "background_load": "Shared machine; see archived load.log and conditions.json. No claim of exclusive CPU use.",
+    "background_load": "Other programs ran on the same computer; see archived load.log and conditions.json. No claim of exclusive CPU use.",
     "budget_label": "Recorded Lectra duration, 244-608 s",
     "budget_s": null,
     "jobs": 4,

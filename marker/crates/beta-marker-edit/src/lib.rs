@@ -33,7 +33,7 @@ pub fn choose_search_result(
     candidate.engine = engine;
     let report = beta_marker_core::validate(job, &candidate);
     if !report.ok
-        || !geometry_ok(&effective, &candidate, &settings)?
+        || !checked_search_limits(&effective, &candidate, &settings)?
         || !fixed.iter().all(|p| candidate.placements.contains(p))
     {
         return Err(
@@ -59,7 +59,7 @@ pub fn choose_search_result(
         && old.length < candidate.length
         && fixed.iter().all(|p| old.placements.contains(p))
         && beta_marker_core::validate(job, &old).ok
-        && geometry_ok(&effective, &old, &settings)?;
+        && checked_search_limits(&effective, &old, &settings)?;
     Ok(SearchChoice {
         result: if retain { old } else { candidate },
         retained: retain,
@@ -318,6 +318,20 @@ fn section_bad(shape: &Shape, s: &Settings) -> bool {
     s.sections
         .iter()
         .any(|x| shape.bounds[0] < x - EPS && shape.bounds[2] > x + EPS)
+}
+/// The core already checked fabric boundaries, gaps and defects, including the 0.01 mm
+/// allowance for worker f32 coordinates. Only editor-specific limits remain to check.
+fn checked_search_limits(job: &Job, result: &MarkerResult, s: &Settings) -> Result<bool, String> {
+    for shape in shapes(job, result)? {
+        if s.table_length
+            .or(job.fabric.max_length)
+            .is_some_and(|l| shape.bounds[2] > l + EPS)
+            || section_bad(&shape, s)
+        {
+            return Ok(false);
+        }
+    }
+    Ok(true)
 }
 fn geometry_ok(job: &Job, result: &MarkerResult, s: &Settings) -> Result<bool, String> {
     let sh = shapes(job, result)?;
@@ -676,6 +690,7 @@ pub fn inspect(job: &Job, result: &MarkerResult) -> Result<Inspection, String> {
     let job = effective_job(job);
     let s = settings(&job)?;
     let sh = shapes(&job, result)?;
+    let validation = beta_marker_core::validate(&job, result);
     let mut pairs = vec![];
     for (i, a) in sh.iter().enumerate() {
         for (j, b) in sh[..i].iter().enumerate() {
@@ -685,7 +700,7 @@ pub fn inspect(job: &Job, result: &MarkerResult) -> Result<Inspection, String> {
             }
             let overlap = polygon::overlap_area(&a.points, &b.points);
             let d = polygon::distance(&a.points, &b.points);
-            if overlap > EPS || d < gap - EPS {
+            if (overlap > EPS || d < gap - EPS) && !validation.ok {
                 pairs.push(PairCheck {
                     a: j,
                     b: i,
@@ -696,7 +711,6 @@ pub fn inspect(job: &Job, result: &MarkerResult) -> Result<Inspection, String> {
             }
         }
     }
-    let validation = beta_marker_core::validate(&job, result);
     let table_length = limit(&job, result, &s);
     Ok(Inspection {
         table_efficiency: if table_length > 0. {
@@ -705,7 +719,11 @@ pub fn inspect(job: &Job, result: &MarkerResult) -> Result<Inspection, String> {
             0.
         },
         table_length,
-        geometry_ok: geometry_ok(&job, result, &s)?,
+        geometry_ok: if validation.ok {
+            checked_search_limits(&job, result, &s)?
+        } else {
+            geometry_ok(&job, result, &s)?
+        },
         end_violations: sh
             .iter()
             .enumerate()

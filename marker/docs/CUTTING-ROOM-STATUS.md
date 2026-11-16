@@ -1,25 +1,27 @@
 # Cutting-room module audit
 
+> **Historical document (19 October 2026).** This audit describes the code of that day and is not the status of
+> 1.0. Several rows are out of date (for example, the floor no longer blocks every recorded roll defect). For the
+> current functions and limits see [FEATURES.md](FEATURES.md) and [RELEASE-1.0.0.md](RELEASE-1.0.0.md).
+
 > Historical module audit, 19 October. Browser cutting-room parity arrived in
 > [0.7](BROWSER-CUTROOM-API.md). Development 0.8 adds bounded area preview and an
 > open-fabric width/ratio/order-cost screen, so the old CLI-only/no-screen rows
 > below are superseded for those workflows. See [current features](FEATURES.md)
-> and [the exact new limits](WORKFLOW-IMPROVEMENTS-2026-10-25.md).
+> and the [feature list](FEATURES.md).
 
-Audit date: 19 October 2026. Branch: `marker/astra-cutroom`, based on
-`marker/mvp` at `25e1233`. The proposal's original “missing” labels predate much
-of the current implementation. This audit checked source, CLI registration,
+Audit date: 19 October 2026, on source commit `25e1233`. The original plan's
+“missing” labels predate much of the current implementation. This audit checked source, CLI registration,
 web/desktop reports and the new floor tests. It does not claim hardware or
 factory acceptance.
 
 **Evidence key:** **Base** means a prior report documents the workflow; it was
 not separately repeated in this task's one browser session. **Rust** means the
 new floor command integration tests exercise the actual Rust engine and exports.
-**UI** refers to the completed single browser smoke, recorded in
-`marker/apps/web/FLOOR_REPORT.md`. Desktop shares the new UI/WASM but was not
-launched again. Full desktop installer/hardware verification remains for the lead.
+**UI** refers to the completed single browser smoke of that day. Desktop shares the new UI/WASM but was not
+launched again. Full desktop installer and hardware checks were not part of this audit.
 
-## The 14 modules in CUTTING-ROOM-PLAN section 3
+## The 14 cutting-room modules
 
 | # | Module | Library exists? | CLI exists? | Web / desktop screen? | End-to-end evidence and remaining bounds |
 | --- | --- | --- | --- | --- | --- |
@@ -76,7 +78,7 @@ launched again. Full desktop installer/hardware verification remains for the lea
 | SAP | Generic reviewed exchange files only | No authenticated PO reader, material-document posting, retry/duplicate connector. |
 | Other ERP / PLM | Documented versioned CSV/JSON contract and stable external IDs | No live connector, monitored-folder daemon or BOM revision service. WIP counts parts, not completed garments. |
 
-The new work does not fill other agents' owned pattern/editor/native report
-implementation gaps. Those remaining items are explicit lead follow-ups, rather
-than a claim that all 14 modules have complete factory acceptance. See the floor
+This audit did not close the pattern, editor and native report gaps listed
+above. They stay open; the audit does not claim that all 14 modules have
+complete factory acceptance. See the floor
 report for exact tests, screenshots, dependencies and integration lines.

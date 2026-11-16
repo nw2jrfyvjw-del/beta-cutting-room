@@ -80,9 +80,8 @@ cargo clippy --manifest-path "$crate/Cargo.toml" --all-targets -- -D warnings
 
 ## Ownership and integration
 
-The crate has its own `[workspace]` until the lead registers it. No shared model,
-planner, costing, CLI or workspace contract was edited. See `RESULTS.md` for
-measurements, limitations and concrete integration proposals.
+The crate has its own `[workspace]` and is not part of the release. Its measurements were kept as
+internal notes.
 
 Code is Apache-2.0. Model weights and derived evaluation summaries are CC BY 4.0;
 see `models/ATTRIBUTION.md`. Dependencies and training-only packages are listed in

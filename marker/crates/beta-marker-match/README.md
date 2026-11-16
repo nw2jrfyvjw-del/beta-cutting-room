@@ -57,7 +57,7 @@ within each piece/mirror state, including after shade sub-markers are joined.
    move, run the core validator, then run this crate's matching checks. Keep the
    checked shifted baseline if it is shorter than the final re-nest.
 
-The merged `nest2` adapter uses its own f64 polygon packer when fixed pieces are
+The nesting adapter uses its own f64 polygon packer when fixed pieces are
 present. Sparrow itself cannot keep pieces locked or enforce repeat positions.
 The buffered baseline keeps an alternative layout available if the fixed-piece
 packer leaves more unused space.
@@ -142,7 +142,7 @@ These runs used a 2 second optimizer budget, seed 42, two workers and the dev
 profile with optimized dependencies. Wall time includes setup, all sub-markers
 and validation; it excludes compilation. The machine was shared with other
 builds, so wall times vary. Each result passed the core validator and this crate's
-matching and shade checks. The matching run used the merged `marker/nest2`
+matching and shade checks. The matching run used the merged nesting engine
 commit `c59bc59`.
 
 | Job | Rules | Efficiency without | With | Loss (points) | Runtime without / with (s) | Valid |
@@ -174,7 +174,7 @@ absolute-match/shade test uses 117 mm bands and forces a nonzero band shift, so
 the band spacing is deliberately not a multiple of the 40 mm repeat.
 
 The core validator on this base still has its version 0.1 checks. Matching and
-shade rules are also checked here before returning a result. After the `qa2`
+shade rules are also checked here before returning a result. After the validator
 validator is merged, repeat `cargo test --workspace` and the measurement command,
 including combined folded/tubular, faceless, block and shrinkage cases. The
 matching helper does not call the core validator's private matching implementation.

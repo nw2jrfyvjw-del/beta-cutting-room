@@ -1,15 +1,17 @@
+import { welcomeHtml } from './welcome';
 import './feedback.css';
+import { servedByBeta } from '../server/session';
 import { logo, VERSION } from '../brand';
 import { downloadFile, isDesktop } from '../transport';
 import { staticMode } from '../static-mode';
 import type { DocumentState } from '../state';
 import { FEEDBACK_CONFIG } from './config';
 import { openFeedbackLink } from './external';
-import { currentLanguage, t, translateFeedback, type FeedbackKey } from './i18n';
+import { t, translateFeedback, type FeedbackKey } from './i18n';
 import { isMilestone, rememberAsk, rememberWelcome, shouldAsk, shouldShowWelcome, type KeyStore } from './memory';
-import { buildReport, detectOs, issueUrl, languageName, mailtoUrl, platformName, privacyHints, reportFileName,
+import { buildReport, detectOs, issueUrl, mailtoUrl, platformName, privacyHints, reportFileName,
   type FeedbackContext, type FeedbackKind, type MarkerNumbers, type Platform, type Report } from './report';
-import { byId, find, findAll } from '../screens';
+import { byId, find } from '../screens';
 
 /** Feedback everywhere, a humble first-run welcome and one gentle "How did that go?" ask.
  * Self-contained: the shell calls installFeedback() once. Nothing is sent without the user's choice.
@@ -36,6 +38,8 @@ function storage(): KeyStore | null { try { return window.localStorage; } catch 
 /** Test browsers skip the welcome and the ask, so other agents' screen checks are not covered by them.
  * Add ?welcome or ?feedback-ask to the address to see them in a test browser. */
 const automated = (flag: string): boolean => navigator.webdriver === true && !new RegExp(`[?&]${flag}\\b`).test(location.search);
+/** The sample tour is open (or about to open from the address): no welcome or ask on top of it. */
+const tourOpen = (): boolean => /^#\/tour\b/.test(location.hash) || !!document.querySelector('#tour:not([hidden])');
 
 async function copyText(text: string): Promise<boolean> {
   try { await navigator.clipboard.writeText(text); return true; } catch { /* Fall back below. */ }
@@ -74,12 +78,14 @@ export function installFeedback(host: FeedbackHost = {}): FeedbackApi {
   const tools = find<HTMLElement>('.topbar-tools') ?? find<HTMLElement>('header');
   const topButton = document.createElement('button');
   topButton.type = 'button'; topButton.id = 'feedback-button'; topButton.className = 'small fb-topbar-button';
-  topButton.setAttribute('aria-haspopup', 'dialog'); topButton.setAttribute('aria-keyshortcuts', 'Shift+?');
+  topButton.setAttribute('aria-haspopup', 'dialog');
   topButton.dataset.fbAttr = 'title:button_title';
   topButton.innerHTML = `${svg(BUBBLE)}${label('button')}`;
   topButton.addEventListener('click', () => open());
+  // One quiet Feedback button: the shell gives it a slot in the header; older layouts put it before About.
+  const slot = find<HTMLElement>('#feedback-slot');
   const about = tools?.querySelector('#topbar-extra') ?? tools?.querySelector('#about-button');
-  if (about) about.before(topButton); else tools?.append(topButton);
+  if (slot) slot.replaceWith(topButton); else if (about) about.before(topButton); else tools?.append(topButton);
 
   // ----- Dialogs and the ask card -----
   const kindCards = KINDS.map(k => `<label class="fb-kind"><input type="radio" name="fb-kind" value="${k}"><span class="fb-kind-icon">${svg(KIND_ICON[k])}</span><span class="fb-kind-text">${label(`kind_${k}` as FeedbackKey, 'strong')}${label(`kind_${k}_hint` as FeedbackKey, 'small')}</span></label>`).join('');
@@ -119,12 +125,7 @@ export function installFeedback(host: FeedbackHost = {}): FeedbackApi {
     </div>
     <p id="fb-status" class="fb-status" role="status" aria-live="polite"></p>
   </div></dialog>
-  <dialog id="fb-welcome" class="fb-welcome" aria-labelledby="fb-welcome-title" aria-describedby="fb-welcome-text"><div class="dialog-body">
-    <div class="fb-welcome-head">${logo(52)}<div>${label('welcome_eyebrow', 'span', ' class="eyebrow"')}<h2 id="fb-welcome-title" data-fb="welcome_title">${esc(t('welcome_title'))}</h2></div></div>
-    <div id="fb-welcome-text" class="fb-welcome-text">${label('welcome_p1', 'p')}${label('welcome_p2', 'p', ' class="fb-strong"')}${label('welcome_p3', 'p')}</div>
-    <ul class="fb-points"><li>${svg(BUBBLE)}${label('welcome_point1')}</li><li>${svg('<rect x="5" y="10" width="14" height="10" rx="2"/><path d="M8 10V7a4 4 0 0 1 8 0v3"/>')}${label('welcome_point2')}</li></ul>
-    <div class="dialog-actions"><button type="button" data-fb-welcome="feedback">${label('welcome_feedback')}</button><button type="button" class="primary" data-fb-welcome="start">${label('welcome_start')}</button></div>
-  </div></dialog>
+  ${welcomeHtml()}
   <section id="fb-ask" class="fb-ask" aria-labelledby="fb-ask-title" hidden>
     <h2 id="fb-ask-title" data-fb="ask_title">${esc(t('ask_title'))}</h2><p data-fb="ask_text">${esc(t('ask_text'))}</p>
     <div class="fb-ask-actions"><button type="button" class="primary" data-fb-ask="send">${label('ask_send')}</button><button type="button" data-fb-ask="later">${label('ask_later')}</button></div>
@@ -165,7 +166,7 @@ export function installFeedback(host: FeedbackHost = {}): FeedbackApi {
     const status = find<HTMLElement>('#server-status');
     const platform: Platform = isDesktop() ? 'desktop' : staticMode() || status?.dataset.floorLabel === 'status_browser' || !status?.classList.contains('connected') ? 'browser' : 'server';
     const ua = navigator as Navigator & { userAgentData?: { platform?: string } };
-    return { screen: screenName(), version: VERSION, platform, os: detectOs(navigator.userAgent, ua.userAgentData?.platform ?? navigator.platform), language: currentLanguage() };
+    return { screen: screenName(), version: VERSION, platform, os: detectOs(navigator.userAgent, ua.userAgentData?.platform ?? navigator.platform) };
   }
   function numbers(): MarkerNumbers | null {
     const state = host.state?.(); if (!state) return null;
@@ -175,7 +176,7 @@ export function installFeedback(host: FeedbackHost = {}): FeedbackApi {
   }
   function renderContext(): void {
     const c = context();
-    const rows: Array<[FeedbackKey, string]> = [['auto_screen', c.screen], ['auto_version', c.version], ['auto_platform', platformName(c.platform)], ['auto_os', c.os], ['auto_language', languageName(c.language)]];
+    const rows: Array<[FeedbackKey, string]> = [['auto_screen', c.screen], ['auto_version', c.version], ['auto_platform', platformName(c.platform)], ['auto_os', c.os]];
     $('fb-auto-list').innerHTML = rows.map(([k, v]) => `<div><dt data-fb="${k}">${esc(t(k))}</dt><dd>${esc(v)}</dd></div>`).join('');
     $('fb-numbers-row').hidden = !MARKER_SCREENS.has(screen) || !host.state;
   }
@@ -271,8 +272,11 @@ export function installFeedback(host: FeedbackHost = {}): FeedbackApi {
     }
   });
 
-  // ----- "Report a problem with this screen": one link under each screen's main heading -----
+  // ----- "Report a problem with this screen" -----
+  // Round 0.9: the shell has a small icon for it in every screen header (#screen-report, data-fb-open="bug").
+  // The old link under each screen's heading is added only when that icon is missing (older layouts).
   function screenLink(): void {
+    if (find('#screen-report')) return;
     const section = screen === 0 ? find<HTMLElement>('.workspace') : byId(`screen-${screen}`);
     if (!section || section.querySelector('.fb-screen-link')) return;
     const heading = (screen === 0 ? section.querySelector('.main-heading h2') : null) ?? section.querySelector('h1') ?? section.querySelector('h2');
@@ -283,13 +287,7 @@ export function installFeedback(host: FeedbackHost = {}): FeedbackApi {
   }
   window.addEventListener('beta-screen', event => { screen = (event as CustomEvent<number>).detail; screenLink(); });
 
-  // ----- Keyboard: Shift+? outside text fields and drawing canvases (the canvases use ? for their own help) -----
-  document.addEventListener('keydown', event => {
-    if (event.key !== '?' || event.ctrlKey || event.altKey || event.metaKey || event.defaultPrevented) return;
-    const target = event.target as Element | null;
-    if (target?.closest('input, textarea, select, [contenteditable=""], [contenteditable=true], svg, canvas, [role=application], dialog[open]')) return;
-    event.preventDefault(); open();
-  });
+  // Round 0.9: "?" opens the keyboard shortcut sheet (shell); feedback opens from its button and Help › Send feedback.
 
   // ----- Welcome on first start -----
   function showWelcome(): void {
@@ -309,9 +307,13 @@ export function installFeedback(host: FeedbackHost = {}): FeedbackApi {
   // ----- One gentle ask after the first successful nest or export, at most once per version -----
   function hideAsk(remember: boolean): void { if (ask.hidden) return; ask.hidden = true; if (remember) rememberAsk(storage(), VERSION); }
   function askOnce(): void {
-    if (!shouldAsk(storage(), VERSION, automated('feedback-ask')) || dialog.open || welcome.open || !ask.hidden) return;
+    if (!shouldAsk(storage(), VERSION, automated('feedback-ask')) || dialog.open || welcome.open || !ask.hidden || tourOpen()) return;
     translateFeedback(ask); ask.hidden = false; rememberAsk(storage(), VERSION);
     announce(`${t('ask_title')} ${t('ask_text')}`);
+    // C14-64: the ask does not follow the user around: it leaves after 30 s or when another screen opens.
+    const leave = () => { window.removeEventListener('hashchange', leave); hideAsk(true); };
+    window.addEventListener('hashchange', leave);
+    window.setTimeout(leave, 30000);
   }
   ask.addEventListener('click', event => {
     const choice = (event.target as Element).closest<HTMLElement>('[data-fb-ask]')?.dataset.fbAsk;
@@ -322,14 +324,19 @@ export function installFeedback(host: FeedbackHost = {}): FeedbackApi {
   if (messageEl) new MutationObserver(() => { if (isMilestone(messageEl.textContent ?? '')) askOnce(); }).observe(messageEl, { childList: true, characterData: true, subtree: true });
   window.addEventListener('beta-feedback-milestone', askOnce);
 
-  // ----- Language: follow the app switch on <html data-language> -----
-  new MutationObserver(() => {
-    for (const root of [topButton, dialog, welcome, ask, ...Array.from(findAll<HTMLElement>('.fb-help, .fb-about, .fb-screen-link'))]) translateFeedback(root);
-    if (dialog.open && !form.hidden) renderContext();
-  }).observe(document.documentElement, { attributes: true, attributeFilter: ['data-language'] });
   translateFeedback(topButton);
 
-  if (shouldShowWelcome(storage(), automated('welcome'))) requestAnimationFrame(showWelcome);
+  // C11-82: the welcome never covers the sample tour. A visitor who opens #/tour sees the welcome's message on the
+  // tour's last card; one who leaves the tour early gets the welcome when the tour closes.
+  let welcomeAfterTour = false;
+  if (shouldShowWelcome(storage(), automated('welcome'))) {
+    if (tourOpen()) welcomeAfterTour = true; else requestAnimationFrame(() => { if (tourOpen()) welcomeAfterTour = true; else showWelcome(); });
+  }
+  window.addEventListener('beta-tour-end', event => {
+    if (!welcomeAfterTour) return;
+    welcomeAfterTour = false;
+    if ((event as CustomEvent<{ sawEnd: boolean }>).detail?.sawEnd) rememberWelcome(storage()); else requestAnimationFrame(showWelcome);
+  });
   return { open, showWelcome, askOnce };
 }
 

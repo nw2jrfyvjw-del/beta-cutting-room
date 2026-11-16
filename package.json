@@ -1,10 +1,16 @@
 {
   "name": "beta-cutting-room",
-  "version": "0.8.0",
+  "version": "1.0.0",
   "private": true,
   "description": "BETA Cutting Room: open-source, self-hosted cutting-room software for garment factories (BETA Pattern and BETA Marker).",
   "license": "Apache-2.0",
-  "repository": { "type": "git", "url": "https://github.com/sohitqwer-del/beta-cutting-room.git" },
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/sohitqwer-del/beta-cutting-room.git"
+  },
+  "engines": {
+    "node": ">=22.18"
+  },
   "workspaces": [
     "marker/packages/*",
     "marker/apps/*"
@@ -14,7 +20,9 @@
     "typecheck": "npm run typecheck --workspaces --if-present"
   },
   "devDependencies": {
+    "axe-core": "^4.14.0",
+    "fake-indexeddb": "^6.2.4",
     "typescript": "^5.6.0",
-    "vitest": "^3.2.0"
+    "vitest": "^4.1.12"
   }
 }

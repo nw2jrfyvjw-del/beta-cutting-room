@@ -13,7 +13,7 @@ export function topFaq(runs: Run[]): [string, Raw][] {
   ['Is it open source?', html`Yes, all of it, under Apache-2.0. Third-party code and data keep their own licences; see ${link('marker/THIRD-PARTY-LICENSES.md', 'the notices')}.`],
   ['Who built it?', html`Sohit and contributors, with the help of modern AI coding tools. It is a young project: it needs review by real pattern masters, cutting masters and factory owners.`],
   ['Can I trust the results?', html`An independent validator and many tests check every marker, but they do not replace your own checks. Before production, check the scale, the fit, the ply and layer counts and the files on your plotter or cutter.`],
-  ['Can it replace my commercial CAD?', html`Not proven. We make no general claim that BETA is better. On the public Lectra benchmark the results are mixed: see <a href="#benchmark">the numbers</a>.`],
+  ['Can it replace my commercial CAD?', html`Not proven. We make no general claim that BETA is better. On the public Lectra benchmark BETA is behind on average: see <a href="benchmark.html">the numbers</a>.`],
   ['What happens to my data?', html`It stays on your device: in this browser, in the desktop app, or on a factory server you choose. There is no account and no analytics. If you attach files to a public GitHub issue, those files become public.`],
   ['Does it work offline?', html`Yes. The desktop app is fully local. The browser app works offline after its first complete visit (it keeps an offline copy). Save backup files of your work either way.`],
   ['How good is the nesting?', nestingAnswer(runs)],
@@ -32,7 +32,7 @@ function sentence(run: Run | undefined, what: string): string {
 export function nestingAnswer(runs: Run[]): Raw {
   const by = (id: string) => runs.filter((r) => r.id === id && r.status === 'final')[0];
   const sixty = by('lectra-60s-08') ?? by('lectra-60s'), matched = by('lectra-matched');
-  return html`Close to a commercial engine on some jobs and behind on others. On public Lectra tasks, against Lectra's recorded results: ${sentence(sixty, 'with 60 seconds per task')} ${sentence(matched, "Historical 20 October, with Lectra's own time per task")} See <a href="benchmark.html">the benchmark</a> for the method.`;
+  return html`Behind Lectra on average. On public Lectra tasks, against Lectra's recorded results: ${sentence(sixty, 'newest full run (0.8.0), 60 seconds per task')} ${sentence(matched, "An older engine, with Lectra's own time per task")} 1.0 has no new full Lectra run; its gains were measured against BETA's own earlier versions. See <a href="benchmark.html">the benchmark</a> for the method.`;
 }
 
 export function faqList(items: [string, Raw][]): Raw {

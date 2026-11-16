@@ -16,3 +16,9 @@ beta-marker-cutroom.workspace = true
 anyhow.workspace = true
 serde.workspace = true
 serde_json.workspace = true
+
+beta-marker-jobdb = { path = "../beta-marker-jobdb" }
+
+[dev-dependencies]
+beta-marker-floor = { path = "../beta-marker-floor" }
+

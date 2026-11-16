@@ -257,6 +257,33 @@ impl Queue {
             Ok(())
         })
     }
+    /// Approve a completed, independently checked result. Saved with its exact checkpoint.
+    pub fn approve(&self, id: &str, operator: &str) -> Result<()> {
+        ensure!(!operator.trim().is_empty(), "Approval needs an operator.");
+        let _lock = self.state_lock()?;
+        let record = self.status(id)?;
+        ensure!(
+            record.status == Status::Completed,
+            "Only completed jobs can be approved."
+        );
+        let checkpoint = self
+            .checkpoint(id)?
+            .context("No checked result to approve.")?;
+        atomic_json(
+            &self.root.join("results").join(id).join("approval.json"),
+            &serde_json::json!({"operator":operator,"approved_ms":now(),"checkpoint":checkpoint}),
+        )
+    }
+    /// Read a saved approval. Completed requests cannot be resumed or edited.
+    pub fn approval(&self, id: &str) -> Result<Option<serde_json::Value>> {
+        self.status(id)?;
+        let path = self.root.join("results").join(id).join("approval.json");
+        if path.exists() {
+            Ok(Some(read(&path)?))
+        } else {
+            Ok(None)
+        }
+    }
     /// Load the durable checked result, if one exists.
     pub fn checkpoint(&self, id: &str) -> Result<Option<Checkpoint>> {
         let record = self.status(id)?;

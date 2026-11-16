@@ -102,7 +102,7 @@ pub fn map_defects(
             "spread segment is out of bounds"
         );
         ensure!(
-            r.usable_width_mm + 1e-8 >= spread.lay.fabric_width_mm,
+            crate::wide_enough(r.usable_width_mm, spread.lay.fabric_width_mm),
             "spread roll is narrower than marker"
         );
         for d in &r.defects {

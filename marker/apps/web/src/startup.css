@@ -1,0 +1,9 @@
+/* The early frame uses the same shell controls; connection details remain in the status bar. */
+.startup-shell header #server-status { display: none; }
+.startup-shell > #statusbar #sb-source { flex: 1; min-width: 0; }
+.startup-shell > #statusbar .sb-item { overflow: hidden; text-overflow: ellipsis; }
+@media (max-width: 900px) {
+  .startup-shell > #statusbar #sb-save { max-width: 80px; }
+  .startup-shell > #statusbar #sb-server { max-width: 110px; }
+  .startup-shell > #statusbar .startup-version { display: none; }
+}

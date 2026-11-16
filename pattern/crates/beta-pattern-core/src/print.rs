@@ -4,6 +4,7 @@ use crate::{
     geometry::{bbox, distance},
 };
 use anyhow::{Context, Result, ensure};
+use beta_marker_core::pdf_text::{PdfText, Run, courier_ems, runs};
 use beta_marker_core::{MarkKind, Piece, Pt};
 use serde::{Deserialize, Serialize};
 use std::fmt::Write;
@@ -169,11 +170,10 @@ fn ascii(s: &str) -> String {
         })
         .collect()
 }
+/// C14-29: Latin text through WinAnsiEncoding; other characters print as their Unicode
+/// code points ("U+0928"), never as "?".
 fn escape(s: &str) -> String {
-    ascii(s)
-        .replace('\\', "\\\\")
-        .replace('(', "\\(")
-        .replace(')', "\\)")
+    beta_marker_core::pdf_text::escape(s)
 }
 fn text(out: &mut String, p: Pt, size: f64, s: &str) -> Result<()> {
     writeln!(
@@ -299,43 +299,110 @@ fn cross(out: &mut String, p: Pt) -> Result<()> {
     Ok(())
 }
 
-/// Paginated A4 monospaced report using the existing offline PDF writer.
-/// Caller wraps lines to 90 ASCII characters; unsupported glyphs use the writer's fallback.
+/// Shorten a table cell so it fits `budget` ems: drop letters (or a whole picture) from the end
+/// and finish with "…" (int15, C15-16: a long name in another script must not run into the
+/// next column).
+fn fit_cell(pdf: &mut PdfText, mut line: Vec<Run>, budget: f64) -> Vec<Run> {
+    if pdf.width_runs(&line, courier_ems) <= budget {
+        return line;
+    }
+    loop {
+        match line.last_mut() {
+            Some(Run::Latin(t)) => {
+                t.pop();
+                if t.is_empty() {
+                    line.pop();
+                }
+            }
+            Some(Run::Picture(_)) => {
+                line.pop();
+            }
+            None => return vec![Run::Latin("\u{2026}".into())],
+        }
+        let mut candidate = line.clone();
+        candidate.push(Run::Latin("\u{2026}".into()));
+        if pdf.width_runs(&candidate, courier_ems) <= budget {
+            return candidate;
+        }
+    }
+}
+
+/// Paginated A4 report in Courier using the existing offline PDF writer. The caller wraps
+/// lines to 90 characters. A tab starts the next part of a line at the column it has in the
+/// line without tabs (a table cell); the part before it is shortened to fit. int15 (C15-16):
+/// names in other scripts print from the app's text pictures (`beta_marker_core::pdf_text`),
+/// never as code points when the pictures are given.
 pub(crate) fn report_pdf(pages: &[Vec<String>]) -> Result<Vec<u8>> {
     ensure!(
         !pages.is_empty() && pages.len() <= 1000,
         "Report page count is out of range"
     );
-    let mut objects = vec![
-        b"<< /Type /Catalog /Pages 2 0 R >>".to_vec(),
-        vec![],
-        b"<< /Type /Font /Subtype /Type1 /BaseFont /Courier >>".to_vec(),
-    ];
-    let mut kids = vec![];
+    let mut pdf = PdfText::new();
+    let size = 9.;
+    let char_pt = 0.6 * size;
+    let mut contents = vec![];
     for (i, lines) in pages.iter().enumerate() {
         ensure!(lines.len() <= 48, "Too many report lines");
         let mut out = String::new();
         for (row, line) in lines.iter().enumerate() {
             ensure!(line.chars().count() <= 90, "Report line needs wrapping");
-            text(
-                &mut out,
-                [14. * PT, (280. - row as f64 * 5.3) * PT],
-                9.,
-                line,
-            )?;
+            let y = (280. - row as f64 * 5.3) * PT;
+            let parts: Vec<&str> = line.split('\t').collect();
+            let mut column = 0usize;
+            for (k, part) in parts.iter().enumerate() {
+                let cells = part.chars().count();
+                // A cell's padding is not drawn: the next cell starts at its own column.
+                let mut run = runs(if k + 1 < parts.len() {
+                    part.trim_end()
+                } else {
+                    part
+                });
+                if k + 1 < parts.len() {
+                    run = fit_cell(&mut pdf, run, cells.saturating_sub(1) as f64 * 0.6);
+                }
+                pdf.show_runs_with(
+                    &mut out,
+                    "/F1",
+                    size,
+                    14. * PT + column as f64 * char_pt,
+                    y,
+                    &run,
+                    &courier_ems,
+                );
+                column += cells;
+            }
         }
-        text(
+        pdf.show_runs_with(
             &mut out,
-            [14. * PT, 12. * PT],
+            "/F1",
             8.,
-            &format!(
+            14. * PT,
+            12. * PT,
+            &runs(&format!(
                 "BETA Cutting Room | {} / {} | Measurements in mm",
                 i + 1,
                 pages.len()
-            ),
-        )?;
-        page(&mut objects, &mut kids, [210., 297.], out, "");
+            )),
+            &courier_ems,
+        );
+        contents.push(out);
     }
+    let mut objects = vec![
+        b"<< /Type /Catalog /Pages 2 0 R >>".to_vec(),
+        vec![],
+        b"<< /Type /Font /Subtype /Type1 /BaseFont /Courier /Encoding /WinAnsiEncoding >>".to_vec(),
+    ];
+    // Pictures follow the pages (two objects per page).
+    let first = objects.len() + 2 * contents.len() + 1;
+    let pictures = (0..pdf.len())
+        .map(|i| format!("/BTx{i} {} 0 R", first + i))
+        .collect::<Vec<_>>()
+        .join(" ");
+    let mut kids = vec![];
+    for out in contents {
+        page(&mut objects, &mut kids, [210., 297.], out, &pictures);
+    }
+    objects.extend(pdf.objects());
     objects[1] = format!(
         "<< /Type /Pages /Count {} /Kids [{}] >>",
         kids.len(),
@@ -359,7 +426,8 @@ pub fn tiled_pdf(doc: &Document, sizes: &[String], options: &PrintOptions) -> Re
     let mut objects = vec![
         b"<< /Type /Catalog /Pages 2 0 R >>".to_vec(),
         vec![],
-        b"<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>".to_vec(),
+        b"<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>"
+            .to_vec(),
     ];
     let mut forms = vec![];
     for p in &pieces {
@@ -468,7 +536,7 @@ pub fn tiled_pdf(doc: &Document, sizes: &[String], options: &PrintOptions) -> Re
             tile.origin[0],
             tile.origin[1]
         );
-        let label: String = ascii(&label).chars().take(120).collect();
+        let label: String = label.chars().take(120).collect();
         text(&mut out, [m * PT, 4. * PT], 7., &label)?;
         text(
             &mut out,
@@ -573,6 +641,59 @@ pub fn plotter_plt(doc: &Document, sizes: &[String], tolerance: f64) -> Result<S
 #[cfg(test)]
 mod tests {
     use super::*;
+    /// int15 (C15-16): a table cell with a name drawn from a picture keeps the next column where
+    /// it is, and a picture too wide for its cell is left out whole with "…" (never overprinted).
+    #[test]
+    fn c15_16_table_cells_keep_their_columns_with_pictures() {
+        use beta_marker_core::pdf_text::{self, TextImage};
+        let picture = |text: &str, advance: f64| TextImage {
+            text: text.into(),
+            width: 8,
+            height: 2,
+            ascent: 1.5,
+            left: 0.0,
+            em: 2.0,
+            advance,
+            bits: "/wA=".into(),
+        };
+        let row = |name: &str| format!("{name:<30}\t {:>9.2}", 123.4);
+        let pages = vec![vec![row("Chest कुर्ता"), row("Waist 長袖"), row("Hip")]];
+        // कुर्ता fits (3 em); 長袖 is 40 em wide, more than the 29-character cell.
+        let images = [picture("कुर्ता", 6.0), picture("長袖", 80.0)];
+        let (pdf, missing) =
+            pdf_text::with_images(&images, || report_pdf(&pages).unwrap()).unwrap();
+        assert!(missing.is_empty(), "{missing:?}");
+        let text = String::from_utf8_lossy(&pdf).to_string();
+        let number_x: std::collections::BTreeSet<&str> = text
+            .lines()
+            .filter(|l| l.contains("123.40) Tj"))
+            .filter_map(|l| l.split(" Tf ").nth(1)?.split(' ').next())
+            .collect();
+        assert_eq!(number_x.len(), 1, "numbers start at one x: {number_x:?}");
+        let x: f64 = number_x.iter().next().unwrap().parse().unwrap();
+        assert!((x - (14. * PT + 30. * 0.6 * 9.)).abs() < 0.01, "{x}");
+        // The narrow picture is drawn; the wide one is left out with an ellipsis (WinAnsi 0x85).
+        assert_eq!(text.matches(" Do Q").count(), 1, "{text}");
+        assert!(text.contains("(\\205) Tj"), "no ellipsis");
+    }
+    #[test]
+    fn c14_29_piece_names_in_other_scripts_never_print_as_question_marks() {
+        let mut doc = Document::default();
+        crate::tools::insert_polygon(
+            &mut doc,
+            "front",
+            "\u{0906}\u{0917}\u{0947}",
+            &[[0., 0.], [100., 0.], [100., 100.], [0., 100.]],
+        )
+        .unwrap();
+        doc.pieces[0].id = "\u{0906}\u{0917}\u{0947}".into();
+        let sizes = doc.sizes.clone();
+        let pdf = tiled_pdf(&doc, &sizes, &PrintOptions::default()).unwrap();
+        let text = String::from_utf8_lossy(&pdf);
+        assert!(!text.contains("(?"), "a ? in the PDF");
+        assert!(text.contains("U+0906"), "no code points");
+        assert!(text.contains("/WinAnsiEncoding"));
+    }
     #[test]
     fn a4_a3_scale_overlap_pdf_offsets_and_plotter_units() {
         let mut doc = Document::default();

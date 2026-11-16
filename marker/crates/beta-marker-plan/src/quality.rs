@@ -78,14 +78,13 @@ fn cost(candidates: &[Candidate], solution: &optimizer::Solution, opts: &PlanOpt
         .actions
         .iter()
         .map(|(i, p)| {
-            (candidates[*i].length + 2.0 * opts.end_allowance_mm) * f64::from(*p) / 1000.0
-                + opts.lay_cost_m
+            opts.pass_mm(candidates[*i].length) * f64::from(*p) / 1000.0 + opts.lay_cost_m
         })
         .sum()
 }
 /// Piecewise linear correction between observed garment-count classes.
 /// Factors never make a short measured marker worse; physical lengths stay separate.
-fn correction(n: u32, samples: &[(u32, f64)]) -> f64 {
+pub(crate) fn correction(n: u32, samples: &[(u32, f64)]) -> f64 {
     let Some(&(low, a)) = samples.first() else {
         return 1.0;
     };

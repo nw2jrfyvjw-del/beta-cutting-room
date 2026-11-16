@@ -1,5 +1,7 @@
+import { engineUrl } from './assets';
 /** Factory files from the same Rust writers as the native application. */
 import type { Job, MarkerResult, Placement, Pt } from './types';
+import { withModuleText, type PdfTextModule } from './pdf-text';
 
 export type MarkerExportFormat = 'svg' | 'plt' | 'hpgl' | 'pdf' | 'dxf' | 'iso';
 export interface MarkerExportOptions {
@@ -26,7 +28,7 @@ export interface MarkerExportCore {
   exportMarker(job: Job, result: MarkerResult, format: MarkerExportFormat, options?: MarkerExportOptions): Uint8Array;
   labels(job: Job, placements: Placement[]): MarkerLabel[];
 }
-interface RawExport {
+interface RawExport extends Partial<PdfTextModule> {
   default(options: { module_or_path: URL }): Promise<unknown>;
   export_marker(job: string, result: string, format: string, options: string): Uint8Array;
   marker_labels(job: string, placements: string): string;
@@ -34,15 +36,18 @@ interface RawExport {
 export function bindMarkerExportCore(raw: Omit<RawExport, 'default'>): MarkerExportCore {
   const json = JSON.stringify;
   return {
-    exportMarker: (job, result, format, options = {}) => raw.export_marker(json(job), json(result), format, json(options)),
+    // C14-29: a PDF with names in other scripts is made again with pictures of those names.
+    exportMarker: (job, result, format, options = {}) => format === 'pdf'
+      ? withModuleText(raw, () => raw.export_marker(json(job), json(result), format, json(options))).value
+      : raw.export_marker(json(job), json(result), format, json(options)),
     labels: (job, placements) => JSON.parse(raw.marker_labels(json(job), json(placements))),
   };
 }
 /** Load local assets on demand. No HTTP API or external service is used. */
 export async function loadMarkerExportCore(moduleUrl?: string | URL): Promise<MarkerExportCore> {
   const base = typeof document === 'undefined' ? globalThis.location.href : document.baseURI;
-  const url = new URL(moduleUrl ?? 'wasm/beta_marker_wasm.js', base);
+  const url = engineUrl(moduleUrl ?? 'wasm/beta_marker_wasm.js', base);
   const raw = await import(/* @vite-ignore */ url.href) as RawExport;
-  await raw.default({ module_or_path: new URL('./beta_marker_wasm_bg.wasm', url) });
+  await raw.default({ module_or_path: engineUrl('./beta_marker_wasm_bg.wasm', url) });
   return bindMarkerExportCore(raw);
 }

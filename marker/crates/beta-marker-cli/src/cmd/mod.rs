@@ -3,6 +3,7 @@ pub mod bench;
 pub mod cutroom;
 pub mod export;
 pub mod import;
+pub mod jobdb;
 pub mod nest;
 pub mod plan;
 pub mod queue;

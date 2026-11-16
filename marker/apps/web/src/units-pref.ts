@@ -39,3 +39,8 @@ export function parseShort(text: string, unit: AppUnit = appUnit(), allowNegativ
   if (!Number.isFinite(value) || (!allowNegative && value < 0)) return null;
   return toMm(value, unit);
 }
+
+/** One factory default for the cloth added at each end of every pass (C12-19): the Style flow, cut plan, Cutting floor
+ * and Shop start from it. */
+// fix13a (C13-08): one end allowance default for the app, the CLI and Rust.
+export { END_ALLOWANCE_MM } from './plan-defaults';

@@ -279,3 +279,36 @@ stays None in the core report; any caller that assigns a default fabric must
 warn and obtain bill-of-materials confirmation. Hidden grain stays unknown.
 The baseline R12 file has no explicit units and still warns about its size
 heuristic. The reader does not silently certify unitless data as millimetres.
+
+## Import report and round-trip checks (1.0)
+
+`ImportReport.unsupported` lists drawing content the reader did not use, with
+counts: entity types it cannot read (ELLIPSE, HATCH, DIMENSION, 3D faces,
+images …), geometry inside a piece on a layer with no cutting meaning, and
+geometry outside every piece BLOCK. Each row says what happened and what to
+do. The browser shows it after a DXF opens and in Revisions and imports >
+DXF check. Warnings still record assumptions (units, pairs, missing grain).
+
+`export_aama_with(pieces, &ExportOptions { units, astm })` writes millimetres,
+centimetres or inches (`$INSUNITS` 4, 5, 1 and the matching `Units:` text).
+Internal lines whose text starts with "sew line", "seam line" or "stitch line"
+go to layer 14. Layer-14 lines import with the text "sew line", so the seam
+allowance survives a round trip. A full symmetric piece keeps its fold line in
+the `BETA:` field. BETA pattern export (`beta-pattern-core::exchange`) now
+writes each piece's stitch line on layer 14 when the piece has an allowance.
+
+`roundtrip_check(bytes, options, rules, tolerance_mm)` imports a file, exports
+it again in the source units, imports that copy and compares each piece in mm:
+cut line (two-way largest distance), grain direction, every notch, drill,
+internal line, sew line and text anchor (matched by kind), seam allowance
+(sew line to cut line, smallest and largest), name, size, material, copies and
+fold line. The browser calls it through the WASM function `dxf_roundtrip`.
+
+Fixtures and results: see `testdata/dxf/roundtrip/README.md` and
+`docs/INTERCHANGE-1.0.md`. Run `cargo run -p beta-marker-dxf --example
+roundtrip_report` for the table.
+
+Limits: a round trip proves that BETA reads back what it writes, and that the
+reader matches geometry drawn by an independent writer. It does not prove that
+another CAD system reads BETA's files the same way. Check a file from your own
+system with DXF check and compare a printed piece before cutting.

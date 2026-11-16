@@ -1,3 +1,4 @@
+import { localDay } from './dates';
 /** Browser storage for cutting-room work: cut plans in IndexedDB, other screens in
  * localStorage. Everything stays on this device. A backup file holds all of it. */
 export interface LocalStore {
@@ -68,15 +69,23 @@ export async function makeBackup(store: LocalStore = localStore(), storage: KeyV
   for (const key of await store.keys()) records[key] = await store.get(key);
   return { format: BACKUP_FORMAT, saved_at: now.toISOString(), local, records };
 }
-/** Replace this browser's BETA work with the backup. Returns the number of entries written. */
-export async function restoreBackup(value: unknown, store: LocalStore = localStore(), storage: KeyValue = globalThis.localStorage): Promise<number> {
+/** fix15a (C15-23): what is wrong with the browser part of a project file (`local`, `records`), or null. Checked
+ * before the "Replace and open?" question, so the question never leads to "Restore failed". */
+export function backupProblem(value: unknown): string | null {
   const backup = value as Partial<Backup> | null;
   if (!backup || backup.format !== BACKUP_FORMAT || typeof backup.local !== 'object' || typeof backup.records !== 'object' || !backup.local || !backup.records) {
-    throw new Error('This is not a BETA Cutting Room backup file.');
+    return 'This is not a BETA Cutting Room backup file.';
   }
   for (const [key, text] of Object.entries(backup.local)) {
-    if (!workKey(key) || typeof text !== 'string') throw new Error(`Backup entry ${key} is not valid.`);
+    if (!workKey(key) || typeof text !== 'string') return `Backup entry ${key} is not valid.`;
   }
+  return null;
+}
+/** Replace this browser's BETA work with the backup. Returns the number of entries written. */
+export async function restoreBackup(value: unknown, store: LocalStore = localStore(), storage: KeyValue = globalThis.localStorage): Promise<number> {
+  const problem = backupProblem(value);
+  if (problem) throw new Error(problem);
+  const backup = value as Backup;
   const old = Array.from({ length: storage.length }, (_, i) => storage.key(i) ?? '').filter(workKey);
   for (const key of old) storage.removeItem(key);
   for (const key of await store.keys()) await store.remove(key);
@@ -84,4 +93,4 @@ export async function restoreBackup(value: unknown, store: LocalStore = localSto
   for (const [key, record] of Object.entries(backup.records)) await store.set(key, record);
   return Object.keys(backup.local).length + Object.keys(backup.records).length;
 }
-export const backupFileName = (now = new Date()): string => `beta-cutting-room-backup-${now.toISOString().slice(0, 10)}.json`;
+export const backupFileName = (now = new Date()): string => `beta-cutting-room-backup-${localDay(now.getTime())}.json`;

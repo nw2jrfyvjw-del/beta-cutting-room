@@ -1,19 +1,18 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import { FEEDBACK_CONFIG, STORAGE_KEYS } from './config';
-import { feedbackLanguages } from './i18n';
 import { isMilestone, rememberAsk, rememberWelcome, resetSessionMemory, shouldAsk, shouldShowWelcome, type KeyStore } from './memory';
 import { buildReport, detectOs, issueUrl, mailtoUrl, privacyHints, reportFileName, safeNumbers, SHORTENED_NOTE, TITLE_MAX,
   type FeedbackContext, type FeedbackInput, type MarkerNumbers } from './report';
 import en from './locales/en.json';
 
-const context: FeedbackContext = { screen: 'Marker editor', version: '0.4.0', platform: 'desktop', os: 'Windows', language: 'hi' };
+const context: FeedbackContext = { screen: 'Marker editor', version: '0.4.0', platform: 'desktop', os: 'Windows' };
 const input: FeedbackInput = { kind: 'bug', title: 'Nest button does nothing', details: 'I pressed Nest marker and nothing happened.', steps: '1. Open demo\n2. Press Nest', contact: '' };
 const bytes = (s: string) => new TextEncoder().encode(s).length;
 class Store implements KeyStore { data = new Map<string, string>(); getItem(k: string) { return this.data.get(k) ?? null; } setItem(k: string, v: string) { this.data.set(k, v); } }
 class BlockedStore implements KeyStore { getItem(): string | null { throw new Error('blocked'); } setItem(): void { throw new Error('blocked'); } }
 
 describe('report text', () => {
-  it('includes the type, screen, version, platform, OS and language', () => {
+  it('includes the type, screen, version, platform and OS', () => {
     const r = buildReport(input, context);
     expect(r.title).toBe('[Bug] Nest button does nothing');
     expect(r.body).toContain('**Type:** Bug report');
@@ -21,7 +20,7 @@ describe('report text', () => {
     expect(r.body).toContain('- BETA Cutting Room 0.4.0');
     expect(r.body).toContain('- Desktop app');
     expect(r.body).toContain('- Operating system: Windows');
-    expect(r.body).toContain('- App language: Hindi');
+    expect(r.body).not.toContain('language');
     expect(r.body).toContain('### Steps to repeat the problem\n1. Open demo\n2. Press Nest');
     expect(r.text.startsWith(`${r.title}\n\n${r.body}`)).toBe(true);
   });
@@ -150,15 +149,9 @@ describe('first run and the one-time ask', () => {
   });
 });
 
-describe('languages and platform', () => {
-  it('has every English string in Hindi and Tamil, marked for native review', () => {
-    const keys = Object.keys(en);
-    for (const code of ['hi', 'ta'] as const) {
-      const dict = feedbackLanguages[code];
-      expect(Object.keys(dict).sort()).toEqual([...keys].sort());
-      for (const key of keys) expect(dict[key]?.trim(), `${code}.${key}`).toBeTruthy();
-      expect(dict._status).toMatch(/Native .* review required/);
-    }
+describe('strings and platform', () => {
+  it('has no empty string', () => {
+    for (const [key, text] of Object.entries(en)) expect(text.trim(), key).not.toBe('');
   });
   it('detects only a coarse operating system name', () => {
     expect(detectOs('Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36')).toBe('Windows');

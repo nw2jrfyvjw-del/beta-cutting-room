@@ -74,6 +74,7 @@ fn defect(id: &str, along: f64, points: u8) -> RollDefect {
         points,
         defect_type: "hole".into(),
         action: DefectAction::CutAround,
+        decision: None,
     }
 }
 
@@ -581,4 +582,88 @@ fn realistic_forty_roll_portfolio_never_loses_to_first_come() {
         c.waste_saved_m.unwrap(),
         c.waste_saved_pct.unwrap()
     );
+}
+
+// fix13a (C13-04): flaws that are not accepted are cut out at spreading when asked.
+fn skipping() -> AllocationSettings {
+    AllocationSettings {
+        skip_defects: true,
+        ..AllocationSettings::default()
+    }
+}
+
+#[test]
+fn c13_04_skip_defects_ends_the_pass_before_a_flaw_and_accounts_the_loss() {
+    let mut r = register(&[10.0]);
+    r.rolls[0].defects.push(defect("d", 3.0, 1));
+    // Without skipping, the old plan lays straight over the flaw and warns.
+    let plain = allocate(&r, &[lay("a", 2.0, 4)], &AllocationSettings::default()).unwrap();
+    assert!(plain.lays[0].skips.is_empty());
+    assert!(
+        plain
+            .warnings
+            .iter()
+            .any(|w| w.contains("contains defects"))
+    );
+    assert_eq!(plain.defect_skip_waste_m, 0.0);
+    let p = allocate(&r, &[lay("a", 2.0, 4)], &skipping()).unwrap();
+    assert!(p.complete);
+    let l = &p.lays[0];
+    assert_eq!(l.skips.len(), 1);
+    let s = &l.skips[0];
+    assert_eq!(s.defect_ids, vec!["d".to_string()]);
+    assert_eq!(s.before_ply, 2);
+    close(s.from_m, 2.0);
+    close(s.to_m, 3.1 + SKIP_MARGIN_M);
+    close(s.lost_m, 1.1 + SKIP_MARGIN_M);
+    close(p.defect_skip_waste_m, s.lost_m);
+    for seg in &l.segments {
+        assert!(seg.roll_start_m + seg.length_m <= 3.0 + 1e-9 || seg.roll_start_m >= s.to_m - 1e-9);
+    }
+    close(p.total_used_m, 8.0 + s.lost_m);
+    close(p.total_waste_m, p.total_end_bits_m + s.lost_m);
+    assert!(!p.warnings.iter().any(|w| w.contains("contains defects")));
+    assert!(validate_plan(&r, &p).is_ok());
+    // JSON round trip keeps the skip, and the audit still holds.
+    let back: SpreadingPlan = serde_json::from_str(&serde_json::to_string(&p).unwrap()).unwrap();
+    assert!(validate_plan(&r, &back).is_ok());
+    // An accepted flaw is spread over without loss.
+    r.rolls[0].defects[0].action = DefectAction::Ignore;
+    let accepted = allocate(&r, &[lay("a", 2.0, 4)], &skipping()).unwrap();
+    assert!(accepted.lays[0].skips.is_empty());
+    // A flaw in the trim, outside the marker width, needs no skip.
+    r.rolls[0].defects[0].action = DefectAction::CutOut;
+    let mut narrow = lay("a", 2.0, 4);
+    narrow.fabric_width_mm = 90.0;
+    let trim = allocate(&r, &[narrow], &skipping()).unwrap();
+    assert!(trim.lays[0].skips.is_empty());
+}
+
+#[test]
+fn c13_04_skips_reduce_capacity_and_the_audit_rejects_unjustified_gaps() {
+    // 10 m holds five 2 m passes; a flaw at 5 m leaves room for four.
+    let mut r = register(&[10.0]);
+    r.rolls[0].defects.push(defect("d", 5.0, 2));
+    let p = allocate(&r, &[lay("a", 2.0, 5)], &skipping()).unwrap();
+    assert!(!p.complete);
+    assert_eq!(p.lays[0].allocated_plies, 4);
+    assert!(validate_plan(&r, &p).is_ok());
+    // Exact search and splicing paths skip too.
+    let mut two = register(&[6.0, 6.0]);
+    two.rolls[0].defects.push(defect("x", 1.0, 1));
+    let p = allocate(&two, &[lay("a", 2.0, 4)], &skipping()).unwrap();
+    assert!(p.complete);
+    assert!(validate_plan(&two, &p).is_ok());
+    // A gap with no flaw behind it is refused.
+    let clean = register(&[10.0]);
+    let mut fake = allocate(&clean, &[lay("a", 2.0, 2)], &skipping()).unwrap();
+    fake.lays[0].segments[1].roll_start_m = 3.0;
+    assert!(validate_plan(&clean, &fake).is_err());
+    // A listed skip that does not match the gap is refused.
+    let mut q = allocate(&r, &[lay("a", 2.0, 4)], &skipping()).unwrap();
+    q.lays[0].skips[0].to_m += 0.5;
+    assert!(validate_plan(&r, &q).is_err());
+    let mut q = allocate(&r, &[lay("a", 2.0, 4)], &skipping()).unwrap();
+    q.lays[0].skips.clear();
+    assert!(validate_plan(&r, &q).is_err());
 }

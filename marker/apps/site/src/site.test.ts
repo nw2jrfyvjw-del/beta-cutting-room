@@ -25,21 +25,22 @@ const ctx: BuildContext = { runs: loadRuns(files).runs, screens: new Set(['marke
 const home = homePage(ctx).value;
 
 describe('config', () => {
-  it('has a complete portable ZIP download', () => {
-    const p = site.downloads.portable;
-    // The lead updates the packages at release; URL and file name must name the same version.
-    const m = /^https:\/\/github\.com\/.+\/releases\/download\/v(\d+\.\d+\.\d+)\/BETA-Cutting-Room_(\d+\.\d+\.\d+)_windows-x64-portable\.zip$/.exec(p.url ?? '');
-    expect(m).not.toBeNull();
-    expect(m![1]).toBe(m![2]);
-    expect(p.url!.endsWith(p.file)).toBe(true);
-    expect(p.size).toMatch(/^\d+(\.\d+)? MiB$/);
-    expect(p.sha256).toMatch(/^[0-9a-f]{64}$/);
-  });
-
-  it('gives every download a size', () => {
+  it('names this version in every package, and links a package only with its size and checksum', () => {
+    // The maintainer fills url, size and sha256 together at release. Until then the site shows "Coming soon".
     for (const d of Object.values(site.downloads)) {
-      if (d.url) expect(d.size).toMatch(/MiB$/);
-      else expect(d.sha256).toBeNull();
+      expect(d.file).toContain(`_${site.version}_`);
+      if (d.url) {
+        const m = /^https:\/\/github\.com\/.+\/releases\/download\/v(\d+\.\d+\.\d+)\/(BETA-Cutting-Room_(\d+\.\d+\.\d+)_[^/]+)$/.exec(d.url);
+        expect(m).not.toBeNull();
+        expect(m![1]).toBe(site.version);
+        expect(m![3]).toBe(site.version);
+        expect(d.file.startsWith(m![2]!)).toBe(true);
+        expect(d.size).toMatch(/^\d+(\.\d+)? MiB$/);
+        expect(d.sha256).toMatch(/^[0-9a-f]{64}$/);
+      } else {
+        expect(d.size).toBeNull();
+        expect(d.sha256).toBeNull();
+      }
     }
   });
 
@@ -140,15 +141,15 @@ describe('home page', () => {
   it('says in one line what BETA is and who it is for, with Try and Download first', () => {
     const hero = home.slice(home.indexOf('class="hero'), home.indexOf('id="paths"'));
     expect(hero).toContain('<h1 class="hero-title">Free, open-source <span class="hl"><span class="nowrap">cutting-room</span> software</span> for garment factories</h1>');
-    expect(hero).toContain('Patterns, markers and cut plans, in your browser.');
+    expect(hero).toContain('Patterns, markers, cut plans, rolls and stock, in your browser, with a phone-first mode for small shops.');
     expect(hero.indexOf('Try it now, no install')).toBeGreaterThan(-1);
     expect(hero).toContain(`href="${site.tourUrl}"`);
     expect(hero).toContain('href="#download"');
     expect(site.tourUrl).toBe('app/#/tour');
   });
 
-  it('says it is a fun AI-assisted project and asks for help', () => {
-    expect(home).toContain('A fun project, built with modern AI tools');
+  it('says once that it is a fun AI-assisted project, and asks for help', () => {
+    expect(home.match(/fun project/gi)?.length).toBe(1);
     expect(home).toContain('A fun project, built with modern AI tools: we need your help');
     expect(home).toContain('BETA is young and not perfect yet.');
     expect(home).toContain('id="help"');
@@ -156,7 +157,7 @@ describe('home page', () => {
 
   it('offers three paths into the real app, each with a screenshot and three points', () => {
     const block = home.slice(home.indexOf('id="paths"'), home.indexOf('id="features"'));
-    for (const [id, href] of [['path-paper', 'app/#/quick'], ['path-pattern', 'app/#/style'], ['path-room', 'app/#/marker']]) {
+    for (const [id, href] of [['path-paper', 'app/#/shop'], ['path-room', 'app/#/home'], ['path-pattern', 'app/#/style']]) {
       const card = block.slice(block.indexOf(`id="${id}"`), block.indexOf('</article>', block.indexOf(`id="${id}"`)));
       expect(card).toContain(`href="${href}"`);
       expect(card.match(/<li>/g)?.length).toBe(3);
@@ -164,10 +165,11 @@ describe('home page', () => {
     }
   });
 
-  it('groups the features and marks what is new in 0.8, with an honest not-yet list', () => {
+  it('groups the features and marks what is new in 1.0, with an honest not-yet list', () => {
     const block = home.slice(home.indexOf('id="features"'), home.indexOf('id="benchmark"'));
-    for (const g of ['Pattern', 'Marker', 'Cutting room', 'Small factories']) expect(block).toContain(`<h3>${g}</h3>`);
-    expect(block.match(/New in 0\.8/g)?.length).toBeGreaterThanOrEqual(4);
+    for (const g of ['Small shop mode', 'Factory office', 'Marker', 'Pattern']) expect(block).toContain(`<h3>${g}</h3>`);
+    expect(block.match(/New in 1\.0/g)?.length).toBeGreaterThanOrEqual(4);
+    expect(block).not.toMatch(/New in 0\.[0-9]/);
     expect(block).toContain('Not yet, or not proven');
   });
 
@@ -188,10 +190,9 @@ describe('home page', () => {
 
   it('shows mean, median and win/tie/loss together, from the data, and claims no win', () => {
     const bench = home.slice(home.indexOf('id="benchmark"'), home.indexOf('id="privacy"'));
-    expect(bench).toMatch(/\+0\.42<\/span><small> pp<\/small>[\s\S]*Mean difference/);
-    expect(bench).toContain('−0.30');
-    expect(bench).toContain('25 wins');
-    expect(bench).toContain('32 losses');
+    expect(bench).toContain('behind Lectra on average');
+    expect(bench).toContain('1.0 has no new full Lectra run');
+    expect(bench).not.toMatch(/close to/i);
     expect(bench).toContain('−1.39');
     expect(bench).toContain('−1.57');
     expect(bench).toMatch(/77 wins[\s\S]*12 ties[\s\S]*211 losses/);
@@ -264,7 +265,6 @@ describe('all pages', () => {
       expect(doc).toContain('<main id="main"');
       expect(doc).toContain('Report a bug');
       expect(doc).toContain('Tell us what is missing');
-      expect(doc).toContain('A fun project, built with the help of modern AI tools.');
       expect(doc).toContain(`<meta property="og:image" content="${site.siteUrl}assets/brand/social-card.png">`);
       expect(doc).toContain('<meta property="og:image:width" content="1200">');
       expect(doc).toContain('<meta property="og:image:height" content="630">');

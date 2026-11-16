@@ -1,0 +1,20 @@
+/* First-visit mode chooser. Loaded with the entry script, so it is small and scoped to .mode-chooser. */
+.mode-chooser{--mc-bg:#f2f5f3;--mc-fg:#14201b;--mc-muted:#3b4a43;--mc-card:#fff;--mc-line:#c9d3ce;--mc-brand:#176b52;--mc-focus:#0b57d0;
+  min-height:100vh;min-height:100dvh;background:var(--mc-bg);color:var(--mc-fg);font:17px/1.45 "Segoe UI Variable Text","Segoe UI",system-ui,-apple-system,"Noto Sans",Roboto,Arial,sans-serif;display:grid;place-items:start center;padding:20px 16px 32px;box-sizing:border-box}
+:root[data-theme=dark] .mode-chooser{--mc-bg:#0e1412;--mc-fg:#e7eeea;--mc-muted:#b8c6bf;--mc-card:#17211d;--mc-line:#33423b;--mc-brand:#6fcca3;--mc-focus:#8ab4f8}
+@media (prefers-color-scheme:dark){:root[data-theme=system] .mode-chooser{--mc-bg:#0e1412;--mc-fg:#e7eeea;--mc-muted:#b8c6bf;--mc-card:#17211d;--mc-line:#33423b;--mc-brand:#6fcca3;--mc-focus:#8ab4f8}}
+.mode-chooser *{box-sizing:border-box}
+.mc-wrap{width:min(560px,100%)}
+.mc-brand{display:flex;align-items:center;gap:10px;margin:0 0 14px;font-size:18px}.mc-brand b{font-weight:700}
+.mode-chooser h1{font-size:24px;line-height:1.25;margin:4px 0 14px}
+.mc-cards{display:grid;gap:12px}
+.mc-card{display:flex;align-items:center;gap:14px;width:100%;min-height:112px;padding:14px;border-radius:14px;border:1px solid var(--mc-line);background:var(--mc-card);color:var(--mc-fg);font:inherit;text-align:start;cursor:pointer}
+.mc-card.mc-shop{border:2px solid var(--mc-brand)}
+.mc-card svg{flex:0 0 72px;width:72px;height:72px}
+.mc-card strong{display:block;font-size:21px;margin-bottom:3px}
+.mc-card small{display:block;font-size:15px;color:var(--mc-muted)}
+.mc-later{margin:14px 0 0;color:var(--mc-muted);font-size:15px}
+.mode-chooser button:focus-visible{outline:3px solid var(--mc-focus);outline-offset:2px}
+.mc-a{fill:var(--mc-brand)}.mc-b{fill:var(--mc-card)}.mc-c{fill:#f4b740}.mc-d,.mc-h{stroke:var(--mc-brand);stroke-width:3;fill:none;stroke-linecap:round}.mc-e{stroke:var(--mc-fg);stroke-width:3;fill:none;stroke-linecap:round}.mc-f{fill:none;stroke:var(--mc-fg);stroke-width:2.5}.mc-g{fill:#f4b740}
+@media (min-width:640px){.mc-cards{grid-template-columns:1fr 1fr}.mc-card{flex-direction:column;align-items:flex-start;min-height:220px}}
+body:has(> #app > .mode-chooser){margin:0}

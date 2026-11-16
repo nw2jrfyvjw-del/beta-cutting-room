@@ -12,13 +12,36 @@ function docRef(path: string, text?: string): Raw {
   return href ? ext(href, text ?? path) : html`${text ? html`${text} ` : ''}<code>${path}</code>`;
 }
 
+/** C14-24: runs before the 0.8 run used the older engine (0.4); they are kept for history, not as the current result. */
+export function isHistorical(run: Run): boolean { return run.date < '2026-10-28'; }
+
+/** C14-26: the public release whose source holds the engine of a run. The run files name development commits, which
+ * the public repository (one commit per release) does not have; the engine code is the same as in that release. */
+const RELEASE_OF: Record<string, string> = { a2d5de2: '0.4.0', '345f42e': '0.8.0', '9a852d2': '0.7.0' };
+export function releaseOf(revision: string | null | undefined): string | null { return revision ? RELEASE_OF[revision.slice(0, 7)] ?? null : null; }
+/** "0.4 engine", or "development engine" for a run before the first public release. */
+function engineName(run: Run): string { const r = releaseOf(run.software.engine_revision); return r ? `${r.split('.').slice(0, 2).join('.')} engine` : 'development engine'; }
+
 function statusBadge(run: Run): Raw {
+  if (run.status === 'final' && isHistorical(run)) return html`<span class="badge badge-sample">Historical · ${engineName(run)}</span>`;
   if (run.status === 'final') return html`<span class="badge badge-final">Final</span>`;
   if (run.status === 'provisional') return html`<span class="badge badge-provisional">Provisional${run.progress ? ` · ${run.progress.completed} of ${run.progress.planned} tasks` : ''}</span>`;
   return html`<span class="badge badge-sample">Sample data</span>`;
 }
 
 function diffText(v: number | null): string { return v === null ? 'not available' : `${signed(v)} pp`; }
+
+/** C14-55: one number format on the page. Run summaries copied from reports carry four decimals and a hyphen
+ * ("-0.7296"); show two decimals and a real minus sign, like every other figure ("−0.73"). */
+export function tidyNumbers(text: string): string {
+  return text.replace(/(^|[^\w.])(-?)(\d+\.\d{3,})\b/g, (_, pre: string, minus: string, num: string) => `${pre}${minus ? '\u2212' : ''}${Number(num).toFixed(2)}`);
+}
+
+/** C14-55: piece-count groups in number order (1–25, 26–75, 76–150, 151+), not text order. */
+function stratumOrder(label: string): number {
+  const m = /pieces:(\d+)/.exec(label);
+  return m ? Number(m[1]) : Number.MAX_SAFE_INTEGER;
+}
 
 /** Plain words for a mean difference against a reference. */
 function diffWords(v: number | null, refShort: string): string {
@@ -50,7 +73,7 @@ function conditions(run: Run): Raw {
     ['Parallel work', c.jobs && c.workers_per_task ? `${c.jobs} tasks at a time, ${c.workers_per_task} search threads each` : null],
     ['Seeds', c.seeds.length ? c.seeds.join(', ') : null],
     ['Background load', c.background_load],
-    ['BETA version', run.software.beta_version + (run.software.engine_revision ? ` (revision ${run.software.engine_revision})` : '')],
+    ['BETA version', releaseOf(run.software.engine_revision) ? `${releaseOf(run.software.engine_revision)} (source: public release v${releaseOf(run.software.engine_revision)}; the engine code is the same as in that run)` : run.software.beta_version],
     ['Engine', run.software.engine],
     ['Date', run.date],
     ['Notes', c.notes],
@@ -59,8 +82,14 @@ function conditions(run: Run): Raw {
 }
 
 function reproduceBlock(run: Run): Raw {
+  // fix16c (C16-29): a historical run whose source and converter are not public says so, instead of linking a
+  // development file the public repository does not have.
+  if (!run.reproduce.commands.length) return html`<details class="disclosure"><summary>How to repeat this run</summary>
+<p>This run used the development source and converter of ${run.date}. They are not public, so this exact run cannot be repeated. To run the same tasks with today’s engine, follow ${docRef(run.reproduce.doc)}.</p>
+${run.sources.length ? html`<p>Reports: ${run.sources.map((s, i) => html`${i ? ' · ' : ''}${docRef(s.url, s.label)}`)}</p>` : ''}
+</details>`;
   return html`<details class="disclosure"><summary>How to repeat this run</summary>
-<p>Run from the <code>marker/</code> folder of the source code. Full steps: ${docRef(run.reproduce.doc)}.</p>
+<p>Run from the <code>marker/</code> folder of the source code${releaseOf(run.software.engine_revision) ? html` of release <strong>v${releaseOf(run.software.engine_revision)}</strong> (download it from the releases page), or of the current source to test today’s engine on the same task IDs` : ''}. Full steps: ${docRef(run.reproduce.doc)}.</p>
 <pre><code>${run.reproduce.commands.join('\n')}</code></pre>
 ${run.sources.length ? html`<p>Reports: ${run.sources.map((s, i) => html`${i ? ' · ' : ''}${docRef(s.url, s.label)}`)}</p>` : ''}
 </details>`;
@@ -78,16 +107,16 @@ function runCard(run: Run): Raw {
   } else if (run.items.length && run.items.every((i) => i.beta_eff_pct !== null)) {
     chart = barChart({ title: 'Marker efficiency by garment', desc: 'Share of the marker area covered by pieces. Higher is better.', rows: run.items.map((i) => ({ label: i.id.charAt(0).toUpperCase() + i.id.slice(1), value: i.beta_eff_pct! })) });
   } else if (run.strata.length && hasRef) {
-    chart = divergingChart({ title: 'Mean difference by marker size and Lectra efficiency', desc: `BETA minus Lectra, in percentage points. ${run.strata[0]!.attempts} tasks in each row. Bars to the left mean BETA’s marker was longer.`, rows: run.strata.map((s) => ({ label: describeStratum(s.label), value: s.mean_diff_pp })) });
+    chart = divergingChart({ title: 'Mean difference by marker size and Lectra efficiency', desc: `BETA minus Lectra, in percentage points. ${run.strata[0]!.attempts} tasks in each row. Bars to the left mean BETA’s marker was longer.`, rows: [...run.strata].sort((a, b) => stratumOrder(a.label) - stratumOrder(b.label) || a.label.localeCompare(b.label)).map((s) => ({ label: describeStratum(s.label), value: s.mean_diff_pp })) });
   }
   return html`<article class="run-card${run.status !== 'final' ? ` run-${run.status}` : ''}" id="run-${run.id}-${run.status}">
   <header class="run-head">
-    <h3>${run.date === '2026-10-20' ? 'Historical 20 October: ' : ''}${run.title}</h3>
+    <h3>${isHistorical(run) ? `Historical (${engineName(run)}, ${dayMonth(run.date)}): ` : ''}${run.title}</h3>
     <div class="run-badges">${statusBadge(run)}</div>
   </header>
   ${run.status_note ? html`<p class="status-note">${run.status === 'provisional' ? html`<strong>Provisional:</strong> ` : ''}${run.status_note}</p>` : ''}
   ${run.progress && run.status === 'provisional' ? html`<div class="progress"><progress max="${run.progress.planned}" value="${run.progress.completed}">${run.progress.completed} of ${run.progress.planned}</progress><span>${run.progress.completed} of ${run.progress.planned} tasks finished</span></div>` : ''}
-  ${run.summary_text ? html`<p>${run.summary_text}</p>` : ''}
+  ${run.summary_text ? html`<p>${tidyNumbers(run.summary_text)}</p>` : ''}
   <div class="stat-row">
     ${hasRef ? html`<div class="stat"><span class="stat-value${(g.mean_diff_pp ?? 0) < 0 ? ' stat-neg' : ''}">${diffText(g.mean_diff_pp)}</span><span class="stat-label">Mean difference. ${g.label}. On average BETA is ${diffWords(g.mean_diff_pp, refShort)}.${g.median_diff_pp !== null ? ` Median task: ${signed(g.median_diff_pp)} pp.` : ''}</span></div>` : ''}
     ${g.mean_beta_eff_pct !== null && !hasRef ? html`<div class="stat"><span class="stat-value">${fmt(g.mean_beta_eff_pct)}%</span><span class="stat-label">Mean BETA efficiency. ${g.label}.</span></div>` : ''}
@@ -131,26 +160,27 @@ function wtlWords(g: Group): string {
  * Plain-English summary written from the data, whatever its sign. A positive mean is always
  * shown with its median and win/tie/loss, and never as a general win.
  */
-function lectraSummary(l60: Run | undefined, lm: Run | undefined): Raw {
+function lectraSummary(l60: Run | undefined, lm: Run | undefined, old60?: Run): Raw {
   const sentences: Raw[] = [];
-  const m = lm ? headlineGroup(lm) : undefined;
-  if (m && m.mean_diff_pp !== null) {
-    const median = m.median_diff_pp !== null ? `the median task was ${signed(m.median_diff_pp)} pp` : '';
-    const wtl = wtlWords(m);
-    const detail = [median, wtl ? `BETA ${wtl}` : ''].filter(Boolean).join(', and ');
-    if (m.mean_diff_pp > 0.1) {
-      sentences.push(html`<strong>No general win over Lectra.</strong> With Lectra’s recorded time per task, BETA’s mean was ${signed(m.mean_diff_pp)} pp${detail ? `, but ${detail}` : ''}.`);
-    } else if (m.mean_diff_pp < -0.1) {
-      sentences.push(html`<strong>BETA does not beat Lectra on this data.</strong> With Lectra’s recorded time per task, BETA’s markers were ${fmt(-m.mean_diff_pp)} efficiency points lower on average${detail ? `; ${detail}` : ''}.`);
-    } else {
-      sentences.push(html`<strong>About level with Lectra on average, not better.</strong> With Lectra’s recorded time per task, BETA’s mean was ${signed(m.mean_diff_pp)} pp${detail ? `; ${detail}` : ''}.`);
-    }
-  }
   const s = l60 ? headlineGroup(l60) : undefined;
-  if (s && s.mean_diff_pp !== null) {
+  if (l60 && s && s.mean_diff_pp !== null) {
+    const median = s.median_diff_pp !== null ? `, median ${signed(s.median_diff_pp)} pp` : '';
     const wtl = wtlWords(s);
-    sentences.push(html`With only 60 seconds per task, BETA’s mean was ${signed(s.mean_diff_pp)} pp${wtl ? ` (BETA ${wtl})` : ''}.`);
+    const lead = s.mean_diff_pp < -0.1 ? 'BETA is behind Lectra on average.' : 'No general win over Lectra.';
+    sentences.push(html`<strong>${lead}</strong> In the newest full run (${l60.date}, 60 seconds per task), BETA’s mean was ${signed(s.mean_diff_pp)} pp${median}${wtl ? `; BETA ${wtl}` : ''}.`);
   }
+  const m = lm ? headlineGroup(lm) : undefined;
+  if (lm && m && m.mean_diff_pp !== null) {
+    const median = m.median_diff_pp !== null ? `, median ${signed(m.median_diff_pp)} pp` : '';
+    const wtl = wtlWords(m);
+    sentences.push(html`An older run (${lm.date}, older engine) gave each task Lectra’s recorded time: mean ${signed(m.mean_diff_pp)} pp${median}${wtl ? `; BETA ${wtl}` : ''}. A mean above zero there does not mean most tasks improved.`);
+  }
+  // C14-24: the older engine's 60-second run on the same tasks, and why it is not compared with the 0.8 run.
+  const o = old60 ? headlineGroup(old60) : undefined;
+  if (old60 && o && o.mean_diff_pp !== null) {
+    sentences.push(html`The older engine’s own 60-second run (${old60.date}) gave ${signed(o.mean_diff_pp)} pp on the same 300 tasks. That is not a sign that 0.8 got worse: the 0.8 run used a busier shared server at a lower priority. Runs on different days are not comparable; only paired runs on one machine are (see “Release comparison” below, where 0.8 and 0.7 ran side by side).`);
+  }
+  sentences.push(html`<strong>1.0 has no new full Lectra run.</strong> Its nesting gains were measured against BETA’s own earlier versions only (see below).`);
   sentences.push(html`Equal seconds do not mean equal computing power: Lectra’s engine version and hardware are unknown, and these are sampled tasks, not all Lectra customers.`);
   const size = sizeSentence(l60);
   if (size) sentences.push(html`${size}`);
@@ -173,14 +203,20 @@ function sizeSentence(run: Run | undefined): string {
   return `At 60 seconds, small markers (up to 25 pieces) range from ${signed(Math.min(...small))} to ${signed(Math.max(...small))} pp across the efficiency groups. Markers with more than 75 pieces range from ${signed(Math.min(...large))} to ${signed(Math.max(...large))} pp.${worse}`;
 }
 
+/** "2026-10-19" -> "19 October": one date for a run everywhere on the page (C12-26). */
+const dayMonth = (date: string): string => {
+  const months = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
+  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(date);
+  return m ? `${Number(m[3])} ${months[Number(m[2]) - 1]}` : date;
+};
 export function benchmarkPage(ctx: BuildContext): Raw {
   const runs = ctx.runs;
   const l60 = pick(runs, 'lectra-60s-08') ?? pick(runs, 'lectra-60s'); const lm = pick(runs, 'lectra-matched'); const ac = pick(runs, 'academic-60s');
   const nonFinal = runs.some((r) => r.status !== 'final');
   const tiles: Raw[] = [];
-  if (lm) tiles.push(html`<div class="tile"><span class="tile-value">${diffText(headlineGroup(lm).mean_diff_pp)}</span><span class="tile-label">Historical 20 October: mean vs Lectra with Lectra’s own time per task (${headlineGroup(lm).valid} tasks)</span><span class="tile-sub">${tileDetail(headlineGroup(lm))}</span>${lm.status !== 'final' ? statusBadge(lm) : ''}</div>`);
-  if (l60) tiles.push(html`<div class="tile"><span class="tile-value">${diffText(headlineGroup(l60).mean_diff_pp)}</span><span class="tile-label">0.8, 28 October: mean vs Lectra at 60 seconds per task (${headlineGroup(l60).valid} tasks)</span><span class="tile-sub">${tileDetail(headlineGroup(l60))}</span>${l60.status !== 'final' ? statusBadge(l60) : ''}</div>`);
-  if (ac) tiles.push(html`<div class="tile"><span class="tile-value">${diffText(headlineGroup(ac).mean_diff_pp)}</span><span class="tile-label">vs the sparrow paper’s 20-minute means, with 60 seconds</span>${ac.status !== 'final' ? statusBadge(ac) : ''}</div>`);
+  if (l60) tiles.push(html`<div class="tile"><span class="tile-value${(headlineGroup(l60).mean_diff_pp ?? 0) < 0 ? ' is-neg' : ''}">${diffText(headlineGroup(l60).mean_diff_pp)}</span><span class="tile-label">Newest full run, 0.8.0, 28 October: mean vs Lectra at 60 seconds per task (${headlineGroup(l60).valid} tasks)</span><span class="tile-sub">${tileDetail(headlineGroup(l60))}</span>${l60.status !== 'final' ? statusBadge(l60) : ''}</div>`);
+  if (lm) tiles.push(html`<div class="tile"><span class="tile-value${(headlineGroup(lm).mean_diff_pp ?? 0) < 0 ? ' is-neg' : ''}">${diffText(headlineGroup(lm).mean_diff_pp)}</span><span class="tile-label">Older engine, ${dayMonth(lm.date)}: mean vs Lectra with Lectra’s own time per task (${headlineGroup(lm).valid} tasks)</span><span class="tile-sub">${tileDetail(headlineGroup(lm))}</span>${lm.status !== 'final' ? statusBadge(lm) : ''}</div>`);
+  if (ac) tiles.push(html`<div class="tile"><span class="tile-value${(headlineGroup(ac).mean_diff_pp ?? 0) < 0 ? ' is-neg' : ''}">${diffText(headlineGroup(ac).mean_diff_pp)}</span><span class="tile-label">vs the sparrow paper’s 20-minute means, with 60 seconds</span>${ac.status !== 'final' ? statusBadge(ac) : ''}</div>`);
   const lectraRuns = [l60, lm].filter((r): r is Run => r !== undefined);
   const valid = lectraRuns.reduce((s, r) => s + headlineGroup(r).valid, 0); const attempts = lectraRuns.reduce((s, r) => s + headlineGroup(r).attempts, 0);
   if (attempts) tiles.push(html`<div class="tile"><span class="tile-value">${valid} / ${attempts}</span><span class="tile-label">BETA layouts on Lectra tasks that passed the independent validator (${lectraRuns.map((r) => `${headlineGroup(r).attempts} at ${r.conditions.budget_s === null ? 'Lectra’s time' : `${r.conditions.budget_s} s`}`).join(', ')})</span></div>`);
@@ -191,14 +227,14 @@ export function benchmarkPage(ctx: BuildContext): Raw {
   const kindSection = (kind: Run['kind']) => runs.filter((r) => r.kind === kind && !isRelease(r)).map(runCard);
 
   return html`
-${pageHead('Benchmark', 'We publish how BETA markers compare with a commercial engine’s recorded results and with published research. Every number comes with its method, its assumptions and the commands to repeat it.', 'Honest, repeatable results')}
+${pageHead('Benchmark', 'We publish how BETA markers compare with a commercial engine’s recorded results and with published research. Every number comes with its method, its assumptions and the commands to repeat it on the public release source it used.', 'Honest, repeatable results')}
 
 ${nonFinal ? html`<div class="wrap"><div class="callout callout-warn" role="note"><h2 class="h-small">Data status</h2><p>Results marked <strong>Sample data</strong> are copied from our documented benchmark reports while the public export is prepared. Results marked <strong>Provisional</strong> come from a run that has not finished; they will change. Each result shows its label.</p></div></div>` : ''}
 
 ${section('summary', 'In short', html`
 <div class="tile-row">${tiles}</div>
 <div class="prose">
-  ${lectraSummary(l60, lm)}
+  ${lectraSummary(l60, lm, l60 && pick(runs, 'lectra-60s') !== l60 ? pick(runs, 'lectra-60s') : undefined)}
   <p>A <strong>percentage point (pp)</strong> is the difference between two efficiencies: 85% against 86% is 1 pp. At 85% efficiency, 1 pp is about 1.2% of marker length.</p>
   <p>We have <strong>no matched tests against Tukatech, Gerber or Optitex</strong>. Their markers are not in any public dataset. Send us your markers and we will compare on your styles.</p>
 </div>`)}
@@ -206,6 +242,20 @@ ${section('summary', 'In short', html`
 ${section('lectra', 'Lectra dataset: real client markers', html`
 <div class="prose"><p>The Lectra nesting dataset has 100,000 real nesting tasks from about 100 fashion customers. For each task it records the efficiency that <strong>Lectra’s own nesting engine</strong> reached. It is the only public source of commercial-engine results on real garment markers. We take a fixed, balanced sample, run BETA on the same pieces and fabric width, and compare.</p></div>
 ${kindSection('lectra')}`, { cls: 'section-alt' })}
+
+${section('since08', '1.0 against earlier BETA versions', html`
+<div class="prose">
+  <p>0.9 and 1.0 changed how BETA uses several processor cores. These runs compare BETA with its own earlier versions on the same cases. They are not a comparison with Lectra or any other company’s software.</p>
+  <div class="table-wrap" tabindex="0" role="region" aria-label="1.0 against earlier BETA versions"><table class="data-table">
+  <caption>Mean gain in marker efficiency (percentage points), same time limit</caption>
+  <thead><tr><th scope="col">Change</th><th scope="col">Test set</th><th scope="col">Mean gain</th><th scope="col">Better / same / worse</th></tr></thead>
+  <tbody>
+  <tr><th scope="row">0.9, four cores vs the 0.8 engine</th><td>100 public Lectra tasks, 60 s</td><td>+0.52</td><td>65 / 28 / 7</td></tr>
+  <tr><th scope="row">1.0, eight cores vs one core</th><td>28 frozen cases (19 Lectra tasks, 9 garments), 60 s, two seeds</td><td>+0.70</td><td>22 / 6 / 0</td></tr>
+  <tr><th scope="row">1.0 vs the 0.9 eight-core setting</th><td>same 28 cases</td><td>+0.98</td><td>12 / 12 / 4</td></tr>
+  </tbody></table></div>
+  <p>Shared server, eight CPUs; every layout passed the independent validator. Do not add these gains to the Lectra result above: the task sets, time limits and core counts differ. Details: ${docRef('marker/docs/benchmarks.md', 'benchmarks.md')}.</p>
+</div>`)}
 
 ${release.length ? section('release', 'Release comparison: this engine against the last release', html`
 <div class="prose"><p>The same tasks, time and seeds, run with this release’s engine and with the previous release. It shows what changed between releases. It is not a comparison with another company’s software.</p></div>
@@ -220,8 +270,8 @@ ${section('garments', 'Whole garments (FreeSewing)', html`
 ${kindSection('freesewing')}
 ${kindSection('other')}
 <div class="callout callout-plain">
-  <h3>One factory style (provisional, private)</h3>
-  <p>On one real knitwear style from an Indian factory, BETA’s marker was 4.6% to 6.7% shorter than the marker from the factory’s Gemini CAD. This is one style. The data is private, so you cannot repeat the test, and it does not show that BETA beats Gemini in general. We need more factory comparisons: <a href="index.html#samples">send us your markers</a>.</p>
+  <h3>Factory comparisons wanted</h3>
+  <p>We have no public comparison on real factory styles yet. Send us 3 to 5 styles with the marker your CAD made, and we will compare them privately: <a href="index.html#help">how to send them</a>.</p>
 </div>`, { cls: 'section-alt' })}
 
 ${section('method', 'Method', html`

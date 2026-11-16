@@ -4,12 +4,12 @@
   "title": "Lectra dataset, 60 seconds per task",
   "kind": "lectra",
   "status": "sample",
-  "status_note": "Sample data copied from the documented round-2 results (marker/docs/benchmarks.md). The benchmark runner's own export replaces this file.",
+  "status_note": "Sample data copied from the documented results of 18 October 2026 (marker/docs/benchmarks.md). The benchmark runner's own export replaces this file.",
   "order": 10,
   "date": "2026-10-18",
   "summary_text": "300 real client tasks. BETA had 60 seconds per task. Lectra's figure comes from its own engine, which ran for about five minutes.",
   "software": {
-    "beta_version": "0.2 (round 2)",
+    "beta_version": "0.2 (18 October 2026)",
     "engine_revision": "3022b1285ff7",
     "engine": "sparrow 0.3.0 on jagua-rs 1.0 (unmodified), BETA garment rules, independent validator"
   },
@@ -248,11 +248,11 @@
   },
   "sources": [
     {
-      "label": "Round-2 60-second report",
+      "label": "60-second report, 18 October 2026",
       "url": "marker/bench/results/2026-10-18-lectra-60s.md"
     },
     {
-      "label": "Round-2 policy audit",
+      "label": "Conversion audit, 18 October 2026",
       "url": "marker/bench/results/2026-10-18-lectra-round2-policy.md"
     }
   ]

@@ -7,7 +7,7 @@ Please follow our [Code of Conduct](CODE_OF_CONDUCT.md).
 ## You do not need to write code
 
 - Describe one confusing step, with the screen name and expected result.
-- Review Hindi/Tamil with a native-speaking factory operator.
+- Tell us which words a factory operator finds unclear, with the screen name.
 - Check print scale or try one small order and report measured results.
 - Improve a guide or send a permission-cleared synthetic example.
 
@@ -41,29 +41,41 @@ and handling with the maintainer before sharing non-public evidence.
 
 ## Local checks
 
-Use the toolchain and WASM build steps in [INSTALL.md](marker/docs/INSTALL.md).
+Follow the "Build from source" steps in the [README](README.md#build-from-source)
+(toolchain details: [INSTALL.md](marker/docs/INSTALL.md#build-from-source)).
 Run npm commands from the repository root and Cargo commands in the indicated
-workspace. Put Cargo output outside the checkout; use three jobs on shared PCs.
+workspace. Put Cargo output outside the checkout or in the git-ignored
+`target/`; use three jobs on shared PCs. [CI](.github/workflows/ci.yml) runs the
+same steps on every pull request.
 
 ```sh
-npm install
+npm ci
 npm test
 npm run typecheck
 ```
 
-In `marker/` and then `pattern/`:
+After a Rust change, rebuild the WASM modules with
+`npm run build:static -w @beta/marker-web` and run `npm test` again. Then in
+`marker/`:
+
+```sh
+export RUST_TEST_THREADS=3
+cargo test --workspace --exclude beta-cutting-room
+cargo clippy --workspace --exclude beta-cutting-room --all-targets -- -D warnings
+```
+
+and in `pattern/`:
 
 ```sh
 cargo test --workspace
 cargo clippy --workspace --all-targets -- -D warnings
 ```
 
-The Marker workspace includes Windows desktop dependencies. Linux server-only
-work may need targeted crates; report that scope. Rebuild each affected WASM
-module and run real-WASM checks when its Rust source changes. Use
-[release gates](marker/docs/RELEASE-CHECKLIST.md) for distributable changes.
-For docs-only changes, check relative links, paths, privacy and wording;
-app builds are not evidence for prose.
+The Windows desktop crate (`beta-cutting-room`) needs the web build first; see
+INSTALL. Use [factory acceptance checklist](marker/docs/FACTORY-ACCEPTANCE.md) for
+distributable changes. For docs-only changes, check relative links, paths,
+privacy and wording; `bash marker/deploy/clean-clone-check.sh` checks every
+relative link in a fresh export. App builds are not evidence for prose.
 
 ## Licences and benchmark claims
 

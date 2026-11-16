@@ -12,19 +12,25 @@ pub struct Args {
     /// Input job JSON.
     pub job: PathBuf,
     /// Search budget in seconds.
-    #[arg(long = "time", default_value_t = 60.0)]
-    pub time_limit_s: f64,
+    #[arg(long = "time")]
+    pub time_limit_s: Option<f64>,
+    /// Independent CPU searches; default is physical cores minus one.
+    #[arg(long)]
+    pub cores: Option<usize>,
+    /// quick (30 s), production (120 s), overnight (900 s).
+    #[arg(long, default_value = "quick")]
+    pub preset: beta_marker_nest::production::QualityPreset,
     /// Random seed.
     #[arg(long)]
     pub seed: Option<u64>,
-    /// Separator worker threads.
+    /// With --runs: separator workers. Otherwise an alias for --cores.
     #[arg(long)]
     pub workers: Option<usize>,
     /// Stop after repeated unsuccessful search attempts.
     #[arg(long)]
     pub early_termination: bool,
-    /// Independent seeded runs sharing the search budget.
-    #[arg(long, default_value_t = 1)]
+    /// Legacy portfolio scheduler for reproducibility. Omit for the native CPU pool.
+    #[arg(long, default_value_t = 0)]
     pub runs: u32,
     /// Experimentally compare search strategies; ordinary search remains the default.
     #[arg(long)]
@@ -35,9 +41,18 @@ pub struct Args {
     /// Start the search from this earlier result JSON.
     #[arg(long)]
     pub warm_start: Option<PathBuf>,
+    /// Emit each checked best layout as a JSON line on stderr.
+    #[arg(long)]
+    pub progress_json: bool,
     /// Output result JSON.
     #[arg(short, long)]
     pub output: PathBuf,
+    /// Benchmark only: CPU allocation plan as JSON (see PortfolioPlan).
+    #[arg(long, hide = true)]
+    pub portfolio: Option<String>,
+    /// Benchmark only: write the portfolio coordinator record to this file.
+    #[arg(long, hide = true)]
+    pub trace: Option<PathBuf>,
 }
 
 /// Run the command. Errors reach main and produce exit status 1.
@@ -65,7 +80,7 @@ pub fn run(args: Args) -> Result<()> {
             .join("; ")
     );
     let options = NestOptions {
-        time_limit_s: args.time_limit_s,
+        time_limit_s: args.time_limit_s.unwrap_or_else(|| args.preset.seconds()),
         seed: args.seed,
         workers: args.workers,
         early_termination: args.early_termination,
@@ -85,8 +100,53 @@ pub fn run(args: Args) -> Result<()> {
             "Adaptive strategy trials do not support stripe/check or shade matching. Use ordinary search."
         );
         beta_marker_nest::nest_adaptive_with_progress(&job, &options, |_| {})?
-    } else {
+    } else if args.runs > 0 {
         nest(&job, &options)?
+    } else {
+        use std::sync::{
+            Arc,
+            atomic::{AtomicBool, Ordering},
+        };
+        let cancel = Arc::new(AtomicBool::new(false));
+        let signal = Arc::clone(&cancel);
+        ctrlc::set_handler(move || signal.store(true, Ordering::Relaxed))?;
+        let production = beta_marker_nest::production::ProductionOptions {
+            nest: options,
+            cores: args.cores.or(args.workers),
+            preset: args.preset,
+            portfolio: args
+                .portfolio
+                .as_deref()
+                .map(serde_json::from_str)
+                .transpose()
+                .context("invalid portfolio plan JSON")?,
+        };
+        let mut trace = beta_marker_nest::production::PortfolioTrace::default();
+        let result = beta_marker_nest::production::nest_with_engine_traced(
+            &job,
+            &production,
+            &cancel,
+            |progress| {
+                if args.progress_json
+                    && let Ok(line) = serde_json::to_string(&progress)
+                {
+                    eprintln!("{line}");
+                }
+            },
+            |job, options, tuning, progress| {
+                if beta_marker_match::needs_rules(job) {
+                    beta_marker_match::nest_with_rules_and_progress(job, options, progress)
+                } else {
+                    beta_marker_nest::production::tuned(job, options, tuning, progress)
+                }
+            },
+            &mut trace,
+        );
+        if let Some(path) = &args.trace {
+            std::fs::write(path, serde_json::to_vec(&trace)?)
+                .with_context(|| format!("could not write {}", path.display()))?;
+        }
+        result?
     };
     let mut writer = BufWriter::new(
         File::create(&args.output)
@@ -102,8 +162,10 @@ pub fn run(args: Args) -> Result<()> {
         result.efficiency * 100.0,
         result.runtime_s
     );
-    for warning in &result.warnings {
-        eprintln!("Warning: {warning}");
+    if !args.progress_json {
+        for warning in &result.warnings {
+            eprintln!("Warning: {warning}");
+        }
     }
     Ok(())
 }

@@ -214,7 +214,6 @@ const ACTIONS = {
       const jsClick = (sel) => p.evaluate((sel) => document.querySelector(sel).click(), sel);
       await jsClick('button[data-screen="8"]');
       await h.waitFor(() => !document.querySelector('#floor-status')?.textContent.includes('Loading') && !document.querySelector('#screen-8')?.hasAttribute('aria-busy'));
-      await jsClick('#floor-use-rolls'); await h.sleep(300);
       await jsClick('[data-floor-page="spreading"]');
       await h.waitFor(() => document.querySelectorAll('[data-floor-roll]').length >= 2);
       for (const [id, v] of [['floor-lay-id', 'DEMO-LAY-01'], ['floor-order', 'SAMPLE-ORDER'], ['floor-plies', 20], ['floor-date', '2026-10-20']]) await setValue(p, `#${id}`, v);
@@ -325,8 +324,8 @@ const takes = {
 {
   const p = takes.app.page;
   await p.goto(appUrl.href);
-  await p.waitForFunction(() => document.querySelector('#server-status')?.classList.contains('connected') && document.querySelector('#wasm-status')?.textContent.includes('Rust WASM is active'), null, { timeout: 60000 });
-  await p.selectOption('#app-theme', 'light'); await p.selectOption('#app-language', 'en');
+  await p.waitForFunction(() => document.querySelector('#server-status')?.classList.contains('connected') && document.querySelector('#wasm-status')?.textContent.includes('Checks are on'), null, { timeout: 60000 });
+  await p.selectOption('#app-theme', 'light');
   await p.locator('button[data-screen="0"]').first().click(); await sleep(500);
   await p.evaluate(() => { localStorage.setItem('beta-plan-defaults-video', '1'); });
   // Advanced cut-plan limits are set before recording; the scene types only what the narration names.

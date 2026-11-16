@@ -35,4 +35,4 @@ scikit-learn's [pinned upstream licence](https://github.com/scikit-learn/scikit-
 was also checked. Existing numerical wheels carry their own third-party notices;
 training packages are not bundled into the product. The Python version pins are
 in `tools/requirements-training.txt`. No Linfa, GPU or non-permissive dependency
-was introduced. Cargo.lock is deliberately left to the lead.
+was introduced. Cargo.lock is deliberately left to the maintainer.

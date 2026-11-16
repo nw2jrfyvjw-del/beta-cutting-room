@@ -362,6 +362,7 @@ impl Proposer {
         }
         let metrics = beta_marker_core::compute_metrics(&job, &placements);
         let result = MarkerResult {
+            search: None,
             format: RESULT_FORMAT.into(),
             job_name: source.name.clone(),
             width: job.fabric.width,

@@ -23,7 +23,7 @@ export async function runRollAuditChecks() {
   const register = structuredClone(fixture.register);
   register.rolls[0].id = 'AUDIT-R1'; register.rolls[0].defects = [];
   await upload('roll-file', 'AUDIT.JSON', register);
-  await until(() => $('roll-status').textContent.includes('1 rolls imported'), 'uppercase JSON import');
+  await until(() => $('roll-status').textContent.includes('AUDIT.JSON') && $('roll-table').textContent.includes('AUDIT-R1'), 'uppercase JSON import');
   assert($('roll-table').textContent.includes('AUDIT-R1'), 'uppercase JSON register imports');
   set('spread-source-select', 'marker', 'change'); set('spread-plies', 2);
   set('inspection-limit', 40); set('inspection-unit', 'per100_square_yards'); set('shrink-band', 2);
@@ -68,7 +68,7 @@ export async function runRollAuditChecks() {
   // Reconcile actual use using original fixture geometry, including the saved lay.
   set('report-issued', 42); set('report-end', 0); set('report-pieces', 2); set('report-area', 800); set('report-allowance', 0);
   $('report-form').requestSubmit();
-  await until(() => $('bundle-status').textContent === 'Cutting report reconciled by Rust.', 'cutting report');
+  await until(() => $('bundle-status').textContent === 'Cutting report reconciled.', 'cutting report');
   assert(!$('bundle-status').classList.contains('error-text'), 'measured report reconciles the saved bundle source');
   return { checks: [...checks], bundleLay: identity.lay, report: $('report-result').textContent };
 }
@@ -86,8 +86,8 @@ export async function runIncompletePlanCheck() {
 }
 
 export async function runCompareChecks() {
-  const response = await fetch('/api/export?format=plt', { method: 'POST', body: JSON.stringify({ job: fixture.job, result: fixture.result }) });
-  if (!response.ok) throw new Error('Original fixture PLT export failed.');
+  const response = await fetch('/api/export?format=plt', { method: 'POST', headers: {'Content-Type':'application/json'}, body: JSON.stringify({ job: fixture.job, result: fixture.result }) });
+  if (!response.ok) throw new Error('Original fixture PLT export failed: '+response.status+' '+await response.text());
   screen(2); set('compare-width', fixture.job.fabric.width); set('compare-time', 0.1);
   await upload('compare-file', 'original.plt', await response.text());
   await until(() => $('compare-status').textContent.includes('Current CAD marker loaded.'), 'PLT import in Compare');

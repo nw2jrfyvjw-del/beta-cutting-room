@@ -1,5 +1,5 @@
 //! A4 overview and sticker sheets. All page sizes are explicit millimetres.
-use crate::{ExportOptions, pdf, scene, workbook};
+use crate::{ExportOptions, pdf, scene};
 use anyhow::ensure;
 use beta_marker_core::{Job, MarkerResult};
 use serde::{Deserialize, Serialize};
@@ -30,15 +30,10 @@ impl Default for LabelOptions {
     }
 }
 fn text(out: &mut String, x: f64, y: f64, width: f64, value: &str, font: f64) -> std::fmt::Result {
-    let value = scene::ascii(value);
-    let size = font.min(width * PT / (value.len().max(1) as f64 * 0.6));
-    writeln!(
-        out,
-        "BT /F1 {size} Tf 1 0 0 1 {} {} Tm ({}) Tj ET",
-        x * PT,
-        y * PT,
-        pdf::escaped(&value)
-    )
+    // C14-29: names in other scripts are pictures; the font shrinks so the line fits.
+    let size = font.min(width * PT / pdf::width_ems(value).max(0.6));
+    pdf::show(out, size, x * PT, y * PT, value);
+    Ok(())
 }
 /// Make one sticker per placement (copy and bundle numbers are zero-based).
 /// This labels physical placements, not every layer cut under that placement.
@@ -66,6 +61,7 @@ pub fn to_labels_pdf(
     ensure!(w >= 30. && h >= 20., "Labels must be at least 30 x 20 mm.");
     let per_page = opts.rows as usize * opts.columns as usize;
     let pieces: HashMap<_, _> = job.pieces.iter().map(|p| (p.id.as_str(), p)).collect();
+    pdf::new_doc();
     let mut contents = Vec::new();
     for chunk in result.placements.chunks(per_page) {
         let mut out = String::from("0 0 0 RG 0.25 w\n");
@@ -79,16 +75,18 @@ pub fn to_labels_pdf(
             let lines = [
                 format!("Style: {}", p.style.as_deref().unwrap_or(&job.name)),
                 format!("Size: {}", p.size.as_deref().unwrap_or("unsized")),
-                format!(
-                    "Bundle: {}",
-                    pl.bundle
-                        .map(|b| b.to_string())
-                        .unwrap_or_else(|| "unassigned".into())
-                ),
+                format!("Bundle: {}", {
+                    let b = scene::bundle_numbers(pl);
+                    if b.is_empty() {
+                        "not assigned".into()
+                    } else {
+                        b
+                    }
+                }),
                 format!("Piece: {}", p.name),
                 format!(
                     "Copy: {}{}",
-                    pl.copy,
+                    u64::from(pl.copy) + 1,
                     if pl.mirrored { " (mirrored)" } else { "" }
                 ),
             ];
@@ -96,11 +94,15 @@ pub fn to_labels_pdf(
             let wrapped: Vec<String> = lines
                 .iter()
                 .flat_map(|line| {
-                    let ascii = scene::ascii(line);
-                    ascii
-                        .as_bytes()
+                    let line = scene::single_line(line);
+                    // A line with a name in another script stays one line (it shrinks to fit).
+                    if !beta_marker_core::pdf_text::is_latin(&line) {
+                        return vec![line];
+                    }
+                    line.chars()
+                        .collect::<Vec<_>>()
                         .chunks(capacity.max(1))
-                        .map(|chunk| String::from_utf8_lossy(chunk).into_owned())
+                        .map(|chunk| chunk.iter().collect::<String>())
                         .collect::<Vec<_>>()
                 })
                 .collect();
@@ -128,9 +130,81 @@ pub fn to_labels_pdf(
     }
     pdf::paper_pages(&contents, 210., 297.)
 }
+/// The facts of a mini-marker report, rounded for reading (C14-78).
+fn mini_rows(job: &Job, result: &MarkerResult) -> Vec<(String, String)> {
+    let effective = beta_marker_core::rules::effective_job(job);
+    let m = beta_marker_core::compute_metrics(&effective, &result.placements);
+    let mut rows: Vec<(String, String)> = vec![];
+    let title = job.meta.get("beta_title");
+    for (key, label) in [
+        ("style", "Style"),
+        ("order", "Order"),
+        ("fabric", "Fabric"),
+        ("plies", "Plies"),
+    ] {
+        if let Some(v) = title.and_then(|t| t.get(key)) {
+            let v = v
+                .as_str()
+                .map(str::to_owned)
+                .unwrap_or_else(|| v.to_string());
+            if !v.trim().is_empty() && v != "null" {
+                rows.push((label.into(), scene::single_line(&v)));
+            }
+        }
+    }
+    let garments: u32 = job.order.as_ref().map_or(0, |o| o.sizes.values().sum());
+    if let Some(o) = &job.order {
+        let mut sizes: Vec<(&String, &u32)> = o.sizes.iter().filter(|(_, n)| **n > 0).collect();
+        sizes.sort_by(|a, b| {
+            let (x, y) = (
+                beta_marker_core::rules::size_order_key(a.0),
+                beta_marker_core::rules::size_order_key(b.0),
+            );
+            x.0.cmp(&y.0)
+                .then(x.1.total_cmp(&y.1))
+                .then_with(|| x.2.cmp(&y.2))
+        });
+        rows.push((
+            "Sizes".into(),
+            sizes
+                .iter()
+                .map(|(s, n)| format!("{s} x {n}"))
+                .collect::<Vec<_>>()
+                .join(", "),
+        ));
+    }
+    rows.push((
+        "Fabric width".into(),
+        format!("{:.1} cm", job.fabric.width / 10.),
+    ));
+    let pass = beta_marker_core::rules::marker_pass_length_mm(job, m.length);
+    rows.push(("Marker length".into(), format!("{:.3} m", m.length / 1000.)));
+    rows.push(("Length per pass".into(), format!("{:.3} m", pass / 1000.)));
+    rows.push(("Efficiency".into(), format!("{:.1} %", m.efficiency * 100.)));
+    if garments > 0 {
+        rows.push(("Garments".into(), garments.to_string()));
+        rows.push((
+            "Fabric per garment".into(),
+            format!("{:.3} m", pass / 1000. / f64::from(garments)),
+        ));
+    }
+    rows.push((
+        "Lay".into(),
+        format!("{:?}", job.fabric.layout).replace("Open", "Open, face up"),
+    ));
+    rows.push((
+        "Gaps".into(),
+        format!(
+            "{} mm between pieces, {} mm at the edges",
+            job.spacing.piece_gap, job.spacing.edge_gap
+        ),
+    ));
+    rows
+}
 /// Make a single A4 overview. The drawing is scaled to fit; this PDF is not a
 /// cutting pattern. A summary table states recomputed dimensions and consumption.
 pub fn to_mini_marker_pdf(job: &Job, result: &MarkerResult) -> anyhow::Result<Vec<u8>> {
+    pdf::new_doc();
     let mut scene = scene::build(
         job,
         result,
@@ -141,17 +215,26 @@ pub fn to_mini_marker_pdf(job: &Job, result: &MarkerResult) -> anyhow::Result<Ve
     )?;
     scene.texts.retain(|t| !t.footer);
     let mut out = String::from("0 0 0 RG 0.4 w\n");
+    // C14-78: a one-page marker report: title, the order facts of the plot title block, rounded values.
     text(
         &mut out,
         10.,
         282.,
         190.,
-        "MINI MARKER - overview only",
+        &format!("Marker report: {}", scene::single_line(&job.name)),
         16.,
     )?;
-    let summary = workbook::summary(job, result);
+    text(
+        &mut out,
+        10.,
+        276.,
+        190.,
+        "Overview only, not to scale. Print full size from Plot and print.",
+        9.,
+    )?;
+    let summary = mini_rows(job, result);
     for (row, (key, value)) in summary.iter().take(12).enumerate() {
-        let y = 272. - row as f64 * 6.;
+        let y = 268. - row as f64 * 6.;
         text(&mut out, 10., y, 67., key, 9.)?;
         text(&mut out, 80., y, 120., value, 9.)?;
         writeln!(

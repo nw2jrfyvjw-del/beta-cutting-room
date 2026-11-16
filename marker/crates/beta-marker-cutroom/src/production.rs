@@ -123,7 +123,7 @@ pub struct CostingSheet {
     pub planned_garments: u64,
     /// Marker length times plies, excluding end allowance.
     pub net_marker_m: f64,
-    /// Head/tail allowance across all plies.
+    /// Head/tail allowance and cloth needed to complete stripe repeats across all passes.
     pub end_loss_m: f64,
     /// Physical stock overlap at splices.
     pub splice_loss_m: f64,
@@ -380,15 +380,16 @@ pub fn build(input: &ReportInput) -> Result<ReportPack> {
                     .context("Spread is missing a source lay")
             })
             .transpose()?;
+        let pass_mm = beta_marker_core::rules::pass_length_mm(
+            beta_marker_core::rules::stripe_repeat_mm(&job),
+            checked.length,
+            input.plan.options.end_allowance_mm,
+        );
         if let Some(spread) = allocated {
             ensure!(
                 spread.lay.plies == lay.passes
                     && (spread.lay.fabric_width_mm - input.job.fabric.width).abs() < 0.01
-                    && (spread.lay.marker_length_m
-                        - (lay.marker_length_mm + 2.0 * input.plan.options.end_allowance_mm)
-                            / 1000.0)
-                        .abs()
-                        < 1e-7,
+                    && (spread.lay.marker_length_m - pass_mm / 1000.0).abs() < 1e-7,
                 "Spread request differs from the source plan."
             );
         }
@@ -399,7 +400,7 @@ pub fn build(input: &ReportInput) -> Result<ReportPack> {
             *made.entry(s.clone()).or_default() += u64::from(n);
         }
         net += checked.length * f64::from(lay.passes) / 1000.0;
-        end_loss += 2.0 * input.plan.options.end_allowance_mm * f64::from(lay.passes) / 1000.0;
+        end_loss += (pass_mm - checked.length) * f64::from(lay.passes) / 1000.0;
         let rolls: Vec<_> = allocated
             .into_iter()
             .flat_map(|l| l.allocations.iter().map(|r| r.roll_id.clone()))

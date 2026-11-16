@@ -1,4 +1,4 @@
-# BETA Cutting Room desktop 0.7.0
+# BETA Cutting Room desktop
 
 A Windows x64 Tauri 2 application. The existing Cutting Room interface runs in the Windows WebView2 control. Rust calls the BETA crates directly. There is no HTTP server, runtime CDN, telemetry or updater. A strict content security policy and a navigation guard block remote pages. Only local event permissions are granted to the main window. Native file commands reject UNC paths.
 
@@ -18,11 +18,11 @@ Save a PDF, then use **Open last PDF to print**. The default Windows PDF viewer 
 
 Autosave runs every five seconds when operations are idle and state changes. A synced temporary file and the previous good backup protect replacement. **Recover autosave** appears when a recovery snapshot is available; it restores the saved project explicitly. Up to five seconds of idle edits, or changes during an active operation, may be absent after a crash. There is no background cloud storage. Recovery is retained across normal closes too.
 
-Settings, recovery, the WebView profile and 15 recent paths live under the app's local data directory. `BETA_DATA_DIR` redirects them into its `desktop` subdirectory. Settings include the default import fabric width in mm, a dimension summary in mm/cm/inch, plotter units per mm, a generic cutter ISO profile, nesting worker threads and English. Planning keeps its existing two-worker budget. Other geometry entry fields retain their labelled units. Hindi and Tamil are visible future placeholders. ISO commands must be verified for the actual controller.
+Settings, recovery, the WebView profile and 15 recent paths live under the app's local data directory. `BETA_DATA_DIR` redirects them into its `desktop` subdirectory. Settings include the default import fabric width in mm, a dimension summary in mm/cm/inch, plotter units per mm, a generic cutter ISO profile, and nesting worker threads. Planning keeps its existing two-worker budget. Other geometry entry fields retain their labelled units. ISO commands must be verified for the actual controller.
 
 ## Build
 
-Prerequisites: a Windows x64 Rust toolchain and matching linker/build tools, Node/npm, `wasm32-unknown-unknown`, a matching wasm-bindgen CLI and WebView2. Use external directories for shared-machine tools, Cargo output and npm cache. From the repository root in PowerShell, set your assigned paths:
+Prerequisites: a Windows x64 Rust toolchain and matching linker/build tools, Node/npm, `wasm32-unknown-unknown`, a matching wasm-bindgen CLI and WebView2. Keep Cargo output and the npm cache outside the source tree. From the repository root in PowerShell, set your own paths:
 
 ```powershell
 $env:CARGO_TARGET_DIR = '<external Cargo output>'
@@ -36,26 +36,26 @@ npm run build -w @beta/marker-desktop
 
 NSIS compression is explicitly zlib. The optional NSIS LZMA compressor uses CPL-1.0 and is not used in this installer.
 
-The npm workspace is already matched by root `marker/apps/*`; no root package edit is needed. The build checks dependency licences, builds both Rust WASM modules, builds the shared web assets, compiles the native executable and produces an x64 NSIS installer under `$env:CARGO_TARGET_DIR/release/bundle/nsis/`. Tauri's NSIS tools cache is redirected under `$env:BETA_TOOLS_DIR/tauri-bundler`. This machine uses Rust 1.98.1 with the Windows GNU toolchain. The GNU package includes WebView2Loader.dll; the executable imports no MinGW runtime DLL. MSVC is also a standard Tauri build option. The first build needs network access to fetch build dependencies and installer tools; the installed product works offline. `npm run dev -w @beta/marker-desktop` starts the usual local Vite development server only for development.
+The npm workspace is already matched by root `marker/apps/*`; no root package edit is needed. The build checks dependency licences, builds both Rust WASM modules, builds the shared web assets, compiles the native executable and produces an x64 NSIS installer under `$env:CARGO_TARGET_DIR/release/bundle/nsis/`. Tauri's NSIS tools cache is redirected under `$env:BETA_TOOLS_DIR/tauri-bundler`. Release builds use the Windows GNU toolchain of stable Rust. The GNU package includes WebView2Loader.dll; the executable imports no MinGW runtime DLL. MSVC is also a standard Tauri build option. The first build needs network access to fetch build dependencies and installer tools; the installed product works offline. `npm run dev -w @beta/marker-desktop` starts the usual local Vite development server only for development.
 
-The desktop crate currently has its own workspace. When moving it into the Marker workspace, the lead must also move both `[patch.crates-io]` entries to the Marker root. See `DESKTOP_REPORT.md` for the exact lines. Do not drop these patches: the unmodified Tauri graph brings additional MPL-2.0 packages that the project licence policy excludes. Our original Apache-2.0 `dom_query` and `option-ext` adapters replace only the small interfaces Tauri/dirs-sys use. The HTML adapter delegates parsing and escaping to MIT/Apache-2.0 html5ever/RcDom; its selector subset is tested and Tauri codegen versions are pinned. Re-audit and extend those tests before a Tauri upgrade. No jagua-rs source is patched.
+The desktop crate (`beta-cutting-room`) is a member of the Marker workspace (`marker/Cargo.toml`). Two `[patch.crates-io]` entries there replace `dom_query` and `option-ext`. Do not drop these patches: the unmodified Tauri graph brings additional MPL-2.0 packages that the project licence policy excludes. Our original Apache-2.0 `dom_query` and `option-ext` adapters replace only the small interfaces Tauri/dirs-sys use. The HTML adapter delegates parsing and escaping to MIT/Apache-2.0 html5ever/RcDom; its selector subset is tested and Tauri codegen versions are pinned. Re-audit and extend those tests before a Tauri upgrade. No jagua-rs source is patched.
 
 ## API and verification
 
-`transport.ts` preserves the web API's `Response` interface. Browser mode keeps `fetch('/api/...')`; desktop mode invokes `desktop_request` with method, path and raw bytes. Rust's `api.rs` preserves every current `serve.rs` API route, including pattern editor tools and binary outputs. It deliberately has no static-file or HTTP-server implementation. Keep the route parity tests in sync when adding server routes.
+`transport.ts` preserves the web API's `Response` interface. Browser mode keeps `fetch('/api/...')`; desktop mode invokes `desktop_request` with method, path and raw bytes. Rust's `api.rs` answers the marker, pattern, export, planning and floor routes the screens use, including pattern editor tools and binary outputs. It deliberately has no static-file or HTTP-server implementation. The shared job database routes (`/api/jobdb/...`: sign-in, users, audit, the factory's shared job file) exist only in `beta-marker serve`; the desktop app keeps its job database on this computer, as the browser edition does. Keep the route parity tests in sync when adding routes the screens use.
 
 Desktop also accepts `POST /api/nest/cancel` and `POST /api/pipeline` (alias `/api/plan/pipeline`). Pipeline input is `{order, options, register, group_index?, colour?, bundle_rules?}`. It selects one compatible inspected roll group, applies its shrinkage, plans, spreads with both end allowances, maps defects, validates markers and creates physical lays/bundles. It returns `{order, inspection, plan, spread, bundles, markers}`. Use the existing export/ticket routes for print files. Whole plies and one selected group are deliberate limits. The normal interface already exposes the stages through its existing tabs; the composite pipeline is an IPC API.
 
 ```powershell
 npx vitest run marker
 npm run typecheck -w @beta/marker-web -w @beta/marker-desktop
-cargo test --manifest-path marker/apps/desktop/src-tauri/Cargo.toml --workspace
-cargo clippy --manifest-path marker/apps/desktop/src-tauri/Cargo.toml --workspace --all-targets -- -D warnings
-cargo test --manifest-path marker/Cargo.toml --workspace
+cargo test --manifest-path marker/Cargo.toml --locked -p beta-cutting-room
+cargo clippy --manifest-path marker/Cargo.toml -p beta-cutting-room --all-targets -- -D warnings
+cargo test --manifest-path marker/Cargo.toml --workspace --exclude beta-cutting-room
 cargo clippy --manifest-path marker/Cargo.toml --workspace --all-targets
 node marker/apps/desktop/scripts/check-licenses.mjs
 ```
 
 For one bounded smoke run, set `BETA_DESKTOP_SMOKE_DIR` to an empty external directory and `BETA_DATA_DIR` to isolated test data, then launch the built executable once. The real frontend opens its original demo, nests for five seconds, validates, exports PLT through the export button, starts and cancels a second search, writes `smoke-result.json` and closes. This mode skips save dialogs only inside the explicit smoke output directory. It does not run during normal launches. The start measurement is Rust process entry to frontend bootstrap, including WebView creation and JavaScript loading, without flushing OS caches.
 
-Dependency details and measured results are in `DESKTOP_REPORT.md` and `DEPENDENCY_LICENSES.md`.
+Dependency licences are listed in `DEPENDENCY_LICENSES.md` and `THIRD_PARTY_NOTICES.txt`.

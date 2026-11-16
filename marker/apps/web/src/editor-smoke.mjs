@@ -11,9 +11,10 @@ const key=(k,options={})=>{const c=get('#canvas');c.focus();c.dispatchEvent(new 
 const assert=(ok,label)=>{if(!ok)throw new Error(`Editor smoke: ${label}. ${get('#message').textContent}`);};
 const count=()=>document.querySelectorAll('#canvas [data-index]').length;
 const wait=async test=>{for(let i=0;i<100;i++){if(test())return;await new Promise(r=>setTimeout(r,50));}throw new Error('Editor smoke wait timed out');};
-async function openJson(document){const dt=new DataTransfer();dt.items.add(new File([JSON.stringify(document)],'editor-smoke.json',{type:'application/json'}));get('#open-file').files=dt.files;get('#open-file').dispatchEvent(new Event('change',{bubbles:true}));await new Promise(r=>setTimeout(r,80));}
+// Opening is asynchronous (files open one after another): wait until the editor reports the file as opened.
+async function openJson(document){const before=get('#message').textContent;const dt=new DataTransfer();dt.items.add(new File([JSON.stringify(document)],'editor-smoke.json',{type:'application/json'}));get('#open-file').files=dt.files;get('#open-file').dispatchEvent(new Event('change',{bubbles:true}));const t0=performance.now();for(let i=0;i<200&&get('#message').textContent===before;i++)await new Promise(r=>setTimeout(r,20));window.__openMs=[...(window.__openMs??[]),Math.round(performance.now()-t0)];}
 export async function runEditorSmoke(){
-  await wait(()=>get('#wasm-status').textContent.includes('Rust WASM is active'));
+  await wait(()=>get('#wasm-status').textContent.includes('Checks are on'));
   click('[data-screen="0"]');click('#demo');assert(count()===8,'demo loads eight placements');
   fill('#ed-select-field','name');fill('#ed-select-value','Cuff');click('#ed-select');assert(get('#ed-selected').textContent==='2 selected','select by name');
   fill('#ed-step',0.5);key('ArrowRight');assert(get('#ed-selected').textContent==='2 selected','group nudge keeps selection');

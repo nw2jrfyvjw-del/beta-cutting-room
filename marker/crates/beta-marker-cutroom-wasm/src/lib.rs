@@ -7,6 +7,14 @@ use beta_marker_export::ExportOptions;
 use serde::Deserialize;
 use std::collections::BTreeMap;
 use wasm_bindgen::prelude::*;
+#[path = "../../beta-marker-wasm/src/panic_hook.rs"]
+mod panic_hook;
+
+/// Readable Rust panics in the browser console (C11-62).
+#[wasm_bindgen(start)]
+pub fn beta_start() {
+    panic_hook::install();
+}
 
 /// One local API reply. JSON bodies use `application/json`.
 #[wasm_bindgen]
@@ -197,4 +205,16 @@ pub fn plan(request: &str, on_progress: &js_sys::Function) -> Result<String, JsV
     }
     let plan = plan.map_err(|e| JsValue::from_str(&format!("{e:#}")))?;
     serde_json::to_string(&plan).map_err(|e| JsValue::from_str(&e.to_string()))
+}
+
+/// C14-29: start a PDF export with pictures of names in other scripts (the app's JSON list).
+#[wasm_bindgen]
+pub fn pdf_text_begin(images: &str) -> Result<(), String> {
+    beta_marker_core::pdf_text::begin_json(images)
+}
+
+/// C14-29: end the export; the names that still had no picture, as a JSON list.
+#[wasm_bindgen]
+pub fn pdf_text_end() -> String {
+    serde_json::to_string(&beta_marker_core::pdf_text::end()).unwrap_or_else(|_| "[]".into())
 }

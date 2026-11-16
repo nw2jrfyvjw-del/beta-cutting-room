@@ -1124,18 +1124,14 @@ fn grade_piece(
         });
     }
     if let Some(id) = &p.label_point {
-        let mut text = format!(
-            "{} | size {} | cut {} + {} mirrored | fabric {}",
-            p.name,
+        let text = piece_label_text(
+            &p.name,
             size,
             p.quantity,
             p.mirror_quantity,
-            p.material.as_deref().unwrap_or("unspecified")
+            p.material.as_deref(),
+            doc.label.as_deref(),
         );
-        if let Some(label) = &doc.label {
-            text.push_str(" | ");
-            text.push_str(label);
-        }
         marks.push(Mark {
             kind: MarkKind::Text,
             points: vec![move_p(e.point(id)?)],
@@ -1311,6 +1307,37 @@ fn translate(p: &mut GradedPiece, d: Pt) {
 
 /// Generic editor evaluation API.
 pub use crate::editor::{ObjectEvaluation, evaluate_document};
+
+/// The text label of a cut piece, as plotted on the marker (C11-16): plain cutting words
+/// ("cut 2", "cut 1 pair") and the default shell material called the main fabric, as the
+/// app calls it. Example: "Back | size L | cut 1 | main fabric".
+pub fn piece_label_text(
+    name: &str,
+    size: &str,
+    quantity: u32,
+    mirror_quantity: u32,
+    material: Option<&str>,
+    label: Option<&str>,
+) -> String {
+    let cut = match (quantity, mirror_quantity) {
+        (q, 0) => format!("cut {q}"),
+        (0, m) => format!("cut {m} mirrored"),
+        (1, 1) => "cut 1 pair".to_string(),
+        (q, m) if q == m => format!("cut {q} pairs"),
+        (q, m) => format!("cut {q} + {m} mirrored"),
+    };
+    let fabric = match material.map(str::trim) {
+        None | Some("") => "main fabric".to_string(),
+        Some(m) if m.eq_ignore_ascii_case("shell") => "main fabric".to_string(),
+        Some(m) => m.to_string(),
+    };
+    let mut text = format!("{name} | size {size} | {cut} | {fabric}");
+    if let Some(label) = label {
+        text.push_str(" | ");
+        text.push_str(label);
+    }
+    text
+}
 
 #[cfg(test)]
 mod tests {

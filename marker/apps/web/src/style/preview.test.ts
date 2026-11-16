@@ -23,7 +23,7 @@ beforeAll(async () => {
     move_point: (d: PatternDocument, id: string, s: string, t: unknown) => P(p.move_point!(j(d), id, s, j(t))), piece_action: (d: PatternDocument, r: unknown) => P(p.piece_action!(j(d), j(r))),
     to_job: (d: PatternDocument, f: unknown, r: unknown) => P(p.to_job!(j(d), j(f), j(r))),
   } as unknown as PatternCore;
-  const marker = { drawing: (job: unknown, pl: unknown) => P(m.drawing!(j(job), j(pl))), transform: (pts: unknown, mi: boolean, r: number, t: unknown) => P(m.transform!(j(pts), mi, r, j(t))),
+  const marker = { pass_length_mm: (job:unknown,length:number,end:number)=>Number(m.pass_length_mm!(j(job),length,end)), drawing: (job: unknown, pl: unknown) => P(m.drawing!(j(job), j(pl))), transform: (pts: unknown, mi: boolean, r: number, t: unknown) => P(m.transform!(j(pts), mi, r, j(t))),
     validate: (job: unknown, res: unknown) => P(m.validate!(j(job), j(res))) } as unknown as MarkerCore;
   core = previewCore(pattern, marker);
 });
@@ -81,6 +81,8 @@ describe.skipIf(!built)('preview style engine on the local Rust WASM', () => {
     expect(o.stripes.length).toBeGreaterThan(10);
     expect(o.stripes.every(l => l.axis === 'y')).toBe(true);
     expect(o.spread_length_mm).toBeCloseTo(result.length + 40, 6);
+    const striped={...job,fabric:{...job.fabric,repeat:{...job.fabric.repeat!,period_x:37}}};
+    expect(core.overlay(striped,result).spread_length_mm).toBeCloseTo(Math.ceil((result.length+40)/37-1e-9)*37,6);
     expect(o.matches?.length).toBeGreaterThan(0);
   });
 });

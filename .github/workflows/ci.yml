@@ -1,0 +1,216 @@
+# Continuous integration for the public BETA Cutting Room repository.
+# It runs the same steps as the README "Build from source" section on a clean checkout.
+# Runtime network use is only for installing tools and dependencies; the product makes no network calls.
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  CARGO_TERM_COLOR: always
+  CARGO_INCREMENTAL: 0
+  # Timed nesting cases share a runner; do not start one test per logical CPU.
+  RUST_TEST_THREADS: 3
+  # Must match the wasm-bindgen crate version in marker/Cargo.lock and pattern/Cargo.lock.
+  WASM_BINDGEN_VERSION: 0.2.129
+
+jobs:
+  web:
+    name: npm test, typecheck, WASM and static builds
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    env:
+      CARGO_TARGET_DIR: ${{ github.workspace }}/../cargo-target
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - name: Rust toolchain with the WASM target
+        run: |
+          rustup toolchain install stable --profile minimal --target wasm32-unknown-unknown
+          rustup default stable
+      - uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            ~/.cargo/bin/wasm-bindgen
+            ${{ github.workspace }}/../cargo-target
+          key: web-${{ runner.os }}-${{ hashFiles('marker/Cargo.lock', 'pattern/Cargo.lock') }}
+          restore-keys: web-${{ runner.os }}-
+      - name: wasm-bindgen CLI
+        run: |
+          if ! wasm-bindgen --version 2>/dev/null | grep -q "$WASM_BINDGEN_VERSION"; then
+            cargo install wasm-bindgen-cli --version "$WASM_BINDGEN_VERSION" --locked --force
+          fi
+      - name: npm ci
+        run: npm ci
+      - name: npm test (WASM tests skip until the WASM is built)
+        shell: bash
+        run: npm test | tee vitest-pre.log
+      - name: npm run typecheck
+        run: npm run typecheck
+      - name: Startup evidence and asset budget checks
+        run: node --test marker/deploy/checks/readiness-evidence.test.mjs marker/deploy/checks/serve.test.mjs marker/apps/web/scripts/finalize-assets.test.mjs
+      - name: Static browser app (builds all six WASM files)
+        run: npm run build:static -w @beta/marker-web
+      - name: Factory and Shop accessibility at phone and desktop widths
+        env:
+          BETA_QA_DOWNLOAD_DIR: ${{ github.workspace }}/qa/downloads
+          NODE_OPTIONS: --import=./marker/deploy/checks/download-guard.mjs
+        run: |
+          node marker/deploy/checks/accessibility.mjs marker/out/static-app qa/screens all '' '' 8401
+          node marker/deploy/checks/commands-accessibility.mjs marker/out/static-app qa/dialogs-desktop 0 1 .
+          BETA_A11Y_WIDTH=360 node marker/deploy/checks/commands-accessibility.mjs marker/out/static-app qa/dialogs-phone 0 1 .
+      - name: Development engine URLs
+        run: node marker/deploy/checks/dev-assets.mjs
+      - name: npm test with the built WASM
+        shell: bash
+        run: npm test | tee vitest.log
+      - name: Website build
+        run: npm run build -w @beta/marker-site
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: web-test-logs
+          path: vitest*.log
+
+  rust:
+    name: Rust tests and Clippy (${{ matrix.workspace }})
+    runs-on: ubuntu-24.04
+    timeout-minutes: 120
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          # The Windows desktop crate (beta-cutting-room) is built and tested in the windows job.
+          - workspace: marker
+            args: --workspace --exclude beta-cutting-room
+          - workspace: pattern
+            args: --workspace
+    steps:
+      - uses: actions/checkout@v4
+      - name: Rust toolchain
+        run: |
+          rustup toolchain install stable --profile minimal --component clippy --component rustfmt
+          rustup default stable
+      - uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            ${{ matrix.workspace }}/target
+          key: rust-${{ matrix.workspace }}-${{ runner.os }}-${{ hashFiles(format('{0}/Cargo.lock', matrix.workspace)) }}
+          restore-keys: rust-${{ matrix.workspace }}-${{ runner.os }}-
+      - name: cargo fmt
+        working-directory: ${{ matrix.workspace }}
+        run: cargo fmt --all -- --check
+      - name: cargo test
+        working-directory: ${{ matrix.workspace }}
+        shell: bash
+        run: cargo test --locked ${{ matrix.args }} 2>&1 | tee ../rust-${{ matrix.workspace }}.log
+      - uses: actions/upload-artifact@v4
+        with:
+          name: rust-${{ matrix.workspace }}-logs
+          path: rust-${{ matrix.workspace }}.log
+      - name: cargo clippy
+        working-directory: ${{ matrix.workspace }}
+        run: cargo clippy --locked ${{ matrix.args }} --all-targets -- -D warnings
+      - name: Startup database feature guards
+        if: matrix.workspace == 'marker'
+        working-directory: marker
+        run: cargo test --locked -p beta-marker-jobdb --features startup startup_tests
+
+  windows-desktop:
+    name: Windows desktop crate
+    runs-on: windows-2022
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v4
+      - name: Rust toolchain
+        run: |
+          rustup toolchain install stable --profile minimal --component clippy --component rustfmt
+          rustup default stable
+      - uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            marker/target
+          key: desktop-${{ runner.os }}-${{ hashFiles('marker/Cargo.lock') }}
+          restore-keys: desktop-${{ runner.os }}-
+      - name: Placeholder web folder for the desktop crate
+        # The desktop crate embeds marker/apps/web/dist at compile time. Its tests do not use the
+        # screens, so an empty folder is enough here. Release builds use the real web build.
+        shell: bash
+        run: mkdir -p marker/apps/web/dist
+      - name: cargo test (desktop)
+        working-directory: marker
+        run: cargo test --locked -p beta-cutting-room
+      - name: cargo clippy (desktop)
+        working-directory: marker
+        run: cargo clippy --locked -p beta-cutting-room --all-targets -- -D warnings
+
+  claims:
+    name: Same-run published test counts
+    needs: [web, rust, publication-rust]
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - uses: actions/download-artifact@v4
+        with:
+          name: web-test-logs
+          path: test-logs
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: publication-rust-*
+          path: test-logs
+          merge-multiple: true
+      - run: node marker/deploy/docs-claims.mjs . --tests test-logs
+
+  publication-rust:
+    name: Published Windows Rust totals (${{ matrix.workspace }})
+    runs-on: windows-2022
+    timeout-minutes: 120
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - workspace: marker
+            args: --workspace --exclude beta-cutting-room
+          - workspace: pattern
+            args: --workspace
+    steps:
+      - uses: actions/checkout@v4
+      - run: rustup toolchain install stable --profile minimal
+      - run: rustup default stable
+      - uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            ${{ matrix.workspace }}/target
+          key: publication-${{ runner.os }}-${{ matrix.workspace }}-${{ hashFiles(format('{0}/Cargo.lock', matrix.workspace)) }}
+      - name: Record published-platform test totals
+        working-directory: ${{ matrix.workspace }}
+        shell: bash
+        run: cargo test --locked ${{ matrix.args }} 2>&1 | tee ../rust-${{ matrix.workspace }}.log
+      - uses: actions/upload-artifact@v4
+        with:
+          name: publication-rust-${{ matrix.workspace }}
+          path: rust-${{ matrix.workspace }}.log

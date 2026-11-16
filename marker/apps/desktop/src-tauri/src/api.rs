@@ -9,7 +9,6 @@ use anyhow::Context;
 use beta_marker_core::{Job, MarkerResult};
 use beta_marker_dxf::{ImportOptions, Units};
 use beta_marker_export::ExportOptions;
-use beta_marker_nest::NestOptions;
 use serde::{Deserialize, Serialize};
 use serde_json::json;
 const MAX_BODY: usize = 50 * 1024 * 1024;
@@ -68,7 +67,7 @@ struct MarkerRequest {
 #[derive(Deserialize)]
 pub(crate) struct NestRequest {
     pub job: Job,
-    pub options: NestOptions,
+    pub options: beta_marker_nest::production::ProductionOptions,
     #[serde(default)]
     pub adaptive: bool,
 }
@@ -440,14 +439,30 @@ pub(crate) fn route(method: &Method, url: &str, body: &[u8]) -> Route {
                 "false" => false,
                 _ => return Reply::error(400, "Pairs must be true or false").into(),
             };
+            let rules = match beta_marker_dxf::rules_bytes(params.get("rules_bytes").copied()) {
+                Ok(rules) => rules,
+                Err(error) => return Reply::error(400, &error).into(),
+            };
             // The importer splits an even Quantity N into N/2 normal + N/2 mirrored copies.
-            match beta_marker_dxf::import_dxf(body, &ImportOptions { units, pairs }) {
+            // With rules_bytes=N the body is a .RUL file followed by the base-size DXF.
+            match beta_marker_dxf::import_dxf_body(body, &ImportOptions { units, pairs }, rules) {
                 Ok(report) => Reply::json(json!({"report":report})).into(),
-                Err(error) => Reply::error(400, &error.to_string()).into(),
+                Err(error) => {
+                    let mut reply = Reply::json(json!({
+                        "error": beta_marker_dxf::plain_error(&error, body.len()),
+                        "detail": format!("{error:#}"),
+                    }));
+                    reply.status = 400;
+                    reply.into()
+                }
             }
         }
         (&Method::Post, "/api/nest") => match parse::<NestRequest>(body) {
             Ok(input) => {
+                if let Err(error) = input.options.metadata() {
+                    return Reply::error(400, &error.to_string()).into();
+                }
+
                 if let Err(error) = ensure_counts(&input.job) {
                     return error.into();
                 }
@@ -566,7 +581,7 @@ mod tests {
         assert_eq!(exported.status, 200);
         assert_eq!(exported.mime, "text/plain; charset=utf-8");
         assert_eq!(exported.extension.as_deref(), Some("txt"));
-        assert!(String::from_utf8_lossy(&exported.body).contains("Job:"));
+        assert!(String::from_utf8_lossy(&exported.body).contains("Marker:"));
         assert_eq!(
             reply(Method::Post, "/api/export?format=unknown", body.as_bytes()).status,
             400
@@ -625,12 +640,17 @@ mod tests {
             panic!("expected nesting work")
         };
         assert_eq!(input.options.runs, 3);
+        assert!(input.options.cores.is_none());
+        assert_eq!(
+            serde_json::to_value(input.options.preset).unwrap(),
+            json!("quick")
+        );
         assert_eq!(input.options.fixed[0].bundle, Some(0));
         assert!(input.options.fixed[0].on_fold);
         assert!(input.options.warm_start.is_some());
         assert_wire(
             &v["options"],
-            &serde_json::to_value(&input.options).unwrap(),
+            &serde_json::to_value(&input.options.nest).unwrap(),
         );
         let body = json!({"order":v["order"],"options":v["plan_options"]}).to_string();
         let Route::Plan(input) = route(&Method::Post, "/api/plan", body.as_bytes()) else {

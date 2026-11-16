@@ -1,12 +1,17 @@
 [package]
 name = "beta-marker-floor"
-version = "0.8.0"
+version = "1.0.0"
 edition = "2024"
 license = "Apache-2.0"
 description = "Offline cutting floor intake, spreading, tracking and sewing issue"
 
 [lib]
 crate-type = ["cdylib", "rlib"]
+
+[features]
+default = ["wasm-bindings"]
+# Library consumers need floor rules/types, not browser file-format entry points.
+wasm-bindings = []
 
 [dependencies]
 anyhow = "1"

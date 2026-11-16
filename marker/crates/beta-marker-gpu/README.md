@@ -2,14 +2,14 @@
 
 This crate uses headless wgpu compute on Vulkan or DX12. It does not change
 Sparrow or Jagua, create a window, require CUDA, or use a runtime network service.
-It has its own workspace until the lead registers it. See `RESULTS.md` for the
-paired evidence and the recommendation. This is an opt-in experiment.
+It has its own workspace and is not part of the release. This is an opt-in experiment; its paired
+measurements were kept as internal notes.
 
 The partial paired results do not justify production GPU warm starts: mean
 efficiency was lower at each measured allowance, and gap filling improved none
 of 11 tested baselines. Keep the production default on CPU. Host coordination
 costs limit this implementation. FreeSewing paired cells and much of the planned
-Lectra matrix are unmeasured; see `RESULTS.md` for exact coverage and failures.
+Lectra matrix are unmeasured.
 
 ## What runs on the GPU
 
@@ -64,7 +64,7 @@ proposal time; importing, device initialization and final checking add overhead.
 ## Commands
 
 Run from `marker/`. Set `CARGO_TARGET_DIR`, `CARGO_BUILD_JOBS=3` and
-`BETA_DATA_DIR` to the assigned external locations. No lockfile or geometry is
+`BETA_DATA_DIR` to folders outside the source tree. No lockfile or geometry is
 committed.
 
 ```text
@@ -106,7 +106,7 @@ or claim that undocumented source constraint codes have been verified.
 FreeSewing fixtures are MIT; attribution is in `testdata/open/freesewing/`.
 Dependency licences and exact resolved versions are listed in `LICENSES.md`.
 
-## Integration proposal for the lead
+## Integration proposal for the maintainer
 
 For optional research integration, register this directory in the marker
 workspace, remove its local `[workspace]`

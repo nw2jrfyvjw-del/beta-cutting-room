@@ -77,7 +77,7 @@ export function productionTools(root: HTMLElement, host: Host) {
         return `<h3>${esc(r.check.name)}</h3><p>A: ${esc(r.check.a.piece)}, edges ${r.check.a.edges.map(i => i + 1).join(', ')}. B: ${esc(r.check.b.piece)}, edges ${r.check.b.edges.map(i => i + 1).join(', ')}.</p><p>Required ease: ${r.check.ease_mm} mm · Allowed error: ±${r.check.tolerance_mm} mm · Curve sampling: ${r.sampling_mm} mm</p>
         <div class="table-scroll"><table><caption>Graded stitch lengths in mm</caption><thead><tr><th>Size</th><th>A</th><th>B</th><th>A − B</th><th>Error from ease</th><th>Result</th></tr></thead><tbody>
         ${r.rows.map(row => `<tr><th>${esc(row.size)}</th><td>${row.a_mm.toFixed(2)}</td><td>${row.b_mm.toFixed(2)}</td><td>${row.difference_mm.toFixed(2)}</td><td>${row.error_mm.toFixed(2)}</td><td class="${row.pass ? 'pd-ok' : 'error-text'}">${row.pass ? 'PASS' : 'CHECK'}</td></tr>`).join('')}</tbody></table></div>
-        <div class="pd-actions"><button id="pp-csv">Save seam report CSV</button><button id="pp-json">Save seam report JSON</button>
+        <div class="pd-actions"><button id="pp-csv">Save seam report CSV</button><button id="pp-json">Save seam report (BETA file)</button>
         <label>Alignment preview size<select id="pp-preview-size">${options(r.rows.map(row => row.size))}</select></label></div>
         <p>Start points and first tangents align. A is solid; B is dashed. Neither seam is stretched. This is a length and alignment check, not a sewn-fit simulation.</p><div id="pp-seam-preview"></div>`;
     }
@@ -101,9 +101,9 @@ export function productionTools(root: HTMLElement, host: Host) {
     }
     function rules(): string {
         sync();
-        return `<section class="pp-panel"><h3>Reuse grade rules</h3><p>Save rules as a JSON library or BETA's limited ASCII RUL interchange. RUL uses cumulative millimetres. Point attachments stay in pattern JSON; importing a library does not attach rules automatically. Compatibility with every vendor RUL dialect is not established.</p>
-        <div class="pd-actions"><button id="pp-rule-json">Save rule library JSON</button><button id="pp-rule-rul">Save rule table RUL</button></div>
-        <label>Rule library JSON or RUL<input id="pp-rule-file" type="file" accept=".json,.rul"></label>
+        return `<section class="pp-panel"><h3>Reuse grade rules</h3><p>Save rules as a BETA rule library or BETA's limited ASCII RUL interchange. RUL uses cumulative millimetres. Point attachments stay in pattern JSON; importing a library does not attach rules automatically. Compatibility with every vendor RUL dialect is not established.</p>
+        <div class="pd-actions"><button id="pp-rule-json">Save rule library</button><button id="pp-rule-rul">Save rule table RUL</button></div>
+        <label>Rule library (BETA file) or RUL<input id="pp-rule-file" type="file" accept=".json,.rul"></label>
         <label class="check"><input id="pp-rule-replace" type="checkbox">Replace matching rule IDs</label>
         <p id="pp-rule-preview-status" role="status"></p><div id="pp-rule-preview"></div>
         <button id="pp-rule-import" disabled>Apply reviewed rules</button></section>`;
@@ -150,7 +150,7 @@ export function productionTools(root: HTMLElement, host: Host) {
             checkForm.onsubmit = e => { e.preventDefault(); void host.run(async () => {
                 const run = (side: string) => ({ piece: text(`#pp-${side}-piece`), edges: seamEdges(text(`#pp-${side}-edges`)), reversed: checked(`#pp-${side}-reverse`) });
                 const result = await host.action({ action: 'seam_report', check: { name: text('#pp-check-name'), a: run('a'), b: run('b'), ease_mm: number('#pp-ease'), tolerance_mm: number('#pp-tolerance') } });
-                if (!result.report || result.csv === undefined) throw new Error('Rust did not return a seam report.');
+                if (!result.report || result.csv === undefined) throw new Error('No seam report was made. Check the pattern, then try again.');
                 report = result.report; csv = result.csv;
                 $('#pp-report').innerHTML = reportHtml(report); reportBindings();
                 host.status(`Checked ${report.rows.length} sizes. ${report.rows.filter(r => !r.pass).length} need review.`);
@@ -179,7 +179,7 @@ export function productionTools(root: HTMLElement, host: Host) {
                 if (f.size > 8 * 1024 * 1024) throw new Error('Rule library exceeds 8 MB.');
                 const source = await f.text(), format = f.name.toLowerCase().endsWith('.rul') ? 'rul' : 'json', replace = checked('#pp-rule-replace');
                 const result = await host.action({ action: 'rule_preview', source, format, replace });
-                if (!result.library) throw new Error('Rust did not return a rule library.');
+                if (!result.library) throw new Error('No rule library was made. Check the pattern, then try again.');
                 pending = { source, format, replace, document: JSON.stringify(host.get()) };
                 const library = result.library;
                 $('#pp-rule-preview-status').textContent = `${Object.keys(library.rules).length} rule${Object.keys(library.rules).length === 1 ? '' : 's'}. Base size ${library.base_size}. Review before applying.`;

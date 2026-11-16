@@ -47,6 +47,18 @@ struct Row {
     successful_runs: u32,
     result_file: Option<String>,
     errors: Vec<String>,
+    /// fix16a (C16-23): fabric layers per pass (2 for folded and tube), so the fabric area of a
+    /// tube marker counts both layers, as the Excel Costing sheet does.
+    layers: u32,
+}
+/// fix16a (C16-23): a job path as people write it in a report, with forward slashes on every PC.
+fn shown_path(job: &str) -> String {
+    job.replace('\\', "/")
+}
+/// Fabric area of one marker: width x length x layers per pass, in square metres.
+fn area_m2(r: &Row) -> Option<f64> {
+    r.length_mm
+        .map(|l| r.width_mm * l * f64::from(r.layers.max(1)) / 1e6)
 }
 
 fn inputs(path: &Path) -> Result<Vec<PathBuf>> {
@@ -123,6 +135,7 @@ fn trial(index: usize, path: &Path, width: Option<f64>, args: &Args) -> Row {
         successful_runs: 0,
         result_file: None,
         errors: Vec::new(),
+        layers: 1,
     };
     let outcome = (|| -> Result<()> {
         let mut job: Job = serde_json::from_reader(BufReader::new(File::open(path)?))
@@ -131,6 +144,11 @@ fn trial(index: usize, path: &Path, width: Option<f64>, args: &Args) -> Row {
             job.fabric.width = w;
         }
         row.width_mm = job.fabric.width;
+        row.layers = if job.fabric.layout == beta_marker_core::Layout::Open {
+            1
+        } else {
+            2
+        };
         for p in &job.pieces {
             let m = beta_marker_core::rules::multiplier(&job, p);
             ensure!(
@@ -256,14 +274,14 @@ fn summaries(output: &Path, rows: &[Row]) -> Result<()> {
         "job,width_mm,length_mm,efficiency,runtime_s,valid,successful_runs,best_width,result_file,error\n",
     );
     let mut markdown = String::from(
-        "# Marker queue\n\nEfficiency is the fraction of fabric occupied by pattern pieces. Runtime includes all runs and validation. Best width uses the least fabric area (width × length); length breaks ties.\n\n| Job | Width (mm) | Length (m) | Efficiency | Runtime (s) | Valid | Best width |\n|---|---:|---:|---:|---:|---|---|\n",
+        "# Marker queue\n\nEfficiency is the fraction of fabric occupied by pattern pieces. Runtime includes all runs and validation. Best width uses the least fabric area (width × length × layers: 2 for folded and tube); length breaks ties.\n\n| Job | Width (mm) | Length (m) | Efficiency | Runtime (s) | Valid | Best width |\n|---|---:|---:|---:|---:|---|---|\n",
     );
     let mut best: std::collections::BTreeMap<&str, usize> = std::collections::BTreeMap::new();
     for (i, r) in rows.iter().enumerate().filter(|(_, r)| r.valid) {
-        let area = r.width_mm * r.length_mm.unwrap_or(f64::INFINITY);
+        let area = area_m2(r).unwrap_or(f64::INFINITY);
         if best.get(r.job.as_str()).is_none_or(|j| {
             let b = &rows[*j];
-            area.total_cmp(&(b.width_mm * b.length_mm.unwrap_or(f64::INFINITY)))
+            area.total_cmp(&area_m2(b).unwrap_or(f64::INFINITY))
                 .then_with(|| {
                     r.length_mm
                         .unwrap_or(f64::INFINITY)
@@ -293,7 +311,7 @@ fn summaries(output: &Path, rows: &[Row]) -> Result<()> {
         ));
         markdown.push_str(&format!(
             "| {} | {:.1} | {} | {} | {:.2} | {} | {} |\n",
-            md(&r.job),
+            md(&shown_path(&r.job)),
             r.width_mm,
             r.length_mm
                 .map(|n| format!("{:.3}", n / 1000.0))
@@ -310,16 +328,21 @@ fn summaries(output: &Path, rows: &[Row]) -> Result<()> {
     for (job, i) in &best {
         let r = &rows[*i];
         markdown.push_str(&format!(
-            "- {}: {:.1} mm; {:.3} m² per marker.\n",
-            md(job),
+            "- {}: {:.1} mm; {:.3} m² of fabric per marker{}.\n",
+            md(&shown_path(job)),
             r.width_mm,
-            r.width_mm * r.length_mm.unwrap_or(0.0) / 1e6
+            area_m2(r).unwrap_or(0.0),
+            if r.layers > 1 {
+                " (two layers: folded or tube)"
+            } else {
+                ""
+            }
         ));
     }
     for r in rows.iter().filter(|r| !r.errors.is_empty()) {
         markdown.push_str(&format!(
             "\n- {} at {:.1} mm: {}\n",
-            md(&r.job),
+            md(&shown_path(&r.job)),
             r.width_mm,
             md(&r.errors.join("; "))
         ));
@@ -436,6 +459,7 @@ mod tests {
                 successful_runs: 1,
                 result_file: Some("a.json".into()),
                 errors: vec![],
+                layers: 1,
             },
             Row {
                 job: "shirt|a".into(),
@@ -447,6 +471,7 @@ mod tests {
                 successful_runs: 1,
                 result_file: Some("b.json".into()),
                 errors: vec![],
+                layers: 1,
             },
             Row {
                 job: "bad".into(),
@@ -458,6 +483,7 @@ mod tests {
                 successful_runs: 0,
                 result_file: None,
                 errors: vec!["bad input".into()],
+                layers: 1,
             },
         ];
         summaries(&dir, &rows)?;
@@ -478,6 +504,42 @@ mod tests {
         Ok(())
     }
 
+    /// fix16a (C16-23): a tube marker's fabric area counts both layers, and job paths print with
+    /// forward slashes on every PC.
+    #[test]
+    fn c16_23_tube_area_counts_both_layers() -> Result<()> {
+        let dir = test_dir("tube-area");
+        fs::create_dir_all(&dir)?;
+        let row = |width_mm: f64, length_mm: f64, layers: u32| Row {
+            job: r"batch-in\tube.json".into(),
+            width_mm,
+            length_mm: Some(length_mm),
+            efficiency: Some(0.8),
+            runtime_s: 1.0,
+            valid: true,
+            successful_runs: 1,
+            result_file: None,
+            errors: vec![],
+            layers,
+        };
+        // 0.56 m tube x 4.59 m = 2.570 m2 per layer, 5.140 m2 of fabric; 1 m open x 3 m = 3 m2.
+        summaries(&dir, &[row(560.0, 4590.0, 2), row(1000.0, 3000.0, 1)])?;
+        let best: serde_json::Value =
+            serde_json::from_reader(File::open(dir.join("best-widths.json"))?)?;
+        assert_eq!(best[0]["width_mm"], 1000.0);
+        let text = fs::read_to_string(dir.join("summary.md"))?;
+        assert!(text.contains("batch-in/tube.json"), "{text}");
+        assert!(!text.contains(r"batch-in\tube.json"), "{text}");
+        summaries(&dir, &[row(560.0, 4590.0, 2)])?;
+        let text = fs::read_to_string(dir.join("summary.md"))?;
+        assert!(
+            text.contains("5.141 m² of fabric per marker (two layers")
+                || text.contains("5.140 m² of fabric per marker (two layers"),
+            "{text}"
+        );
+        Ok(())
+    }
+
     #[test]
     fn summary_csv_protects_text_cells_without_changing_json_or_numbers() -> Result<()> {
         let dir = test_dir("csv-safety");
@@ -492,6 +554,7 @@ mod tests {
             successful_runs: 0,
             result_file: Some("@result".into()),
             errors: vec!["  +1".into()],
+            layers: 1,
         }];
         summaries(&dir, &rows)?;
         let text = fs::read_to_string(dir.join("summary.csv"))?;

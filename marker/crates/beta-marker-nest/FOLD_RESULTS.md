@@ -1,4 +1,4 @@
-# Folded and tubular markers: round 0.5
+# Folded and tubular markers: 0.5
 
 Teagan folded useful-demand yield rose from **42.75% to 62.94% at 60 s**
 and from **42.79% to 64.86% at 300 s**, averaged over three paired seeds.
@@ -262,7 +262,7 @@ unmodified Jagua dependency are unchanged.
 
 ## Reproduction
 
-Set the assigned `CARGO_TARGET_DIR`, `CARGO_BUILD_JOBS=3` and `BETA_DATA_DIR`.
+Set your own `CARGO_TARGET_DIR`, `CARGO_BUILD_JOBS=3` and `BETA_DATA_DIR`.
 Build and freeze the baseline and updated `launch_study` executables separately.
 From `marker/`:
 
@@ -277,7 +277,7 @@ npx vitest run marker
 npm run typecheck -w @beta/marker-wasm
 ```
 
-Raw evidence is stored below `$BETA_DATA_DIR/marker-bench/fold-r05/`.
+Raw evidence is kept by the maintainers outside the repository.
 The checked `evidence.tar.gz` SHA-256 is
 `1aaaf68cef2e38a555406b11e92a685bbd65451f7e81eb473097ba82c34fea26`.
 It retains the original Linux trial directory names, including quoted task

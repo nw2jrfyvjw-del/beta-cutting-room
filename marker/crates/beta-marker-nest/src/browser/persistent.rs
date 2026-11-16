@@ -87,6 +87,7 @@ impl Session {
         let placements = map_solution(&feasible, &mapping, &job, shift)?;
         let metrics = beta_marker_core::compute_metrics(&job, &placements);
         let mut best = MarkerResult {
+            search: None,
             format: RESULT_FORMAT.into(),
             job_name: job.name.clone(),
             width: job.fabric.width,
@@ -148,6 +149,8 @@ impl Session {
                 best: self.best.length,
                 candidate: None,
                 callback: progress,
+                checked_s: 0.0,
+                pending: None,
             };
             let solutions = sparrow::optimizer::explore::exploration_phase(
                 &mut self.separator,
@@ -155,6 +158,8 @@ impl Session {
                 &term,
                 &config,
             );
+            // Exploration has no final report: check the newest skipped layout.
+            listener.publish(true);
             if let Some(mut candidate) = listener.candidate.take()
                 && candidate.length < self.best.length
             {

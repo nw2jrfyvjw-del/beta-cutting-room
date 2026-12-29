@@ -259,6 +259,17 @@ export function installBatch(parent: HTMLElement, host: BatchHost): { root: HTML
     sample = (event as CustomEvent<Array<{ job: Job; result: MarkerResult; name: string }>>).detail;
     if (controller && !initializing) { initializing = true; render(); void seedSample().catch(failedInitialization).finally(() => { initializing = false; render(); }); }
   });
+    // Step 2: Receive oversized manual-cut lays and split mat lays from editor-workspace
+  window.addEventListener('beta-batch-split', event => {
+    const jobs = (event as CustomEvent<Job[]>).detail;
+    if (!jobs?.length) return;
+    loaded = true;
+    void (async () => {
+      await load();
+      await add(jobs);
+      $('#bt-run').click();
+    })();
+  });
   // The engine loads when the screen first opens (not at start-up).
   let loaded = false;
   window.addEventListener('beta-screen', event => { if ((event as CustomEvent<number>).detail === BATCH_SCREEN && !loaded) { loaded = true; void load(); } });

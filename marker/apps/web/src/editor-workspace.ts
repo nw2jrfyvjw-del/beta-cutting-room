@@ -312,6 +312,7 @@ export function installMarkerWorkspace(app: HTMLElement, host: WorkspaceHost) {
       <label>Nap<select data-field="nap"><option value="none" ${(job.fabric.nap ?? 'none') === 'none' ? 'selected' : ''}>None</option><option value="one_way_per_bundle" ${job.fabric.nap === 'one_way_per_bundle' ? 'selected' : ''}>One way per garment</option><option value="one_way" ${job.fabric.nap === 'one_way' ? 'selected' : ''}>One-way</option></select></label>
       ${numberField('Piece gap (mm)', 'piece_gap', job.spacing?.piece_gap ?? 0)}${numberField('Edge gap (mm)', 'edge_gap', job.spacing?.edge_gap ?? 0)}${numberField('Tilt (degrees)', 'tilt', job.fabric.tilt_deg ?? 0)}
       <label>Table length (mm)<input data-field="max_length" type="number" value="${job.fabric.max_length ?? ''}" min="1" max="1000000" step="any" placeholder="no limit"></label></div>
+            <div class="field-row"><label>Hand-cut roll width (for oversized)<select id="hand-cut-width"><option value="0">Same as table</option><option value="914.4">36″ (91.4 cm)</option><option value="1117.6">44″ (111.8 cm)</option><option value="1473.2">58″ (147.3 cm)</option><option value="1524" selected>60″ (152.4 cm)</option></select></label></div>
       <p class="hint">Table length is the longest marker your cutting table takes. Empty means no limit: nesting may then make a marker longer than the table.</p>
       <p class="hint">Fold, shrinkage, shade bands, stripes and defects are in the Fabric tab.</p>`)
       + sec('ratio', 'Size ratio', 'garments per marker', `<div class="ratio">${sizes().map(size => numberField(esc(size), `ratio:${esc(size)}`, job.order ? job.order.sizes[size] ?? 0 : 1, 0, '1')).join('') || '<p class="hint">No sizes in this job. Each piece uses its own quantity.</p>'}</div>`)
@@ -995,6 +996,87 @@ export function installMarkerWorkspace(app: HTMLElement, host: WorkspaceHost) {
   $('#mw-cores').textContent = `up to ${coreHint} cores`;
   $('#nest-form').addEventListener('submit', async event => {
     event.preventDefault(); if (nesting || features?.busy()) return;
+        // Step 3: Separate oversized pieces to a manual-cut lay (no length limit) and split
+    // fitting pieces into multiple mat-sized lays when they exceed a single mat.
+    const maxLen = state.job.fabric.max_length;
+    if (maxLen) {
+      const margin = (state.job.spacing?.edge_gap ?? 0) * 2;
+      const gap = state.job.spacing?.piece_gap ?? 0;
+      const usableW = Math.max(10, state.job.fabric.width - margin);
+      const usableL = Math.max(10, maxLen - margin);
+      const demands = demandsOf(state.job) ?? state.job.pieces.map(p => ({ piece_id: p.id, count: (p.quantity ?? 1) + (p.mirror_quantity ?? 0) }));
+      const demandMap = new Map(demands.map(d => [d.piece_id, d.count]));
+      const oversizedPieces: Piece[] = [];
+      const fittingUnits: { piece: Piece; w: number; l: number }[] = [];
+      for (const piece of state.job.pieces) {
+        const count = demandMap.get(piece.id) ?? 0;
+        if (count <= 0) continue;
+        const b = bbox(piece.outline);
+        const pw = b ? (b[2] - b[0]) + (piece.buffer ?? 0) * 2 : 0;
+        const pl = b ? (b[3] - b[1]) + (piece.buffer ?? 0) * 2 : 0;
+        const canRotate90 = (piece.rotation ?? 'inherit') === 'quarter' || (piece.rotation ?? 'inherit') === 'free';
+        const fitsNormal = pw <= usableW + 0.5 && pl <= usableL + 0.5;
+        const fitsRotated = canRotate90 && pl <= usableW + 0.5 && pw <= usableL + 0.5;
+        if (!fitsNormal && !fitsRotated) {
+          oversizedPieces.push(piece);
+        } else {
+          const effW = fitsNormal ? pw : pl;
+          const effL = fitsNormal ? pl : pw;
+          for (let i = 0; i < count; i++) fittingUnits.push({ piece, w: effW, l: effL });
+        }
+      }
+      // Conservative 72% packing efficiency to ensure every split mat stays within maxLen
+      const matArea = usableW * usableL * 0.72;
+      const totalFittingArea = fittingUnits.reduce((sum, u) => sum + (u.w + gap) * (u.l + gap), 0);
+      const needsSplit = oversizedPieces.length > 0 || totalFittingArea > matArea;
+      if (needsSplit) {
+        const splitJobs: Job[] = [];
+        // 1. Oversized pieces -> Manual-cut lay using selected standard roll width (no length limit)
+        if (oversizedPieces.length > 0) {
+          const manualJob = structuredClone(state.job);
+          const customRollW = Number((document.querySelector<HTMLSelectElement>('#hand-cut-width'))?.value ?? 0);
+          if (customRollW > 0) manualJob.fabric.width = customRollW;
+          manualJob.name = `${state.job.name} (Käsinleikkuu - ${shortLength(manualJob.fabric.width)})`;
+          manualJob.fabric.max_length = null;
+          manualJob.order = null;
+          manualJob.pieces = oversizedPieces.map(p => ({ ...structuredClone(p), quantity: demandMap.get(p.id) ?? 1, mirror_quantity: 0 }));
+          splitJobs.push(manualJob);
+        }
+        // 2. Fitting pieces -> Split into multiple mat-sized lays for cutting one by one
+        if (fittingUnits.length > 0) {
+          fittingUnits.sort((a, b) => (b.w * b.l) - (a.w * a.l));
+          const bins: { area: number; counts: Map<string, number> }[] = [];
+          for (const u of fittingUnits) {
+            const uArea = (u.w + gap) * (u.l + gap);
+            let bin = bins.find(b => b.area + uArea <= matArea);
+            if (!bin) { bin = { area: 0, counts: new Map() }; bins.push(bin); }
+            bin.area += uArea;
+            bin.counts.set(u.piece.id, (bin.counts.get(u.piece.id) ?? 0) + 1);
+          }
+          bins.forEach((bin, idx) => {
+            const matJob = structuredClone(state.job);
+            matJob.name = `${state.job.name} (Matto ${idx + 1}/${bins.length})`;
+            matJob.order = null;
+            matJob.pieces = [];
+            for (const [pid, qty] of bin.counts.entries()) {
+              const orig = state.job.pieces.find(p => p.id === pid);
+              if (orig) matJob.pieces.push({ ...structuredClone(orig), quantity: qty, mirror_quantity: 0 });
+            }
+            splitJobs.push(matJob);
+          });
+        }
+        const matCount = splitJobs.length - (oversizedPieces.length > 0 ? 1 : 0);
+        const msgParts = [];
+        if (oversizedPieces.length > 0) msgParts.push(`${oversizedPieces.length} ylipitkää kappaletta siirrettiin käsinleikkuulaakaan`);
+        if (matCount > 0) msgParts.push(`matolle mahtuvat palat jaettiin ${matCount} erilliseen maton laakaan`);
+        message(`Maton raja (${shortLength(maxLen)}) huomioitu: ${msgParts.join(' ja ')}. Avataan eräajo...`);
+
+        features?.show(BATCH_SCREEN);
+        window.dispatchEvent(new CustomEvent<Job[]>('beta-batch-split', { detail: splitJobs }));
+        return;
+      }
+    }
+
     // C11-72: a wrong value in a folded "More" field no longer blocks the button silently: open it and say why.
     const bad = Array.from($('#nest-form').querySelectorAll<HTMLInputElement>('input')).find(i => !i.checkValidity());
     if (bad) {

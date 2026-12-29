@@ -45,10 +45,31 @@ jobs:
           fi
       - name: npm ci
         run: npm ci
-      - name: Build static browser app (all 6 WASM engines)
+      - name: Build all 6 WASM engines and Web App (no size limit)
+        working-directory: marker/apps/web
         run: |
-          sed -i 's/enforceBudget &&/false \&\&/g' marker/apps/web/vite.config.ts
-          npm run build:static -w @beta/marker-web
+          node ../../packages/marker-wasm/scripts/build-wasm.mjs
+          node ../../packages/marker-wasm/scripts/build-pattern-wasm.mjs
+          node scripts/build-floor-wasm.mjs
+          node scripts/build-jobdb-wasm.mjs
+          node ../../packages/marker-wasm/scripts/build-cutroom-wasm.mjs
+          mkdir -p public/wasm
+          cp ../../packages/marker-wasm/pkg/*.js public/wasm/
+          cp ../../packages/marker-wasm/pkg/*.wasm public/wasm/
+          cat << 'EOF' > vite.pages.mjs
+          import { defineConfig } from 'vite';
+          export default defineConfig({
+            base: './',
+            define: {
+              'import.meta.env.VITE_BETA_STATIC': JSON.stringify('1')
+            },
+            build: {
+              outDir: '../../out/static-app',
+              emptyOutDir: true
+            }
+          });
+          EOF
+          npx vite build --config vite.pages.mjs
       - uses: actions/configure-pages@v4
       - uses: actions/upload-pages-artifact@v3
         with:

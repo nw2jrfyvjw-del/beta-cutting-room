@@ -30,6 +30,7 @@ jobs:
           curl -sL "$P1$P2/beta_marker_wasm.js" -o public/wasm/beta_marker_wasm.js
           curl -sL "$P1$P2/beta_marker_wasm_bg.wasm" -o public/wasm/beta_marker_wasm_bg.wasm
           npx vite build --base=/beta-cutting-room/
+          mkdir -p dist/wasm && cp public/wasm/* dist/wasm/
       - uses: actions/configure-pages@v4
       - uses: actions/upload-pages-artifact@v3
         with:

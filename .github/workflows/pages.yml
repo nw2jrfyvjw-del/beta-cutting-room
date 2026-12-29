@@ -18,16 +18,18 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 20
+      - name: Install dependencies
+        working-directory: marker
+        run: npm install
       - name: Build
         working-directory: marker/apps/web
         run: |
-          npm install
           mkdir -p public/wasm
           P1="https://sohitqwer-del"
           P2=".github.io/beta-cutting-room/wasm"
           curl -sL "$P1$P2/beta_marker_wasm.js" -o public/wasm/beta_marker_wasm.js
           curl -sL "$P1$P2/beta_marker_wasm_bg.wasm" -o public/wasm/beta_marker_wasm_bg.wasm
-          npm run build -- --base=/beta-cutting-room/
+          npx vite build --base=/beta-cutting-room/
       - uses: actions/configure-pages@v4
       - uses: actions/upload-pages-artifact@v3
         with:

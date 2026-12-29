@@ -23,8 +23,10 @@ jobs:
         run: |
           npm install
           mkdir -p public/wasm
-          curl -sL https://github.io -o public/wasm/beta_marker_wasm.js
-          curl -sL https://github.io -o public/wasm/beta_marker_wasm_bg.wasm
+          P1="https://sohitqwer-del"
+          P2=".github.io/beta-cutting-room/wasm"
+          curl -sL "$P1$P2/beta_marker_wasm.js" -o public/wasm/beta_marker_wasm.js
+          curl -sL "$P1$P2/beta_marker_wasm_bg.wasm" -o public/wasm/beta_marker_wasm_bg.wasm
           npm run build -- --base=/beta-cutting-room/
       - uses: actions/configure-pages@v4
       - uses: actions/upload-pages-artifact@v3

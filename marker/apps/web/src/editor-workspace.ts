@@ -292,7 +292,6 @@ export function installMarkerWorkspace(app: HTMLElement, host: WorkspaceHost) {
     const table = folded ? `<p class="hint">Folded lay: the width on the table is ${shortLength(state.job.fabric.width)} (open width ${shortLength(state.job.fabric.width * 2)}). Type the folded width, or choose the open width below.</p>` : '';
     return `<div class="width-presets" role="group" aria-label="Common fabric widths${folded ? ' (folded to half on the table)' : ''}">${chips}${momentoPresets}</div>${table}`;
   }
-  }
   function numberField(label: string, field: string, value: number, min = 0, step = 'any'): string {
     return `<label>${label}<input data-field="${field}" type="number" value="${esc(value)}" min="${min}" max="${step === '1' ? 100000 : 100000000}" step="${step}" required></label>`;
   }

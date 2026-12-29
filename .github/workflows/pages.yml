@@ -7,32 +7,49 @@ permissions:
   contents: read
   pages: write
   id-token: write
+env:
+  CARGO_TERM_COLOR: always
+  CARGO_INCREMENTAL: 0
+  WASM_BINDGEN_VERSION: 0.2.129
 jobs:
   deploy:
     environment:
       name: github-pages
       url: ${{ steps.deployment.outputs.page_url }}
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
+    env:
+      CARGO_TARGET_DIR: ${{ github.workspace }}/../cargo-target
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
-          node-version: 20
-      - name: Install dependencies
-        working-directory: marker
-        run: npm install
-      - name: Download prebuilt WASM and Build Web App
-        working-directory: marker/apps/web
+          node-version: 22
+          cache: npm
+      - name: Rust toolchain with the WASM target
         run: |
-          mkdir -p public/wasm
-          HOST="sohitqwer-del.github.io"
-          REPO="beta-cutting-room"
-          curl -fSL "https://${HOST}/${REPO}/wasm/beta_marker_wasm.js" -o public/wasm/beta_marker_wasm.js
-          curl -fSL "https://${HOST}/${REPO}/wasm/beta_marker_wasm_bg.wasm" -o public/wasm/beta_marker_wasm_bg.wasm
-          npx vite build --base=/beta-cutting-room/
+          rustup toolchain install stable --profile minimal --target wasm32-unknown-unknown
+          rustup default stable
+      - uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            ~/.cargo/bin/wasm-bindgen
+            ${{ github.workspace }}/../cargo-target
+          key: web-${{ runner.os }}-${{ hashFiles('marker/Cargo.lock', 'pattern/Cargo.lock') }}
+          restore-keys: web-${{ runner.os }}-
+      - name: wasm-bindgen CLI
+        run: |
+          if ! wasm-bindgen --version 2>/dev/null | grep -q "$WASM_BINDGEN_VERSION"; then
+            cargo install wasm-bindgen-cli --version "$WASM_BINDGEN_VERSION" --locked --force
+          fi
+      - name: npm ci
+        run: npm ci
+      - name: Build static browser app (all 6 WASM engines)
+        run: npm run build:static -w @beta/marker-web
       - uses: actions/configure-pages@v4
       - uses: actions/upload-pages-artifact@v3
         with:
-          path: marker/apps/web/dist
+          path: marker/out/static-app
       - id: deployment
         uses: actions/deploy-pages@v4

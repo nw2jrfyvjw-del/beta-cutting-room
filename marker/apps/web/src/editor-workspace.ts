@@ -839,11 +839,11 @@ export function installMarkerWorkspace(app: HTMLElement, host: WorkspaceHost) {
   });
   $('#job-form').addEventListener('submit', event => event.preventDefault());
   $('#job-form').addEventListener('click', event => {
-    const b = (event.target as Element).closest<HTMLButtonElement>('[data-width-mm]'); if (!b || nesting) return;
-    const next = structuredClone(state);    const b = (event.target as Element).closest<HTMLButtonElement>('[data-width-mm]'); if (!b || nesting) return;
+        const b = (event.target as Element).closest<HTMLButtonElement>('[data-width-mm]'); if (!b || nesting) return;
     const next = structuredClone(state);
     next.job.fabric.width = Number(b.dataset.widthMm);
-    next.job.fabric.max_length = b.dataset.lengthMm ? Number(b.dataset.lengthMm) : null; commit(next, true);
+    next.job.fabric.max_length = b.dataset.lengthMm ? Number(b.dataset.lengthMm) : null;
+    commit(next, true);
   });
   $('#job-form').addEventListener('change', event => {
     if (nesting) return;

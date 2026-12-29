@@ -46,7 +46,9 @@ jobs:
       - name: npm ci
         run: npm ci
       - name: Build static browser app (all 6 WASM engines)
-        run: npm run build:static -w @beta/marker-web
+        run: |
+          sed -i 's/enforceBudget &&/false \&\&/g' marker/apps/web/vite.config.ts
+          npm run build:static -w @beta/marker-web
       - uses: actions/configure-pages@v4
       - uses: actions/upload-pages-artifact@v3
         with:

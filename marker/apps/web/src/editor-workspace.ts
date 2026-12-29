@@ -995,6 +995,39 @@ export function installMarkerWorkspace(app: HTMLElement, host: WorkspaceHost) {
   $('#mw-cores').textContent = `up to ${coreHint} cores`;
   $('#nest-form').addEventListener('submit', async event => {
     event.preventDefault(); if (nesting || features?.busy()) return;
+        // Step 1: Pre-check pieces against mat width and max_length before nesting
+    const maxLen = state.job.fabric.max_length;
+    if (maxLen) {
+      const margin = (state.job.spacing?.edge_gap ?? 0) * 2;
+      const usableW = Math.max(10, state.job.fabric.width - margin);
+      const usableL = Math.max(10, maxLen - margin);
+      const demands = demandsOf(state.job) ?? state.job.pieces.map(p => ({ piece_id: p.id, count: (p.quantity ?? 1) + (p.mirror_quantity ?? 0) }));
+      const demandMap = new Map(demands.map(d => [d.piece_id, d.count]));
+
+      const oversizedNames: string[] = [];
+      let fittingCount = 0;
+
+      for (const piece of state.job.pieces) {
+        const count = demandMap.get(piece.id) ?? 0;
+        if (count <= 0) continue;
+        const b = bbox(piece.outline);
+        const pw = b ? (b[2] - b[0]) + (piece.buffer ?? 0) * 2 : 0;
+        const pl = b ? (b[3] - b[1]) + (piece.buffer ?? 0) * 2 : 0;
+        const canRotate90 = (piece.rotation ?? 'inherit') === 'quarter' || (piece.rotation ?? 'inherit') === 'free';
+        const fitsNormal = pw <= usableW + 0.5 && pl <= usableL + 0.5;
+        const fitsRotated = canRotate90 && pl <= usableW + 0.5 && pw <= usableL + 0.5;
+
+        if (!fitsNormal && !fitsRotated) {
+          oversizedNames.push(`${piece.name} (${shortLength(pw)}×${shortLength(pl)})`);
+        } else {
+          fittingCount += count;
+        }
+      }
+
+      if (oversizedNames.length > 0) {
+        message(`Does not fit (${shortLength(usableW)}×${shortLength(usableL)}): ${oversizedNames.join(', ')}. Pieces on the mat: ${fittingCount} kpl.`);
+      }
+    }
     // C11-72: a wrong value in a folded "More" field no longer blocks the button silently: open it and say why.
     const bad = Array.from($('#nest-form').querySelectorAll<HTMLInputElement>('input')).find(i => !i.checkValidity());
     if (bad) {

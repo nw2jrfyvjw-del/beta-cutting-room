@@ -284,9 +284,14 @@ export function installMarkerWorkspace(app: HTMLElement, host: WorkspaceHost) {
   /** Common fabric widths (sold by the inch). On a folded or tube lay the marker uses the width on the table (half). */
   function widthPresets(): string {
     const folded = state.job.fabric.layout === 'folded' || state.job.fabric.layout === 'tubular';
-    const chips = [36, 44, 58, 60].map(inch => { const mm = inch * 25.4 / (folded ? 2 : 1); return `<button type="button" class="small" data-width-mm="${mm}" aria-pressed="${Math.abs(mm - state.job.fabric.width) < 0.5}">${inch}″${appUnit() === 'cm' ? ` <small>${shortLength(inch * 25.4)}</small>` : ''}</button>`; }).join('');
+    const chips = [36, 44, 58, 60].map(inch => { const mm = inch * 25.4 / (folded ? 2 : 1); return `<button type="button" class="small" data-width-mm="${mm}" aria-pressed="${Math.abs(mm - state.job.fabric.width) < 0.5 && !state.job.fabric.max_length}">${inch}″${appUnit() === 'cm' ? ` <small>${shortLength(inch * 25.4)}</small>` : ''}</button>`; }).join('');
+    const momentoPresets = [
+      { label: 'Momento Iso', w: 609.6, l: 609.6 },
+      { label: 'Momento Vaaka', w: 609.6, l: 304.8 }
+    ].map(m => `<button type="button" class="small" data-width-mm="${m.w}" data-length-mm="${m.l}" aria-pressed="${Math.abs(m.w - state.job.fabric.width) < 0.5 && Math.abs(m.l - (state.job.fabric.max_length ?? 0)) < 0.5}">${m.label}${appUnit() === 'cm' ? ` <small>${shortLength(m.w)}×${shortLength(m.l)}</small>` : ''}</button>`).join('');
     const table = folded ? `<p class="hint">Folded lay: the width on the table is ${shortLength(state.job.fabric.width)} (open width ${shortLength(state.job.fabric.width * 2)}). Type the folded width, or choose the open width below.</p>` : '';
-    return `<div class="width-presets" role="group" aria-label="Common fabric widths${folded ? ' (folded to half on the table)' : ''}">${chips}</div>${table}`;
+    return `<div class="width-presets" role="group" aria-label="Common fabric widths${folded ? ' (folded to half on the table)' : ''}">${chips}${momentoPresets}</div>${table}`;
+  }
   }
   function numberField(label: string, field: string, value: number, min = 0, step = 'any'): string {
     return `<label>${label}<input data-field="${field}" type="number" value="${esc(value)}" min="${min}" max="${step === '1' ? 100000 : 100000000}" step="${step}" required></label>`;
@@ -835,7 +840,10 @@ export function installMarkerWorkspace(app: HTMLElement, host: WorkspaceHost) {
   $('#job-form').addEventListener('submit', event => event.preventDefault());
   $('#job-form').addEventListener('click', event => {
     const b = (event.target as Element).closest<HTMLButtonElement>('[data-width-mm]'); if (!b || nesting) return;
-    const next = structuredClone(state); next.job.fabric.width = Number(b.dataset.widthMm); commit(next, true);
+    const next = structuredClone(state);    const b = (event.target as Element).closest<HTMLButtonElement>('[data-width-mm]'); if (!b || nesting) return;
+    const next = structuredClone(state);
+    next.job.fabric.width = Number(b.dataset.widthMm);
+    next.job.fabric.max_length = b.dataset.lengthMm ? Number(b.dataset.lengthMm) : null; commit(next, true);
   });
   $('#job-form').addEventListener('change', event => {
     if (nesting) return;

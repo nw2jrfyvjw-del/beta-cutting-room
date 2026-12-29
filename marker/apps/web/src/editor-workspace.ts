@@ -996,18 +996,18 @@ export function installMarkerWorkspace(app: HTMLElement, host: WorkspaceHost) {
   $('#mw-cores').textContent = `up to ${coreHint} cores`;
   $('#nest-form').addEventListener('submit', async event => {
     event.preventDefault(); if (nesting || features?.busy()) return;
-        // Step 1: Pre-check pieces against mat width and max_length before nesting
+        // Step 3: Separate oversized pieces to a manual-cut lay (no length limit) and split
+    // fitting pieces into multiple mat-sized lays when they exceed a single mat.
     const maxLen = state.job.fabric.max_length;
     if (maxLen) {
       const margin = (state.job.spacing?.edge_gap ?? 0) * 2;
+      const gap = state.job.spacing?.piece_gap ?? 0;
       const usableW = Math.max(10, state.job.fabric.width - margin);
       const usableL = Math.max(10, maxLen - margin);
       const demands = demandsOf(state.job) ?? state.job.pieces.map(p => ({ piece_id: p.id, count: (p.quantity ?? 1) + (p.mirror_quantity ?? 0) }));
       const demandMap = new Map(demands.map(d => [d.piece_id, d.count]));
-
-      const oversizedNames: string[] = [];
-      let fittingCount = 0;
-
+      const oversizedPieces: Piece[] = [];
+      const fittingUnits: { piece: Piece; w: number; l: number }[] = [];
       for (const piece of state.job.pieces) {
         const count = demandMap.get(piece.id) ?? 0;
         if (count <= 0) continue;
@@ -1017,18 +1017,66 @@ export function installMarkerWorkspace(app: HTMLElement, host: WorkspaceHost) {
         const canRotate90 = (piece.rotation ?? 'inherit') === 'quarter' || (piece.rotation ?? 'inherit') === 'free';
         const fitsNormal = pw <= usableW + 0.5 && pl <= usableL + 0.5;
         const fitsRotated = canRotate90 && pl <= usableW + 0.5 && pw <= usableL + 0.5;
-
         if (!fitsNormal && !fitsRotated) {
-          oversizedNames.push(`${piece.name} (${shortLength(pw)}×${shortLength(pl)})`);
+          oversizedPieces.push(piece);
         } else {
-          fittingCount += count;
+          const effW = fitsNormal ? pw : pl;
+          const effL = fitsNormal ? pl : pw;
+          for (let i = 0; i < count; i++) fittingUnits.push({ piece, w: effW, l: effL });
         }
       }
+      // Conservative 72% packing efficiency to ensure every split mat stays within maxLen
+      const matArea = usableW * usableL * 0.72;
+      const totalFittingArea = fittingUnits.reduce((sum, u) => sum + (u.w + gap) * (u.l + gap), 0);
+      const needsSplit = oversizedPieces.length > 0 || totalFittingArea > matArea;
+      if (needsSplit) {
+        const splitJobs: Job[] = [];
+        // 1. Oversized pieces -> Manual-cut lay using selected standard roll width (no length limit)
+        if (oversizedPieces.length > 0) {
+          const manualJob = structuredClone(state.job);
+          const customRollW = Number((document.querySelector<HTMLSelectElement>('#hand-cut-width'))?.value ?? 0);
+          if (customRollW > 0) manualJob.fabric.width = customRollW;
+          manualJob.name = `${state.job.name} (Käsinleikkuu - ${shortLength(manualJob.fabric.width)})`;
+          manualJob.fabric.max_length = null;
+          manualJob.order = null;
+          manualJob.pieces = oversizedPieces.map(p => ({ ...structuredClone(p), quantity: demandMap.get(p.id) ?? 1, mirror_quantity: 0 }));
+          splitJobs.push(manualJob);
+        }
+        // 2. Fitting pieces -> Split into multiple mat-sized lays for cutting one by one
+        if (fittingUnits.length > 0) {
+          fittingUnits.sort((a, b) => (b.w * b.l) - (a.w * a.l));
+          const bins: { area: number; counts: Map<string, number> }[] = [];
+          for (const u of fittingUnits) {
+            const uArea = (u.w + gap) * (u.l + gap);
+            let bin = bins.find(b => b.area + uArea <= matArea);
+            if (!bin) { bin = { area: 0, counts: new Map() }; bins.push(bin); }
+            bin.area += uArea;
+            bin.counts.set(u.piece.id, (bin.counts.get(u.piece.id) ?? 0) + 1);
+          }
+          bins.forEach((bin, idx) => {
+            const matJob = structuredClone(state.job);
+            matJob.name = `${state.job.name} (Matto ${idx + 1}/${bins.length})`;
+            matJob.order = null;
+            matJob.pieces = [];
+            for (const [pid, qty] of bin.counts.entries()) {
+              const orig = state.job.pieces.find(p => p.id === pid);
+              if (orig) matJob.pieces.push({ ...structuredClone(orig), quantity: qty, mirror_quantity: 0 });
+            }
+            splitJobs.push(matJob);
+          });
+        }
+        const matCount = splitJobs.length - (oversizedPieces.length > 0 ? 1 : 0);
+        const msgParts = [];
+        if (oversizedPieces.length > 0) msgParts.push(`${oversizedPieces.length} ylipitkää kappaletta siirrettiin käsinleikkuulaakaan`);
+        if (matCount > 0) msgParts.push(`matolle mahtuvat palat jaettiin ${matCount} erilliseen maton laakaan`);
+        message(`Maton raja (${shortLength(maxLen)}) huomioitu: ${msgParts.join(' ja ')}. Avataan eräajo...`);
 
-      if (oversizedNames.length > 0) {
-        message(`Does not fit (${shortLength(usableW)}×${shortLength(usableL)}): ${oversizedNames.join(', ')}. Pieces on the mat: ${fittingCount} kpl.`);
+        features?.show(BATCH_SCREEN);
+        window.dispatchEvent(new CustomEvent<Job[]>('beta-batch-split', { detail: splitJobs }));
+        return;
       }
     }
+
     // C11-72: a wrong value in a folded "More" field no longer blocks the button silently: open it and say why.
     const bad = Array.from($('#nest-form').querySelectorAll<HTMLInputElement>('input')).find(i => !i.checkValidity());
     if (bad) {

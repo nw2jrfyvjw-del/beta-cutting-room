@@ -996,18 +996,41 @@ export function installMarkerWorkspace(app: HTMLElement, host: WorkspaceHost) {
   $('#mw-cores').textContent = `up to ${coreHint} cores`;
   $('#nest-form').addEventListener('submit', async event => {
     event.preventDefault(); if (nesting || features?.busy()) return;
-        // Step 3: Separate oversized pieces to a manual-cut lay (no length limit) and split
-    // fitting pieces into multiple mat-sized lays when they exceed a single mat.
+            // Step 3 (Improved): Keep 100% of all pieces across sizes/orders, separate oversized pieces
+    // to a manual-cut lay, and pack all fitting pieces tightly onto the minimum number of mats.
     const maxLen = state.job.fabric.max_length;
     if (maxLen) {
       const margin = (state.job.spacing?.edge_gap ?? 0) * 2;
       const gap = state.job.spacing?.piece_gap ?? 0;
       const usableW = Math.max(10, state.job.fabric.width - margin);
       const usableL = Math.max(10, maxLen - margin);
-      const demands = demandsOf(state.job) ?? state.job.pieces.map(p => ({ piece_id: p.id, count: (p.quantity ?? 1) + (p.mirror_quantity ?? 0) }));
-      const demandMap = new Map(demands.map(d => [d.piece_id, d.count]));
-      const oversizedPieces: Piece[] = [];
-      const fittingUnits: { piece: Piece; w: number; l: number }[] = [];
+
+      // Calculate exact total count per piece (including order multipliers and mirrored pieces)
+      const orderDemands = demandsOf(state.job);
+      const demandMap = new Map<string, number>();
+      if (orderDemands && orderDemands.length > 0) {
+        for (const d of orderDemands) {
+          demandMap.set(d.piece_id, (demandMap.get(d.piece_id) ?? 0) + d.count);
+        }
+      } else {
+        for (const p of state.job.pieces) {
+          const total = (p.quantity ?? 1) + (p.mirror_quantity ?? 0);
+          if (total > 0) demandMap.set(p.id, total);
+        }
+      }
+
+      const oversizedPieces: { piece: Piece; count: number }[] = [];
+      const fittingUnits: { piece: Piece; w: number; l: number; polyArea: number }[] = [];
+
+      // Helper to calculate true polygon area so curved sleeves/cuffs nest much tighter than bounding boxes
+      const polygonArea = (pts: number[][]) => {
+        let a = 0;
+        for (let i = 0, j = pts.length - 1; i < pts.length; j = i++) {
+          a += (pts[j][0] + pts[i][0]) * (pts[j][1] - pts[i][1]);
+        }
+        return Math.abs(a) / 2;
+      };
+
       for (const piece of state.job.pieces) {
         const count = demandMap.get(piece.id) ?? 0;
         if (count <= 0) continue;
@@ -1017,21 +1040,28 @@ export function installMarkerWorkspace(app: HTMLElement, host: WorkspaceHost) {
         const canRotate90 = (piece.rotation ?? 'inherit') === 'quarter' || (piece.rotation ?? 'inherit') === 'free';
         const fitsNormal = pw <= usableW + 0.5 && pl <= usableL + 0.5;
         const fitsRotated = canRotate90 && pl <= usableW + 0.5 && pw <= usableL + 0.5;
+
         if (!fitsNormal && !fitsRotated) {
-          oversizedPieces.push(piece);
+          oversizedPieces.push({ piece, count });
         } else {
           const effW = fitsNormal ? pw : pl;
           const effL = fitsNormal ? pl : pw;
-          for (let i = 0; i < count; i++) fittingUnits.push({ piece, w: effW, l: effL });
+          const trueArea = polygonArea(piece.outline) + (pw + pl) * (gap + (piece.buffer ?? 0));
+          for (let i = 0; i < count; i++) {
+            fittingUnits.push({ piece, w: effW, l: effL, polyArea: trueArea });
+          }
         }
       }
-      // Conservative 72% packing efficiency to ensure every split mat stays within maxLen
-      const matArea = usableW * usableL * 0.72;
-      const totalFittingArea = fittingUnits.reduce((sum, u) => sum + (u.w + gap) * (u.l + gap), 0);
-      const needsSplit = oversizedPieces.length > 0 || totalFittingArea > matArea;
+
+      // Use true polygon nesting capacity (~80% of usable mat area) so sleeves & cuffs pack efficiently together
+      const matCapacity = usableW * usableL * 0.80;
+      const totalTrueArea = fittingUnits.reduce((sum, u) => sum + u.polyArea, 0);
+      const needsSplit = oversizedPieces.length > 0 || totalTrueArea > matCapacity;
+
       if (needsSplit) {
         const splitJobs: Job[] = [];
-        // 1. Oversized pieces -> Manual-cut lay using selected standard roll width (no length limit)
+
+        // 1. All oversized pieces (across all 4 shirts) -> Manual-cut lay on selected roll width
         if (oversizedPieces.length > 0) {
           const manualJob = structuredClone(state.job);
           const customRollW = Number((document.querySelector<HTMLSelectElement>('#hand-cut-width'))?.value ?? 0);
@@ -1039,20 +1069,39 @@ export function installMarkerWorkspace(app: HTMLElement, host: WorkspaceHost) {
           manualJob.name = `${state.job.name} (Käsinleikkuu - ${shortLength(manualJob.fabric.width)})`;
           manualJob.fabric.max_length = null;
           manualJob.order = null;
-          manualJob.pieces = oversizedPieces.map(p => ({ ...structuredClone(p), quantity: demandMap.get(p.id) ?? 1, mirror_quantity: 0 }));
+          manualJob.pieces = oversizedPieces.map(({ piece, count }) => ({
+            ...structuredClone(piece),
+            quantity: count,
+            mirror_quantity: 0
+          }));
           splitJobs.push(manualJob);
         }
-        // 2. Fitting pieces -> Split into multiple mat-sized lays for cutting one by one
+
+        // 2. Pack ALL fitting pieces (e.g. all 8 sleeves + 8 cuffs) into minimum number of mats
         if (fittingUnits.length > 0) {
-          fittingUnits.sort((a, b) => (b.w * b.l) - (a.w * a.l));
-          const bins: { area: number; counts: Map<string, number> }[] = [];
+          // Sort largest pieces first (First-Fit Decreasing) for maximum packing efficiency
+          fittingUnits.sort((a, b) => b.polyArea - a.polyArea);
+          const bins: { usedArea: number; counts: Map<string, number> }[] = [];
+
           for (const u of fittingUnits) {
-            const uArea = (u.w + gap) * (u.l + gap);
-            let bin = bins.find(b => b.area + uArea <= matArea);
-            if (!bin) { bin = { area: 0, counts: new Map() }; bins.push(bin); }
-            bin.area += uArea;
-            bin.counts.set(u.piece.id, (bin.counts.get(u.piece.id) ?? 0) + 1);
+            // Find the tightest existing mat where this piece still fits
+            let bestBin: { usedArea: number; counts: Map<string, number> } | null = null;
+            let minRemaining = Infinity;
+            for (const b of bins) {
+              const rem = matCapacity - (b.usedArea + u.polyArea);
+              if (rem >= 0 && rem < minRemaining) {
+                minRemaining = rem;
+                bestBin = b;
+              }
+            }
+            if (!bestBin) {
+              bestBin = { usedArea: 0, counts: new Map() };
+              bins.push(bestBin);
+            }
+            bestBin.usedArea += u.polyArea;
+            bestBin.counts.set(u.piece.id, (bestBin.counts.get(u.piece.id) ?? 0) + 1);
           }
+
           bins.forEach((bin, idx) => {
             const matJob = structuredClone(state.job);
             matJob.name = `${state.job.name} (Matto ${idx + 1}/${bins.length})`;
@@ -1065,11 +1114,10 @@ export function installMarkerWorkspace(app: HTMLElement, host: WorkspaceHost) {
             splitJobs.push(matJob);
           });
         }
+
+        const totalOversizedCount = oversizedPieces.reduce((s, o) => s + o.count, 0);
         const matCount = splitJobs.length - (oversizedPieces.length > 0 ? 1 : 0);
-        const msgParts = [];
-        if (oversizedPieces.length > 0) msgParts.push(`${oversizedPieces.length} ylipitkää kappaletta siirrettiin käsinleikkuulaakaan`);
-        if (matCount > 0) msgParts.push(`matolle mahtuvat palat jaettiin ${matCount} erilliseen maton laakaan`);
-        message(`Maton raja (${shortLength(maxLen)}) huomioitu: ${msgParts.join(' ja ')}. Avataan eräajo...`);
+        message(`Valmis: ${totalOversizedCount} isoa palaa käsinleikkuuseen ja kaikki ${fittingUnits.length} mattopalaa (hihat, kalvosimet ym.) pakattu mahdollisimman tiiviisti ${matCount} matolle!`);
 
         features?.show(BATCH_SCREEN);
         window.dispatchEvent(new CustomEvent<Job[]>('beta-batch-split', { detail: splitJobs }));

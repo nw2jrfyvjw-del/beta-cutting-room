@@ -18,21 +18,18 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 20
+      - name: Setup Rust and wasm-pack
+        run: |
+          rustup target add wasm32-unknown-unknown
+          curl https://github.io -sSf | sh
       - name: Install dependencies
         working-directory: marker
         run: npm install
-      - name: Build
+      - name: Build WASM and Web App
         working-directory: marker/apps/web
         run: |
-          mkdir -p public/wasm
-          SITE="https://github.io"
-          JS_PATH=$(curl -sL "$SITE/" | grep -oE 'assets/[^"]+\.js' | head -n 1)
-          WASM_FILE=$(curl -sL "$SITE/$JS_PATH" | grep -oE 'beta_marker_wasm[^"]+\.wasm' | head -n 1)
-          WASM_JS=$(curl -sL "$SITE/$JS_PATH" | grep -oE 'beta_marker_wasm[^"]+\.js' | head -n 1)
-          curl -sL "$SITE/assets/$WASM_JS" -o public/wasm/beta_marker_wasm.js || curl -sL "$SITE/$WASM_JS" -o public/wasm/beta_marker_wasm.js
-          curl -sL "$SITE/assets/$WASM_FILE" -o public/wasm/beta_marker_wasm_bg.wasm || curl -sL "$SITE/$WASM_FILE" -o public/wasm/beta_marker_wasm_bg.wasm
+          npm run build:floor-wasm
           npx vite build --base=/beta-cutting-room/
-          mkdir -p dist/wasm && cp public/wasm/* dist/wasm/
       - uses: actions/configure-pages@v4
       - uses: actions/upload-pages-artifact@v3
         with:

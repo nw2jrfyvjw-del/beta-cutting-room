@@ -6,7 +6,7 @@ permissions:
 env:
   CARGO_TERM_COLOR: always
   CARGO_INCREMENTAL: 0
-  WASM_BINDGEN_VERSION: 0.2.129
+  CARGO_TARGET_DIR: ${{ github.workspace }}/../cargo-target
 jobs:
   build-desktop:
     runs-on: windows-latest
@@ -21,7 +21,7 @@ jobs:
         with:
           targets: wasm32-unknown-unknown
       - name: Install wasm-bindgen CLI
-        run: cargo install wasm-bindgen-cli --version "$WASM_BINDGEN_VERSION" --locked
+        run: cargo install wasm-bindgen-cli --version 0.2.129 --locked
       - name: Install dependencies
         run: npm ci
       - name: Build Desktop App

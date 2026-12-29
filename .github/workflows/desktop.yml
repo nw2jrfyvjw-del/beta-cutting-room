@@ -30,12 +30,13 @@ jobs:
           npm install --prefix "${{ env.BETA_TOOLS_DIR }}\desktop" @tauri-apps/cli
       - name: Build Desktop App
         run: npm run build -w @beta/marker-desktop
+      - name: Copy Installer
+        run: |
+          mkdir installer-out
+          copy "${{ env.CARGO_TARGET_DIR }}\release\bundle\nsis\*.exe" installer-out\ 2>nul || exit /b 0
+          copy "${{ env.CARGO_TARGET_DIR }}\release\bundle\msi\*.msi" installer-out\ 2>nul || exit /b 0
       - name: Upload Installer
         uses: actions/upload-artifact@v4
         with:
           name: beta-cutting-room-windows
-          path: |
-            ${{ env.CARGO_TARGET_DIR }}/release/bundle/nsis/*.exe
-            ${{ env.CARGO_TARGET_DIR }}/release/bundle/msi/*.msi
-            marker/apps/desktop/src-tauri/target/release/bundle/nsis/*.exe
-            marker/apps/desktop/src-tauri/target/release/bundle/msi/*.msi
+          path: installer-out/*

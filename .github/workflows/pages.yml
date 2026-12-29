@@ -24,6 +24,8 @@ jobs:
         run: npm install
       - name: Build WASM and Web App
         working-directory: marker/apps/web
+        env:
+          CARGO_TARGET_DIR: /tmp/cargo-target
         run: |
           npm run build:floor-wasm
           npx vite build --base=/beta-cutting-room/

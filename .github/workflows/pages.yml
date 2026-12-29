@@ -54,8 +54,9 @@ jobs:
           node scripts/build-jobdb-wasm.mjs
           node ../../packages/marker-wasm/scripts/build-cutroom-wasm.mjs
           mkdir -p public/wasm
-          cp ../../packages/marker-wasm/pkg/*.js public/wasm/
-          cp ../../packages/marker-wasm/pkg/*.wasm public/wasm/
+          cp -r public/*wasm*/* public/wasm/ 2>/dev/null || true
+          cp ../../packages/marker-wasm/pkg*/*.js public/wasm/ 2>/dev/null || true
+          cp ../../packages/marker-wasm/pkg*/*.wasm public/wasm/ 2>/dev/null || true
           cat << 'EOF' > vite.pages.mjs
           import { defineConfig } from 'vite';
           export default defineConfig({
@@ -76,3 +77,4 @@ jobs:
           path: marker/out/static-app
       - id: deployment
         uses: actions/deploy-pages@v4
+

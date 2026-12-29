@@ -1024,13 +1024,14 @@ export function installMarkerWorkspace(app: HTMLElement, host: WorkspaceHost) {
 
       // Helper to calculate true polygon area so curved sleeves/cuffs nest much tighter than bounding boxes
       const polygonArea = (pts: number[][]) => {
-        let a = 0;
-        for (let i = 0, j = pts.length - 1; i < pts.length; j = i++) {
-          a += (pts[j][0] + pts[i][0]) * (pts[j][1] - pts[i][1]);
-        }
-        return Math.abs(a) / 2;
-      };
-
+     let a = 0;
+     for (let i = 0, j = pts.length - 1; i < pts.length; j = i++) {
+       const xj = pts[j]?.[0] ?? 0, yj = pts[j]?.[1] ?? 0;
+       const xi = pts[i]?.[0] ?? 0, yi = pts[i]?.[1] ?? 0;
+       a += (xj + xi) * (yj - yi);
+     }
+     return Math.abs(a) / 2;
+   };
       for (const piece of state.job.pieces) {
         const count = demandMap.get(piece.id) ?? 0;
         if (count <= 0) continue;

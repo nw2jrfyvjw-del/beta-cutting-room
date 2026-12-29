@@ -281,13 +281,13 @@ export function installMarkerWorkspace(app: HTMLElement, host: WorkspaceHost) {
     if (appUnit() === 'inch' && prodTools) { try { const text = prodTools.formatInches(mm, 16); return withUnit ? text : text.replace(/ in$/, ''); } catch { /* fall back to decimals */ } }
     return shortLength(mm, appUnit(), withUnit);
   }
-  /** Common fabric widths (sold by the inch). On a folded or tube lay the marker uses the width on the table (half). */
+  /** Common fabric widths (sold by the inch). On a folded or tube lay the marker uses the width on the table (half).Custom addition: Singer Momento cutting mat presets (width and max length in mm) */
   function widthPresets(): string {
     const folded = state.job.fabric.layout === 'folded' || state.job.fabric.layout === 'tubular';
     const chips = [36, 44, 58, 60].map(inch => { const mm = inch * 25.4 / (folded ? 2 : 1); return `<button type="button" class="small" data-width-mm="${mm}" aria-pressed="${Math.abs(mm - state.job.fabric.width) < 0.5 && !state.job.fabric.max_length}">${inch}″${appUnit() === 'cm' ? ` <small>${shortLength(inch * 25.4)}</small>` : ''}</button>`; }).join('');
     const momentoPresets = [
-      { label: 'Momento Iso', w: 609.6, l: 609.6 },
-      { label: 'Momento Vaaka', w: 609.6, l: 304.8 }
+      { label: '24x24', w: 609.6, l: 609.6 },
+      { label: '12x24', w: 609.6, l: 304.8 }
     ].map(m => `<button type="button" class="small" data-width-mm="${m.w}" data-length-mm="${m.l}" aria-pressed="${Math.abs(m.w - state.job.fabric.width) < 0.5 && Math.abs(m.l - (state.job.fabric.max_length ?? 0)) < 0.5}">${m.label}${appUnit() === 'cm' ? ` <small>${shortLength(m.w)}×${shortLength(m.l)}</small>` : ''}</button>`).join('');
     const table = folded ? `<p class="hint">Folded lay: the width on the table is ${shortLength(state.job.fabric.width)} (open width ${shortLength(state.job.fabric.width * 2)}). Type the folded width, or choose the open width below.</p>` : '';
     return `<div class="width-presets" role="group" aria-label="Common fabric widths${folded ? ' (folded to half on the table)' : ''}">${chips}${momentoPresets}</div>${table}`;
@@ -840,6 +840,7 @@ export function installMarkerWorkspace(app: HTMLElement, host: WorkspaceHost) {
   $('#job-form').addEventListener('click', event => {
         const b = (event.target as Element).closest<HTMLButtonElement>('[data-width-mm]'); if (!b || nesting) return;
     const next = structuredClone(state);
+    /**Custom addition: Set fabric width and optional mat length limit (reset to null for standard roll widths). */
     next.job.fabric.width = Number(b.dataset.widthMm);
     next.job.fabric.max_length = b.dataset.lengthMm ? Number(b.dataset.lengthMm) : null;
     commit(next, true);

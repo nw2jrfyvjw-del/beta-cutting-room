@@ -27,6 +27,7 @@ jobs:
         env:
           CARGO_TARGET_DIR: /tmp/cargo-target
         run: |
+          rustup target add wasm32-unknown-unknown
           npm run build:floor-wasm
           npx vite build --base=/beta-cutting-room/
       - uses: actions/configure-pages@v4

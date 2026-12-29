@@ -18,17 +18,17 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 20
-      - uses: jetli/wasm-pack-action@v0.4.0
       - name: Install dependencies
         working-directory: marker
         run: npm install
-      - name: Build WASM and Web App
+      - name: Download prebuilt WASM and Build Web App
         working-directory: marker/apps/web
-        env:
-          CARGO_TARGET_DIR: /tmp/cargo-target
         run: |
-          rustup target add wasm32-unknown-unknown
-          npm run build:floor-wasm
+          mkdir -p public/wasm
+          HOST="sohitqwer-del.github.io"
+          REPO="beta-cutting-room"
+          curl -fSL "https://${HOST}/${REPO}/wasm/beta_marker_wasm.js" -o public/wasm/beta_marker_wasm.js
+          curl -fSL "https://${HOST}/${REPO}/wasm/beta_marker_wasm_bg.wasm" -o public/wasm/beta_marker_wasm_bg.wasm
           npx vite build --base=/beta-cutting-room/
       - uses: actions/configure-pages@v4
       - uses: actions/upload-pages-artifact@v3
